@@ -290,5 +290,50 @@ public enum AuditAction {
     COD_COLLECTION_RECORDED,
 
     /** A courier COD settlement batch was recorded. */
-    COD_SETTLEMENT_RECORDED
+    COD_SETTLEMENT_RECORDED,
+
+    /** Staff marked an order ready to ship. */
+    ORDER_MARKED_READY,
+
+    /** Staff took the ready to ship mark off an order again. */
+    ORDER_UNMARKED_READY,
+
+    /** A parcel was booked with a courier. */
+    SHIPMENT_BOOKED,
+
+    /** Staff recorded a consignment number by hand. */
+    SHIPMENT_MANUAL_RECORDED,
+
+    /** A booking with a courier failed. */
+    SHIPMENT_BOOKING_FAILED,
+
+    /** A shipment was cancelled. */
+    SHIPMENT_CANCELLED,
+
+    /** Staff set the status of a shipment by hand. */
+    SHIPMENT_STATUS_OVERRIDDEN,
+
+    /** Goods of a returned parcel were received back. */
+    SHIPMENT_RETURN_RECEIVED,
+
+    /** A return that came back short was closed. */
+    SHIPMENT_RETURN_CLOSED_SHORT,
+
+    /** The parcel of an order left the warehouse. */
+    ORDER_SHIPPED,
+
+    /** The customer received the parcel of an order. */
+    ORDER_DELIVERED,
+
+    /** The customer refused the parcel of an order. */
+    ORDER_REFUSED,
+
+    /** The parcel of an order came back to the warehouse. */
+    ORDER_RETURNED,
+
+    /** The cash on delivery of a delivered parcel was recorded automatically. */
+    COD_AUTO_RECORDED,
+
+    /** The cached courier location directory was refreshed. */
+    COURIER_LOCATIONS_REFRESHED
 }

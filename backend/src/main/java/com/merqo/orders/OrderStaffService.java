@@ -513,7 +513,7 @@ public class OrderStaffService {
         OrderStatus previous = order.getStatus();
         OrderTransitions.requireTransition(previous, OrderStatus.CANCELLED);
 
-        boolean releasedReservation = previous == OrderStatus.CONFIRMED;
+        boolean releasedReservation = previous.holdsReservation();
         if (releasedReservation) {
             List<OrderLine> lines =
                     new ArrayList<>(

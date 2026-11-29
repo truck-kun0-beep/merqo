@@ -5,10 +5,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Single authoritative transition table for order statuses in Phase 4.
+ * Single authoritative transition table for order statuses.
  *
  * <p>Responsibility: hold all allowed status transitions in one immutable table and reject invalid
  * moves with {@code INVALID_TRANSITION}.
+ *
+ * <p>Phase 6 added the shipping moves: {@code CONFIRMED} to {@code READY_TO_SHIP} and back, {@code
+ * READY_TO_SHIP} to {@code SHIPPED} or {@code CANCELLED}, {@code SHIPPED} to {@code DELIVERED} or
+ * {@code REFUSED}, and {@code REFUSED} to {@code RETURNED}. {@code DELIVERED} and {@code RETURNED}
+ * are final.
  *
  * <p>OOP concept: <b>Data-driven state machine</b> — transitions are declared once as an immutable
  * {@link EnumMap} rather than duplicated conditional branches across services.
@@ -29,13 +34,15 @@ public final class OrderTransitions {
         map.put(
                 OrderStatus.FOLLOW_UP,
                 Set.of(OrderStatus.CONFIRMED, OrderStatus.DECLINED, OrderStatus.CANCELLED));
-        map.put(OrderStatus.CONFIRMED, Set.of(OrderStatus.CANCELLED));
+        map.put(OrderStatus.CONFIRMED, Set.of(OrderStatus.READY_TO_SHIP, OrderStatus.CANCELLED));
         map.put(OrderStatus.DECLINED, Set.of());
         map.put(OrderStatus.CANCELLED, Set.of());
-        map.put(OrderStatus.READY_TO_SHIP, Set.of());
-        map.put(OrderStatus.SHIPPED, Set.of());
+        map.put(
+                OrderStatus.READY_TO_SHIP,
+                Set.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPED, OrderStatus.CANCELLED));
+        map.put(OrderStatus.SHIPPED, Set.of(OrderStatus.DELIVERED, OrderStatus.REFUSED));
         map.put(OrderStatus.DELIVERED, Set.of());
-        map.put(OrderStatus.REFUSED, Set.of());
+        map.put(OrderStatus.REFUSED, Set.of(OrderStatus.RETURNED));
         map.put(OrderStatus.RETURNED, Set.of());
         ALLOWED = Map.copyOf(map);
     }

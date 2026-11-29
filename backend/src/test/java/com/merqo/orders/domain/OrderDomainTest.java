@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
@@ -53,71 +55,57 @@ class OrderDomainTest {
         assertFalse(OrderStatus.FOLLOW_UP.holdsReservation());
         assertTrue(OrderStatus.CONFIRMED.holdsReservation());
         assertTrue(OrderStatus.READY_TO_SHIP.holdsReservation());
-        assertTrue(OrderStatus.SHIPPED.holdsReservation());
+        assertFalse(OrderStatus.SHIPPED.holdsReservation());
         assertFalse(OrderStatus.DECLINED.holdsReservation());
         assertFalse(OrderStatus.CANCELLED.holdsReservation());
         assertFalse(OrderStatus.DELIVERED.holdsReservation());
+        assertFalse(OrderStatus.REFUSED.holdsReservation());
+        assertFalse(OrderStatus.RETURNED.holdsReservation());
     }
 
     @Test
     @DisplayName("OrderTransitions enforces every transition in and out of every status")
     void transitionMatrixExhaustive() {
-        Set<OrderStatus> reservedOrTerminal =
+        Map<OrderStatus, Set<OrderStatus>> expected = new EnumMap<>(OrderStatus.class);
+        expected.put(
+                OrderStatus.PENDING_CONFIRMATION,
                 Set.of(
+                        OrderStatus.FOLLOW_UP,
+                        OrderStatus.CONFIRMED,
                         OrderStatus.DECLINED,
-                        OrderStatus.CANCELLED,
-                        OrderStatus.READY_TO_SHIP,
-                        OrderStatus.SHIPPED,
-                        OrderStatus.DELIVERED,
-                        OrderStatus.REFUSED,
-                        OrderStatus.RETURNED);
+                        OrderStatus.CANCELLED));
+        expected.put(
+                OrderStatus.FOLLOW_UP,
+                Set.of(OrderStatus.CONFIRMED, OrderStatus.DECLINED, OrderStatus.CANCELLED));
+        expected.put(
+                OrderStatus.CONFIRMED, Set.of(OrderStatus.READY_TO_SHIP, OrderStatus.CANCELLED));
+        expected.put(OrderStatus.DECLINED, Set.of());
+        expected.put(OrderStatus.CANCELLED, Set.of());
+        expected.put(
+                OrderStatus.READY_TO_SHIP,
+                Set.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPED, OrderStatus.CANCELLED));
+        expected.put(OrderStatus.SHIPPED, Set.of(OrderStatus.DELIVERED, OrderStatus.REFUSED));
+        expected.put(OrderStatus.DELIVERED, Set.of());
+        expected.put(OrderStatus.REFUSED, Set.of(OrderStatus.RETURNED));
+        expected.put(OrderStatus.RETURNED, Set.of());
 
-        for (OrderStatus target : OrderStatus.values()) {
-            boolean pendingAllowed =
-                    target == OrderStatus.FOLLOW_UP
-                            || target == OrderStatus.CONFIRMED
-                            || target == OrderStatus.DECLINED
-                            || target == OrderStatus.CANCELLED;
-            assertEquals(
-                    pendingAllowed,
-                    OrderTransitions.canTransition(OrderStatus.PENDING_CONFIRMATION, target));
-            if (!pendingAllowed) {
-                OrderRuleException ex =
-                        assertThrows(
-                                OrderRuleException.class,
-                                () ->
-                                        OrderTransitions.requireTransition(
-                                                OrderStatus.PENDING_CONFIRMATION, target));
-                assertEquals("INVALID_TRANSITION", ex.getErrorCode());
-            }
-
-            boolean followUpAllowed =
-                    target == OrderStatus.CONFIRMED
-                            || target == OrderStatus.DECLINED
-                            || target == OrderStatus.CANCELLED;
-            assertEquals(
-                    followUpAllowed, OrderTransitions.canTransition(OrderStatus.FOLLOW_UP, target));
-            if (!followUpAllowed) {
-                assertThrows(
-                        OrderRuleException.class,
-                        () -> OrderTransitions.requireTransition(OrderStatus.FOLLOW_UP, target));
-            }
-
-            boolean confirmedAllowed = target == OrderStatus.CANCELLED;
-            assertEquals(
-                    confirmedAllowed,
-                    OrderTransitions.canTransition(OrderStatus.CONFIRMED, target));
-            if (!confirmedAllowed) {
-                assertThrows(
-                        OrderRuleException.class,
-                        () -> OrderTransitions.requireTransition(OrderStatus.CONFIRMED, target));
-            }
-
-            for (OrderStatus closed : reservedOrTerminal) {
-                assertFalse(OrderTransitions.canTransition(closed, target));
-                assertThrows(
-                        OrderRuleException.class,
-                        () -> OrderTransitions.requireTransition(closed, target));
+        for (OrderStatus from : OrderStatus.values()) {
+            Set<OrderStatus> allowed = expected.get(from);
+            for (OrderStatus target : OrderStatus.values()) {
+                boolean can = allowed.contains(target);
+                assertEquals(
+                        can,
+                        OrderTransitions.canTransition(from, target),
+                        from + " -> " + target + " must be " + (can ? "allowed" : "refused"));
+                if (can) {
+                    OrderTransitions.requireTransition(from, target);
+                } else {
+                    OrderRuleException ex =
+                            assertThrows(
+                                    OrderRuleException.class,
+                                    () -> OrderTransitions.requireTransition(from, target));
+                    assertEquals("INVALID_TRANSITION", ex.getErrorCode());
+                }
             }
         }
     }

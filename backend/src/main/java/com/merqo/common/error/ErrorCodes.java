@@ -217,6 +217,48 @@ public final class ErrorCodes {
     /** Settlement received amount differs from expected net without an explanatory note. */
     public static final String SETTLEMENT_MISMATCH = "SETTLEMENT_MISMATCH";
 
+    /** The payment of the order is not settled, so the order may not be shipped yet. */
+    public static final String PAYMENT_NOT_READY = "PAYMENT_NOT_READY";
+
+    /** The courier has no credentials, so a parcel may not be booked with it. */
+    public static final String COURIER_NOT_CONFIGURED = "COURIER_NOT_CONFIGURED";
+
+    /** The courier could not be reached, so the outcome of the booking is unknown. */
+    public static final String COURIER_UNAVAILABLE = "COURIER_UNAVAILABLE";
+
+    /** The courier refused the request because something in it was wrong. */
+    public static final String COURIER_REJECTED = "COURIER_REJECTED";
+
+    /** The credentials of the courier were refused. */
+    public static final String COURIER_AUTH_FAILED = "COURIER_AUTH_FAILED";
+
+    /** The courier needs city, zone and area identifiers that were not given. */
+    public static final String COURIER_LOCATION_REQUIRED = "COURIER_LOCATION_REQUIRED";
+
+    /** The order already has an active shipment, so it may not be booked again. */
+    public static final String SHIPMENT_EXISTS = "SHIPMENT_EXISTS";
+
+    /** The order has an active shipment, so it may not be cancelled. */
+    public static final String SHIPMENT_ACTIVE = "SHIPMENT_ACTIVE";
+
+    /** The shipment is not active any more. */
+    public static final String SHIPMENT_NOT_ACTIVE = "SHIPMENT_NOT_ACTIVE";
+
+    /** The shipment may not be cancelled any more. */
+    public static final String SHIPMENT_NOT_CANCELLABLE = "SHIPMENT_NOT_CANCELLABLE";
+
+    /** A booking attempt for this order is still running. */
+    public static final String BOOKING_IN_PROGRESS = "BOOKING_IN_PROGRESS";
+
+    /** The outcome of a booking attempt is unknown, so the parcel must be checked first. */
+    public static final String BOOKING_OUTCOME_UNKNOWN = "BOOKING_OUTCOME_UNKNOWN";
+
+    /** The requested status may not follow the current status of the shipment. */
+    public static final String STATUS_NOT_ALLOWED = "STATUS_NOT_ALLOWED";
+
+    /** The shipment was refreshed too recently. */
+    public static final String REFRESH_TOO_SOON = "REFRESH_TOO_SOON";
+
     /** Something unexpected happened. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

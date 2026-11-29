@@ -58,7 +58,11 @@ public enum SettingKey {
     PAYMENTS_REQUIRE_SEPARATE_VERIFIER(
             "payments.require_separate_verifier", ValueType.BOOLEAN, "false"),
     PAYMENTS_VERIFICATION_OVERDUE_HOURS(
-            "payments.verification_overdue_hours", ValueType.INTEGER, "24");
+            "payments.verification_overdue_hours", ValueType.INTEGER, "24"),
+
+    COURIER_DEFAULT_WEIGHT_KG("courier.default_weight_kg", ValueType.DECIMAL, "0.5"),
+    SHIPPING_STATUS_POLL_MINUTES("shipping.status_poll_minutes", ValueType.INTEGER, "30"),
+    SHIPPING_STALE_DAYS("shipping.stale_days", ValueType.INTEGER, "5");
 
     /** The paper widths a receipt printer may use, in millimetres. */
     public static final Set<Integer> ALLOWED_PAPER_WIDTHS = Set.of(58, 80);
@@ -173,6 +177,13 @@ public enum SettingKey {
             if (this == PAYMENTS_VERIFICATION_OVERDUE_HOURS && (parsed < 1 || parsed > 336)) {
                 throw new IllegalArgumentException(getKey() + " must be between 1 and 336 hours.");
             }
+            if (this == SHIPPING_STATUS_POLL_MINUTES && (parsed < 5 || parsed > 240)) {
+                throw new IllegalArgumentException(
+                        getKey() + " must be between 5 and 240 minutes.");
+            }
+            if (this == SHIPPING_STALE_DAYS && (parsed < 1 || parsed > 30)) {
+                throw new IllegalArgumentException(getKey() + " must be between 1 and 30 days.");
+            }
             return parsed;
         } catch (NumberFormatException exception) {
             throw new IllegalArgumentException(getKey() + " must be a whole number.");
@@ -184,6 +195,11 @@ public enum SettingKey {
             BigDecimal parsed = new BigDecimal(value);
             if (parsed.signum() < 0) {
                 throw new IllegalArgumentException(getKey() + " must not be negative.");
+            }
+            if (this == COURIER_DEFAULT_WEIGHT_KG
+                    && (parsed.compareTo(new BigDecimal("0.1")) < 0
+                            || parsed.compareTo(new BigDecimal("30")) > 0)) {
+                throw new IllegalArgumentException(getKey() + " must be between 0.1 and 30 kg.");
             }
             return parsed;
         } catch (NumberFormatException exception) {

@@ -3,8 +3,12 @@ package com.merqo.orders.domain;
 /**
  * Lifecycle states of an online or manual order.
  *
- * <p>Responsibility: define Phase 4 statuses plus names reserved for Phases 5 and 6, and expose
- * intrinsic inventory behaviors ({@link #isSoftHold()} and {@link #holdsReservation()}).
+ * <p>Responsibility: define the order statuses and expose the intrinsic inventory behaviors ({@link
+ * #isSoftHold()} and {@link #holdsReservation()}).
+ *
+ * <p>Phase 6 added the shipping statuses. The stock reservation is only held while the goods are
+ * still in the warehouse: it is held in {@code CONFIRMED} and {@code READY_TO_SHIP}, and it is gone
+ * as soon as the parcel left the warehouse, so {@code SHIPPED} no longer holds a reservation.
  *
  * <p>OOP concept: <b>Enums with behavior</b> — stock hold semantics travel on the enum constant
  * instead of scattered status switches.
@@ -16,9 +20,9 @@ public enum OrderStatus {
     DECLINED(false, false, true),
     CANCELLED(false, false, true),
 
-    // Reserved for Phases 5 and 6 (no Phase 4 transitions enter them).
+    // Phase 6 shipping statuses.
     READY_TO_SHIP(false, true, false),
-    SHIPPED(false, true, false),
+    SHIPPED(false, false, false),
     DELIVERED(false, false, true),
     REFUSED(false, false, true),
     RETURNED(false, false, true);

@@ -331,6 +331,33 @@ Steadfast adds later never loses a parcel.
 
 ## 3. What Merqo does with all of this
 
+### 3.1 The status tables are still provisional
+
+**PROVISIONAL: verify in slice K on those tables.**
+
+The two status tables of the code base were written in slice A, before the official
+documentation had been read in full. They therefore carry strings that were guessed,
+not read. Slice K replaces both tables with the documented strings:
+
+- `PathaoStatusMapper` currently holds readable names such as `Pending`, `Picked` and
+  `Out for Delivery`. The official Pathao statuses are the webhook slugs listed in
+  section 1.6 (`Order_Created`, `Pickup_Requested`, `Picked`, `At_the_Sorting_HUB`,
+  `Assigned_for_Delivery`, `Partial_Delivery`, `Delivery_Failed`, `Return`,
+  `Returned_to_Merchant` and their siblings). The table must be replaced with those
+  slugs.
+- `SteadfastStatusMapper` currently holds readable names such as `pending` and
+  `delivered_approval_pending`. The official Steadfast values are the ones of section
+  2.5 (`in_review`, `pending`, `delivered`, `partial_delivered`, `cancelled`,
+  `returned`, `hold`, `pickup`, `in_transit`, `shipped`, `warehouse`,
+  `approval_pending`, `success`). The table must be replaced with those values.
+
+Until slice K is done, the tables are only good enough to keep the tracking loop
+running: an unknown raw status becomes `UNKNOWN` and raises a review flag instead of
+breaking anything. The unit tests that assert the current tables are corrected
+together with the tables themselves in slice K.
+
+### 3.2 The rules
+
 | Question | Answer |
 | --- | --- |
 | Which courier is used? | `COURIER_MODE=mock` (the simulator), `pathao` or `steadfast`. |
@@ -339,6 +366,7 @@ Steadfast adds later never loses a parcel.
 | How is a status translated? | `PathaoStatusMapper` and `SteadfastStatusMapper` hold the tables of this document. An unknown status becomes `UNKNOWN`, never an exception. |
 | How is a failed call classified? | A refused request becomes `CourierRejectedException` (`COURIER_REJECTED`), a wrong key becomes `CourierAuthException` (`COURIER_AUTH_FAILED`), and a timeout or a server error becomes `CourierUnavailableException` (`COURIER_UNAVAILABLE`). Only the last one may have an unknown outcome, so only it starts the lookup-with-the-courier flow. |
 | May a parcel be cancelled through the API? | No. Neither courier has a cancel call in its official documentation, so `supportsCancel()` is `false` for both and the staff cancel in the courier dashboard. |
+| Are the live adapters written? | **No.** In slice B1 both live entries of the registry are stub adapters. They report `isConfigured() == false`, refuse every call with `COURIER_NOT_CONFIGURED` and never fail the startup. Slice K writes them. |
 
 ---
 

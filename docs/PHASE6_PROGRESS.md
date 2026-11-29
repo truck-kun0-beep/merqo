@@ -4,13 +4,38 @@ Started: 2026-11-29
 Branch: `main`
 
 ## Step 0: Housekeeping
+
 - [x] `git status` clean and `git log --oneline -10` shows Phase 5 pushed to `origin/main` (`8320717`).
 - [x] PostgreSQL 17.5 running on `5432` (`G:\pgdata`, `G:\tools\pgtx2\bin\pg_ctl.exe`).
 - [x] Baseline `scripts\run-tests.bat` GREEN: `463` backend tests, Spotless `421` files clean, `94` frontend tests (20 files), ESLint clean.
 
+## Recovery note (2026-11-30)
+
+The previous session finished slice A and then spent hours in slice B without
+finishing it. The slice plan has been changed: the courier layer is now built on
+the mock only (slice B1), and the live adapters are the last slice (K) and are
+capped hard.
+
+What the previous session left behind, and what was done with it:
+
+- **Kept:** `V10__mock_courier_booking_state.sql` (adds the booking facts to the
+  simulator state) and `docs/COURIERS.md` (the courier documentation notes).
+  Both were reviewed and are correct, so they were kept.
+- **Kept:** every pure Java class of slice A under
+  `backend/src/main/java/com/merqo/shipping/domain/` and its three unit tests.
+  They compile and their tests pass.
+- **Deleted:** nothing. The previous session had written no slice B Java code at
+  all, so there was no half-written Java to remove.
+- **Marked provisional:** the two status tables of slice A
+  (`PathaoStatusMapper`, `SteadfastStatusMapper`) hold strings that were guessed,
+  not read from the official documentation. Both now carry a `PROVISIONAL:
+  verify in slice K on those tables` comment, and `docs/COURIERS.md` carries the
+  matching note in section 3.1. Slice K replaces both tables.
+
 ## Slice Checklist
+
 - [x] **A.** V9 migration and pure Java shipping domain classes (`com.merqo.shipping.domain`) + unit tests (including the `OrderTransitions` update and the Phase 4 test updates)
-- [ ] **B.** Courier configuration and adapters: registry, mock adapter, Pathao and Steadfast adapters from the official docs, location cache and endpoints, the credential check, the fake-server adapter tests, `docs/COURIERS.md`
+- [x] **B1.** Courier layer on mock only: the `CourierProvider` interface, the `CourierException` hierarchy, `CourierProviderRegistry` (mock by default; in live mode both entries are stub adapters that report `isConfigured() == false`, refuse every call with `COURIER_NOT_CONFIGURED` and never fail the startup), `MockCourierAdapter` on `mock_courier_state`, `MockStatusMapper`, the `courier_locations` cache with the seeded mock cities, zones and areas, `GET /shipping/couriers`, the location endpoints and `checkCredentials()` answering "mock mode". Unit and integration tests, including secrets-never-leak with fake env values.
 - [ ] **C.** Order readiness and booking: mark ready and unmark, prefill with address matching, booking with the attempt table and failure-safe retry, check-booking, manual entry, cancel shipment, order detail additions
 - [ ] **D.** Tracking: `ShipmentTrackingService`, poller, refresh, manual override, `OrderShipmentSync` wiring, stock fulfilment at `SHIPPED`, automatic COD collection on `DELIVERED`, partial-delivery review, settlement suggest
 - [ ] **E.** Returns to origin: receive-return into inspection, close short, `RETURNED`, refund-due extension, phone-risk test
@@ -18,6 +43,7 @@ Branch: `main`
 - [ ] **G.** Demo data (`DemoShipmentsContributor` after the Phase 5 one, through real services, idempotent), the Demo Console `POST /demo/simulate-courier-status`, the probe scripts
 - [ ] **H.** Frontend: Shipping sidebar section, order detail Shipping card, packing slip print, COD settlement suggestion, settings, Demo Console courier panel, Overview count cards, Vitest tests, lint, typecheck, build
 - [ ] **I.** Extend `scripts/smoke-local.ps1` and `scripts/check-live.ps1` (read-only), update docs, full clean-DB `run-tests.bat` + Spotless, local smoke run, commit, push and live check
+- [ ] **K.** Live adapters, capped: Steadfast first, then Pathao. Only after I is pushed and live-checked.
 
 ## Completed Classes & Tests
 
@@ -54,16 +80,119 @@ Branch: `main`
 - `DeliveryCollectionPolicy` flagged a mismatch against the full expected amount instead of the amount still outstanding, so a partial collection of a partly collected order was wrongly flagged.
 - `OrderShipmentSync` did not import `OrderTransitions`, so the phase did not compile.
 
+### Slice B1 — the courier layer on the mock courier
+
+**Configuration** `com.merqo.shipping.config.CourierProperties` binds the
+credentials of the two couriers from the environment. The secrets never leave
+the class: `toString()` prints `***`, and the only question the rest of the code
+asks is `isConfigured()`. The mode itself stays in `MerqoModeProperties`, so
+there is only ever one source for it.
+
+**Registry** `com.merqo.shipping.config.CourierConfiguration` builds the
+`CourierProviderRegistry`:
+- mock mode: `MockCourierAdapter` serves Pathao, `StubCourierAdapter` serves Steadfast.
+- live mode: **both** entries are stub adapters.
+
+The stub always answers `isConfigured() == false`, refuses every call with
+`CourierNotConfiguredException` (`COURIER_NOT_CONFIGURED`, HTTP 409) and never
+fails the startup. A deployment that names a real courier therefore still starts
+and still shows the staff what is missing.
+
+**Adapters** `com.merqo.shipping.adapter`:
+- `MockCourierAdapter` writes what it booked into `mock_courier_state` and reads
+  it back for a status, so the Demo Console, the poller and the refresh all see
+  the same thing. The consignment number is derived from the merchant
+  reference, so the same order always gets the same parcel and the lookup by
+  reference finds it again after a timeout. `checkCredentials()` answers
+  `"mock mode"`.
+- `MockStatusMapper` holds the status table of the simulator. An unknown raw
+  status becomes `UNKNOWN` and never an exception.
+- `MockLocationDirectory` holds the seeded directory: 10 cities, 23 zones and
+  19 areas, in the shape Pathao uses.
+- `StubCourierAdapter` is the placeholder of a courier whose adapter is not
+  written yet.
+
+**Persistence** `com.merqo.shipping.persistence`:
+- `CourierLocation` / `CourierLocationRepository` — the `courier_locations` cache.
+- `MockCourierState` / `MockCourierStateRepository` — the simulator state.
+
+**Services** `com.merqo.shipping.service`:
+- `ShippingService` — the courier list (courier, display name, configured yes or
+  no, capabilities, mode), the credential check and the registry access. The
+  answers never carry a secret.
+- `CourierLocationService` — the cache: the cities, the zones of a city and the
+  areas of a zone, the ranked candidates for the address matcher, and the
+  refresh. A miss on an empty cache triggers one fetch.
+
+**Controller** `com.merqo.shipping.controller.ShippingController`:
+- `GET /api/v1/shipping/couriers` — the courier list.
+- `GET /api/v1/shipping/couriers/{courier}/credentials` — the read only check.
+- `GET /api/v1/shipping/couriers/{courier}/cities`
+- `GET /api/v1/shipping/couriers/{courier}/zones?cityId=`
+- `GET /api/v1/shipping/couriers/{courier}/areas?zoneId=`
+- `POST /api/v1/shipping/couriers/{courier}/locations/refresh` — owner only,
+  `SETTINGS_MANAGE`, audited with `COURIER_LOCATIONS_REFRESHED`.
+
+The permission rule follows the spec: the courier list and the credential check
+need `SHIPMENT_VIEW`, the location dropdowns need `SHIPMENT_BOOK`, and a record
+outside the caller's scope is a 404 while a missing permission in scope is a 403.
+
+**Environment**: `.env.example` and `application.yml` now carry
+`COURIER_MODE`, `PATHAO_BASE_URL`, `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`,
+`PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_STORE_ID`, `STEADFAST_BASE_URL`,
+`STEADFAST_API_KEY` and `STEADFAST_SECRET_KEY`. Every one of them is empty by
+default, so the demo runs on the mock courier.
+
+**Tests**:
+- `backend/src/test/java/com/merqo/shipping/adapter/CourierAdapterDomainTest.java`
+  — 16 unit tests: the mock status table over every simulated status and over
+  unknown strings, the spelling rules, the stub adapter (never configured,
+  refuses every call, no location directory, explains itself), the seeded
+  directory (every zone has a city that exists), and the consignment number
+  (stable for the same reference, different for another one, never carrying the
+  reference in clear).
+- `backend/src/test/java/com/merqo/shipping/ShippingCourierIntegrationTest.java`
+  — 17 integration tests on real PostgreSQL: the courier list shows the mode and
+  the capabilities and never a secret, the credential check of the mock says
+  "mock mode", the stub explains itself, the cities, zones and areas are served
+  from the cache, an unknown courier is a 404, the owner may refresh the cache
+  and it is audited, a staff member without the shipping permission gets a 403 on
+  the list, on the locations and on the refresh, the online order staff may read
+  both, an anonymous caller gets a 401, and **no shipping answer and no audit row
+  ever carries a configured courier secret** (checked with fake Pathao and
+  Steadfast values).
+
 ## Test Results
+
 - Slice A unit run: `ShipmentStatusDomainTest`, `ShippingBookingDomainTest`, `OrderDomainTest` → 72 + 8 + 8 green.
 - `ShippingPolicyDomainTest` → 23 green.
 - Full suite through `scripts\run-tests.bat` (clean `merqo_test`, all 9 Flyway migrations applied): **550 backend tests, 0 failures**; frontend **20 test files, 94 tests**, ESLint clean; Spotless applied with the pinned JDK 21.
+- Slice B1 unit run: `CourierAdapterDomainTest` → **16 green**.
+- Slice B1 integration run: `ShippingCourierIntegrationTest` → **17 green**.
+- Full suite after slice B1: **not run yet** — it is due at the end of the slice group (slice C).
 
 ## Open Problems
-- `docs/COURIERS.md` does not exist yet: the official Pathao Merchant API and Steadfast Courier API documentation has not been read yet. The two live adapters must be written from those documents (Slice B), never from memory. The status tables in `PathaoStatusMapper` and `SteadfastStatusMapper` are placeholders that must be verified against the official documents and corrected if the official strings differ.
+
+- `docs/COURIERS.md` exists and carries the courier documentation notes from the
+  previous session, but the two status tables of the code base were guessed, not
+  read from the official documentation. Both now carry a `PROVISIONAL: verify in
+  slice K on those tables` comment and `docs/COURIERS.md` section 3.1 carries the
+  matching note. Slice K replaces both tables with the documented strings and
+  corrects the unit tests that assert them.
+- The live Pathao and Steadfast adapters are **not written**. Both are stub
+  adapters that report `isConfigured() == false` and refuse every call with
+  `COURIER_NOT_CONFIGURED`. Slice K writes them, and only then.
 - `MovementType` has no `ONLINE_SHIPMENT` constant yet. It is needed in Slice D, when the stock leaves the warehouse at `SHIPPED`. The `stock_movements.movement_type` column has no check constraint, so adding the constant needs no migration.
 - `CodRules.validateCollection` still only accepts `CONFIRMED` orders. The automatic delivery collection in Slice D happens after the order is `DELIVERED`, so that rule has to be widened in Slice D (or the automatic collection written through a different path).
 - `PaymentDtos.OrderPaymentPositionView.from` only marks a refund as due for `CANCELLED` and `DECLINED` orders. Slice E has to extend it to `REFUSED` and `RETURNED`.
 - `PhoneRiskService` already counts `REFUSED` and `RETURNED`, so no change is needed there.
+- The `orders` demo account holds `SHIPMENT_VIEW`, `SHIPMENT_BOOK` and
+  `SHIPMENT_UPDATE` at the warehouse (template `ONLINE_ORDER_STAFF`), so the
+  shipping endpoints are reachable with the demo account. The `cashier` account
+  holds none of them and is refused with a 403, which the integration test proves.
 
-**NEXT STEP:** Slice B — read the official Pathao Merchant API and Steadfast Courier API documentation (record the URLs and the date in `docs/COURIERS.md`), then write the courier configuration, the registry with the mock adapter, the two live adapters, the location cache with its endpoints, the credential check and the fake-server adapter tests.
+**NEXT STEP:** Slice C — order readiness and booking: mark ready and unmark, the
+prefill with `AddressMatcher`, the booking with the attempt table and the
+UNKNOWN retry flow, check-booking, the manual consignment entry, the cancel of a
+shipment and the additions to the order detail. Use a controllable fake adapter
+bean in the tests for the failures and the timeouts.

@@ -12,6 +12,14 @@ import java.util.Map;
  * <p>The table is taken from the official Steadfast Courier API documentation, chapter "Delivery
  * Status Reference" (see {@code docs/COURIERS.md} for the URL and the date it was read).
  *
+ * <p>PROVISIONAL: verify in slice K on those tables. The documented Steadfast values are the ones
+ * of the official collection ({@code in_review}, {@code pending}, {@code delivered}, {@code
+ * partial_delivered}, {@code cancelled}, {@code returned}, {@code hold}, {@code pickup}, {@code
+ * in_transit}, {@code shipped}, {@code warehouse}, {@code approval_pending} and {@code success}),
+ * which are listed in {@code docs/COURIERS.md}. This table was written in slice A before the
+ * official documentation had been read in full. Slice K replaces this table with the documented
+ * strings and corrects the unit test.
+ *
  * <p>OOP concept: <b>Strategy / Polymorphism</b> — this class plugs into {@link
  * CourierStatusMapper} and the tracking code never learns the courier.
  */

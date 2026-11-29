@@ -76,6 +76,22 @@ merqo:
   payment-mode: ${PAYMENT_MODE:manual}
   website-mode: ${WEBSITE_MODE:mock}
   llm-mode: ${LLM_MODE:mock}
+  courier:
+    # The credentials of the two couriers. The mode itself is read from
+    # merqo.courier-mode above, so there is only ever one source for it.
+    # The secrets are never stored in the database, never logged, never put
+    # into an audit row and never sent to the browser.
+    pathao:
+      base-url: ${PATHAO_BASE_URL:}
+      client-id: ${PATHAO_CLIENT_ID:}
+      client-secret: ${PATHAO_CLIENT_SECRET:}
+      username: ${PATHAO_USERNAME:}
+      password: ${PATHAO_PASSWORD:}
+      store-id: ${PATHAO_STORE_ID:}
+    steadfast:
+      base-url: ${STEADFAST_BASE_URL:}
+      api-key: ${STEADFAST_API_KEY:}
+      secret-key: ${STEADFAST_SECRET_KEY:}
   integration:
     secret-key: ${INTEGRATION_SECRET_KEY:}
   cors:

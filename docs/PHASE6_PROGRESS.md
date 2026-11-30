@@ -204,3 +204,10 @@ bean in the tests for the failures and the timeouts.
 - A single targeted Slice C compile/test with the usable repository explicitly selected reached Maven compilation but failed before project compilation: `Fatal error compiling: C:\Users\jubae\.m2\repository\org\apache\tomcat\embed\tomcat-embed-el\11.0.27\tomcat-embed-el-11.0.27.jar`. Do not retry Maven in this session: this is the first failure of the repaired repository route and the second baseline attempt was already used.
 
 **NEXT STEP:** Repair or replace the unusable local Maven dependency cache outside this repository, then run one targeted Slice C test to compile the checkpointed code. If it compiles, complete readiness, prefill, booking retry, manual entry, cancellation and controller tests before declaring Slice C done.
+
+## Continuation checkpoint — 2026-12-01
+
+- The one diagnostic retry of Slice C used Maven `-e` and established the exact cause. It is **not** a damaged Tomcat archive: Maven's in-process Java compiler fails while closing the ZIP filesystem with `java.nio.file.AccessDeniedException: C:\Users\jubae\.m2\repository\org\apache\tomcat\embed\tomcat-embed-el\11.0.27\tomcat-embed-el-11.0.27.jar` from `WindowsPath.toRealPath` / `ZipFileSystemProvider.removeFileSystem`.
+- This is the second failure of the targeted Maven route. Per the Phase 6 two-failure rule, no further Maven retry or Slice C build work was started in this session. The working tree remains unchanged by this diagnostic.
+
+**NEXT STEP:** Run Maven in an environment that has Java read access to its local dependency repository (or move a valid repository under the workspace), then run exactly one focused Slice C test. Only after it compiles should work resume on Slice C readiness, prefill, booking retry, manual entry, cancellation and controller tests.

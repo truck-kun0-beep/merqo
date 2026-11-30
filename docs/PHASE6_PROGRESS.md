@@ -211,3 +211,12 @@ bean in the tests for the failures and the timeouts.
 - This is the second failure of the targeted Maven route. Per the Phase 6 two-failure rule, no further Maven retry or Slice C build work was started in this session. The working tree remains unchanged by this diagnostic.
 
 **NEXT STEP:** Run Maven in an environment that has Java read access to its local dependency repository (or move a valid repository under the workspace), then run exactly one focused Slice C test. Only after it compiles should work resume on Slice C readiness, prefill, booking retry, manual entry, cancellation and controller tests.
+
+## Continuation checkpoint — 2026-12-01 (elevated Maven recovery)
+
+- Running Maven outside the filesystem sandbox resolved the local-repository `AccessDeniedException`. `ShippingBookingDomainTest` now compiles the backend and passes **45 tests**.
+- The recovered compile exposed and this session fixed nine incomplete-checkpoint compile errors in `ShipmentBookingService`: the missing `Propagation` import, stale `BookingPlan` / `prepareAndStart` calls, an invalid mutable-attempt setter call and the missing own-transaction failure helper. Booking preparation, attempt persistence and courier calling now use three explicit `TransactionTemplate` steps.
+- Slice C now has initial HTTP routes: `POST /orders/{id}/ready`, `POST /orders/{id}/unready`, `GET /orders/{id}/shipping/prefill`, booking, booking lookup and manual-consignment routes under the order; and `POST /shipments/{id}/cancel`. They compile but lack the required Slice C integration tests, so Slice C remains partial.
+- `mvnw -o -B spotless:apply` was attempted once after the code compiled and failed under the present JDK: `google-java-format` throws `java.lang.NoSuchFieldError: JCTree$JCCompilationUnit ... EndPosTable endPositions` on `OrderController.java:L51`. Do not retry Spotless under this runtime; use the pinned compatible JDK instead.
+
+**NEXT STEP:** Add focused Slice C integration tests for readiness, booking, idempotency, failed/unknown retries, manual entry and cancellation; run them using elevated Maven access. Use the project’s pinned Spotless-compatible JDK before formatting and only then complete the Slice C commit.

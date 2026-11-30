@@ -38,6 +38,11 @@ import com.merqo.orders.domain.CancelReason;
 import com.merqo.orders.domain.DeclineReason;
 import com.merqo.orders.domain.OrderChannel;
 import com.merqo.orders.domain.OrderStatus;
+import com.merqo.shipping.ShippingDtos.BookingCheckView;
+import com.merqo.shipping.ShippingDtos.BookingPrefillView;
+import com.merqo.shipping.ShippingDtos.ShipmentView;
+import com.merqo.shipping.domain.Courier;
+import com.merqo.shipping.service.ShipmentBookingService;
 import com.merqo.user.CurrentUserService;
 
 /**
@@ -50,14 +55,17 @@ public class OrderController {
 
     private final OrderStaffService orderStaffService;
     private final ManualOrderService manualOrderService;
+    private final ShipmentBookingService shipmentBookingService;
     private final CurrentUserService currentUserService;
 
     public OrderController(
             OrderStaffService orderStaffService,
             ManualOrderService manualOrderService,
+            ShipmentBookingService shipmentBookingService,
             CurrentUserService currentUserService) {
         this.orderStaffService = orderStaffService;
         this.manualOrderService = manualOrderService;
+        this.shipmentBookingService = shipmentBookingService;
         this.currentUserService = currentUserService;
     }
 
@@ -186,6 +194,75 @@ public class OrderController {
                 currentUserService.requireAccessContext(), id, body.reason(), body.note(), request);
     }
 
+    @PostMapping("/{id}/ready")
+    @Operation(summary = "Mark a payment-ready confirmed order ready to ship")
+    public OrderStatus markReady(@PathVariable UUID id, HttpServletRequest request) {
+        return shipmentBookingService.markReady(currentUserService.requireAccessContext(), id, request);
+    }
+
+    @PostMapping("/{id}/unready")
+    @Operation(summary = "Return an unbooked ready order to confirmed")
+    public OrderStatus unmarkReady(@PathVariable UUID id, HttpServletRequest request) {
+        return shipmentBookingService.unmarkReady(currentUserService.requireAccessContext(), id, request);
+    }
+
+    @GetMapping("/{id}/shipping/prefill")
+    @Operation(summary = "Build the editable courier booking prefill for an order")
+    public BookingPrefillView shippingPrefill(
+            @PathVariable UUID id, @RequestParam("courier") String courier) {
+        return shipmentBookingService.prefill(
+                currentUserService.requireAccessContext(), id, Courier.fromString(courier));
+    }
+
+    @PostMapping("/{id}/shipments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Book an order with its courier using a reusable idempotency key")
+    public ShipmentView bookShipment(
+            @PathVariable UUID id,
+            @Valid @RequestBody BookingShipmentRequest body,
+            HttpServletRequest request) {
+        return shipmentBookingService.book(
+                currentUserService.requireAccessContext(),
+                id,
+                Courier.fromString(body.courier()),
+                body.recipientName(),
+                body.recipientPhone(),
+                body.recipientAddress(),
+                body.cityId(),
+                body.zoneId(),
+                body.areaId(),
+                body.itemSummary(),
+                body.weightKg(),
+                body.note(),
+                body.idempotencyKey(),
+                request);
+    }
+
+    @PostMapping("/{id}/shipments/check-booking")
+    @Operation(summary = "Resolve an unknown courier booking by merchant reference")
+    public BookingCheckView checkShipmentBooking(@PathVariable UUID id, HttpServletRequest request) {
+        return shipmentBookingService.checkBooking(
+                currentUserService.requireAccessContext(), id, request);
+    }
+
+    @PostMapping("/{id}/shipments/manual")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Record a consignment entered in a courier panel manually")
+    public ShipmentView recordManualShipment(
+            @PathVariable UUID id,
+            @Valid @RequestBody ManualShipmentRequest body,
+            HttpServletRequest request) {
+        return shipmentBookingService.recordManual(
+                currentUserService.requireAccessContext(),
+                id,
+                Courier.fromString(body.courier()),
+                body.consignmentId(),
+                body.trackingCode(),
+                body.deliveryCharge(),
+                body.note(),
+                request);
+    }
+
     @PostMapping("/{id}/cancellation-request")
     @Operation(summary = "Flag an order with a customer cancellation request")
     public OrderDetailView requestCancellation(
@@ -212,4 +289,24 @@ public class OrderController {
     public record CancelOrderRequest(@NotNull CancelReason reason, String note) {}
 
     public record CancellationRequestBody(@NotBlank String note) {}
+
+    public record BookingShipmentRequest(
+            @NotBlank String courier,
+            String recipientName,
+            String recipientPhone,
+            String recipientAddress,
+            String cityId,
+            String zoneId,
+            String areaId,
+            String itemSummary,
+            java.math.BigDecimal weightKg,
+            String note,
+            @NotBlank String idempotencyKey) {}
+
+    public record ManualShipmentRequest(
+            @NotBlank String courier,
+            @NotBlank String consignmentId,
+            String trackingCode,
+            java.math.BigDecimal deliveryCharge,
+            String note) {}
 }

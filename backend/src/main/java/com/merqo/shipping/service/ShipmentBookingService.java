@@ -22,6 +22,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -427,10 +428,10 @@ public class ShipmentBookingService {
         // Step 1: validate the booking, lock the order and write the attempt in one
         // short transaction. The lock is released when the transaction ends, so a
         // second booking for the same order waits here and is then refused.
-        BookingPlan plan =
+        BookingPreparation preparation =
                 ownTransaction.execute(
                         status ->
-                                prepareAndStart(
+                                prepareBooking(
                                         context,
                                         orderId,
                                         courier,
@@ -446,19 +447,22 @@ public class ShipmentBookingService {
                                         key));
 
         // The same idempotency key always gives the same result.
-        if (plan.preparation().existingShipment() != null) {
-            return plan.preparation().existingShipment();
+        if (preparation.existingShipment() != null) {
+            return preparation.existingShipment();
         }
+
+        CourierBookingAttempt attempt =
+                ownTransaction.execute(status -> startAttempt(preparation));
 
         // Step 2: call the courier. No transaction and no connection is open here.
         BookingResult result;
         try {
-            result = callCourier(plan.preparation());
+            result = callCourier(preparation);
         } catch (CourierException failure) {
-            failAttemptInOwnTransaction(plan.attempt().getId(), failure);
+            failAttemptInOwnTransaction(attempt.getId(), failure);
             throw failure;
         } catch (RuntimeException failure) {
-            failAttemptInOwnTransaction(plan.attempt().getId(), null);
+            failAttemptInOwnTransaction(attempt.getId(), null);
             throw failure;
         }
 
@@ -466,7 +470,7 @@ public class ShipmentBookingService {
         return ownTransaction.execute(
                 status ->
                         finishBooking(
-                                context, plan.preparation(), plan.attempt(), result, request));
+                                context, preparation, attempt, result, request));
     }
 
     /**
@@ -966,9 +970,8 @@ public class ShipmentBookingService {
                         preparation.courier(),
                         preparation.idempotencyKey(),
                         preparation.requestHash(),
-                        null,
+                        contextUserId(preparation),
                         Instant.now(clock));
-        attempt.setRequestedBy(contextUserId(preparation));
         return attemptRepository.saveAndFlush(attempt);
     }
 
@@ -1103,6 +1106,17 @@ public class ShipmentBookingService {
                             + " checked with the courier before another one is booked.",
                     attempt.getOrderId());
         }
+    }
+
+    /**
+     * Finishes a failed booking attempt in the independent transaction that surrounds courier
+     * outcome persistence.
+     *
+     * @param attemptId the booking attempt
+     * @param failure the courier failure, or {@code null} when the call ended unexpectedly
+     */
+    private void failAttemptInOwnTransaction(UUID attemptId, CourierException failure) {
+        ownTransaction.executeWithoutResult(status -> failAttempt(attemptId, failure));
     }
 
     // -----------------------------------------------------------------------

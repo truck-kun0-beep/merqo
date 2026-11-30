@@ -196,3 +196,11 @@ prefill with `AddressMatcher`, the booking with the attempt table and the
 UNKNOWN retry flow, check-booking, the manual consignment entry, the cancel of a
 shipment and the additions to the order detail. Use a controllable fake adapter
 bean in the tests for the failures and the timeouts.
+
+## Session checkpoint — 2026-12-01
+
+- Slice C is **partial and unverified**. Its current groundwork is untracked source: `ShippingDtos`, append-only `Shipment` and `ShipmentEvent` mappings and repositories, mutable `CourierBookingAttempt` mapping and repository, and `ShipmentBookingService`. Read and review it against the existing order, audit, permission and controller patterns before use; it is not a completed slice.
+- The Step 0 baseline retry recreated `merqo_test`, then backend Maven stopped at `Could not create local repository at C:\.m2\repository`. The frontend test process started, but the harness gave no final result.
+- A single targeted Slice C compile/test with the usable repository explicitly selected reached Maven compilation but failed before project compilation: `Fatal error compiling: C:\Users\jubae\.m2\repository\org\apache\tomcat\embed\tomcat-embed-el\11.0.27\tomcat-embed-el-11.0.27.jar`. Do not retry Maven in this session: this is the first failure of the repaired repository route and the second baseline attempt was already used.
+
+**NEXT STEP:** Repair or replace the unusable local Maven dependency cache outside this repository, then run one targeted Slice C test to compile the checkpointed code. If it compiles, complete readiness, prefill, booking retry, manual entry, cancellation and controller tests before declaring Slice C done.

@@ -1,0 +1,191 @@
+package com.merqo.shipping;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.merqo.shipping.domain.BookingPrefillBuilder.PrefillLine;
+import com.merqo.shipping.domain.BookingPrefillBuilder.Warning;
+import com.merqo.shipping.domain.Courier;
+import com.merqo.shipping.domain.LocationCandidate;
+import com.merqo.shipping.domain.LocationCandidate.LocationKind;
+import com.merqo.shipping.domain.ShipmentStatus;
+
+/**
+ * The answers of the booking endpoints of Phase 6.
+ *
+ * <p>Responsibility: name every field the frontend of the booking form reads, so the DTO and the
+ * service never drift apart.
+ *
+ * <p>No answer of this file ever carries a cost, a margin or a profit, and no answer ever carries
+ * a courier secret.
+ *
+ * <p>OOP concept: <b>Immutable value objects</b> — the records are the contract of the API.
+ */
+public final class ShippingDtos {
+
+    private ShippingDtos() {}
+
+    /**
+     * One candidate of a location dropdown.
+     *
+     * @param kind the kind of the location
+     * @param externalId the identifier the courier knows it by
+     * @param name the name as the courier writes it
+     * @param parentExternalId the identifier of the parent, {@code null} for a city
+     * @param score how well it matches the address of the order, from 0 to 1
+     * @param selected whether Merqo chose it by itself
+     * @param guessed whether Merqo chose it by itself, so the staff should confirm it
+     */
+    public record LocationCandidateView(
+            LocationKind kind,
+            String externalId,
+            String name,
+            String parentExternalId,
+            double score,
+            boolean selected,
+            boolean guessed) {}
+
+    /**
+     * The filled in booking form of one order.
+     *
+     * @param orderId the order
+     * @param orderNumber the number of the order
+     * @param courier the courier the form is filled in for
+     * @param recipientName the name of the recipient
+     * @param recipientPhone the normalized phone number, empty when it is not valid
+     * @param recipientAddress the address of the recipient
+     * @param itemSummary the summary of the goods
+     * @param weightKg the weight of the parcel in kilogram
+     * @param codAmount the cash the courier collects, always computed by the server
+     * @param codAmountIsServerSet always {@code true}, so the frontend knows it may not be edited
+     * @param merchantRef the reference the courier sees, which is the order number
+     * @param note the note for the rider
+     * @param warnings the things that still need the attention of the staff
+     * @param cities the ranked cities
+     * @param zones the ranked zones
+     * @param areas the ranked areas
+     * @param paymentReady whether the payment of the order is settled
+     */
+    public record BookingPrefillView(
+            UUID orderId,
+            String orderNumber,
+            Courier courier,
+            String recipientName,
+            String recipientPhone,
+            String recipientAddress,
+            String itemSummary,
+            double weightKg,
+            BigDecimal codAmount,
+            boolean codAmountIsServerSet,
+            String merchantRef,
+            String note,
+            List<Warning> warnings,
+            List<LocationCandidateView> cities,
+            List<LocationCandidateView> zones,
+            List<LocationCandidateView> areas,
+            boolean paymentReady) {}
+
+    /**
+     * One line of the order, as the packing slip shows it.
+     *
+     * @param sku the SKU of the variant
+     * @param productName the name of the product
+     * @param color the colour of the variant
+     * @param size the size of the variant
+     * @param quantity how many pieces of it
+     */
+    public record PackingLineView(
+            String sku, String productName, String color, String size, int quantity) {}
+
+    /**
+     * The answer of a booking.
+     *
+     * @param shipmentId the id of the parcel
+     * @param shipmentNumber the human readable number of the parcel
+     * @param orderId the order the parcel belongs to
+     * @param courier the courier that owns the parcel
+     * @param consignmentId the identifier of the parcel at the courier
+     * @param trackingCode the tracking code of the parcel
+     * @param merchantRef the reference Merqo sent
+     * @param status the status of the parcel right now
+     * @param rawStatus the status exactly as the courier wrote it
+     * @param source whether the courier booked it or staff wrote it down
+     * @param codAmount the cash the courier collects
+     * @param weightKg the weight of the parcel in kilogram
+     * @param itemSummary the summary of the goods
+     * @param cityName the name of the city
+     * @param zoneName the name of the zone
+     * @param areaName the name of the area
+     * @param bookedAt when the parcel was booked
+     */
+    public record ShipmentView(
+            UUID shipmentId,
+            String shipmentNumber,
+            UUID orderId,
+            Courier courier,
+            String consignmentId,
+            String trackingCode,
+            String merchantRef,
+            ShipmentStatus status,
+            String rawStatus,
+            String source,
+            BigDecimal codAmount,
+            BigDecimal weightKg,
+            String itemSummary,
+            String cityName,
+            String zoneName,
+            String areaName,
+            Instant bookedAt) {}
+
+    /**
+     * The answer of the check of a booking.
+     *
+     * @param orderId the order
+     * @param courier the courier the parcel was booked with
+     * @param merchantRef the reference Merqo sent
+     * @param shipment the parcel, or {@code null} when the courier definitely has none
+     * @param attemptState the state of the attempt after the check
+     * @param resolved whether the check settled the attempt
+     * @param message a short explanation of what the check found
+     */
+    public record BookingCheckView(
+            UUID orderId,
+            Courier courier,
+            String merchantRef,
+            ShipmentView shipment,
+            String attemptState,
+            boolean resolved,
+            String message) {}
+
+    /**
+     * The answer of a cancel of a parcel.
+     *
+     * @param shipment the parcel after the cancel
+     * @param cancelledInCourierPanel whether staff cancelled the parcel in the courier panel
+     * @param message a short explanation
+     */
+    public record ShipmentCancelView(
+            ShipmentView shipment, boolean cancelledInCourierPanel, String message) {}
+
+    /**
+     * The answer of a booking attempt that is not finished.
+     *
+     * @param orderId the order
+     * @param courier the courier
+     * @param attemptState the state of the attempt
+     * @param errorCode the code of the failure, or {@code null}
+     * @param message what the staff should do next
+     */
+    public record BookingProblemView(
+            UUID orderId, Courier courier, String attemptState, String errorCode, String message) {}
+
+    /**
+     * The order of the booking form, with the lines the packing slip shows.
+     *
+     * @param shipment the parcel, or {@code null} when the order was not booked yet
+     * @param lines the lines of the order
+     */
+    public record OrderShippingView(ShipmentView shipment, List<PackingLineView> lines) {}
+}

@@ -49,7 +49,10 @@ public final class PaymentDtos {
         public static OrderPaymentPositionView from(
                 OrderPaymentPosition pos, OrderStatus orderStatus) {
             boolean closedWithBalance =
-                    (orderStatus == OrderStatus.CANCELLED || orderStatus == OrderStatus.DECLINED)
+                    (orderStatus == OrderStatus.CANCELLED
+                                    || orderStatus == OrderStatus.DECLINED
+                                    || orderStatus == OrderStatus.REFUSED
+                                    || orderStatus == OrderStatus.RETURNED)
                             && pos.refundable().compareTo(com.merqo.common.money.Money.ZERO) > 0;
             return new OrderPaymentPositionView(
                     pos.requiredPrepayment().amount(),

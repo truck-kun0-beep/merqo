@@ -425,7 +425,9 @@ public class RefundService {
                                                 .in(
                                                         List.of(
                                                                 OrderStatus.CANCELLED,
-                                                                OrderStatus.DECLINED))));
+                                                                OrderStatus.DECLINED,
+                                                                OrderStatus.REFUSED,
+                                                                OrderStatus.RETURNED))));
         if (candidates.isEmpty()) {
             return List.of();
         }

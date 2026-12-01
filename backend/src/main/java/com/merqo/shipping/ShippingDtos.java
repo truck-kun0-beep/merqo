@@ -254,4 +254,46 @@ public final class ShippingDtos {
             BigDecimal codCollectedAmount,
             BigDecimal codWithCourier,
             Instant deliveredAt) {}
+
+    /** Quantity of one order line received back into inspection on a return to origin. */
+    public record ReturnLineReceiptInput(UUID orderLineId, int quantity) {}
+
+    /** Request body for receiving returned parcel units into inspection. */
+    public record ReceiveReturnRequest(List<ReturnLineReceiptInput> lines, String note) {}
+
+    /** Request body for closing a return short when units are missing. */
+    public record CloseReturnShortRequest(String note) {}
+
+    /** Return progress for one order line of a shipment. */
+    public record ReturnLineProgressView(
+            UUID orderLineId,
+            UUID variantId,
+            String sku,
+            String productName,
+            int expectedQuantity,
+            int receivedQuantity,
+            int remainingQuantity) {}
+
+    /** Overall return-to-origin progress for a shipment. */
+    public record ShipmentReturnProgressView(
+            UUID shipmentId,
+            boolean closedShort,
+            String closureNote,
+            boolean complete,
+            int totalExpected,
+            int totalReceived,
+            int totalRemaining,
+            List<ReturnLineProgressView> lines) {}
+
+    /** One immutable return receipt entry shown on shipment detail. */
+    public record ShipmentReturnReceiptView(
+            UUID id,
+            UUID orderLineId,
+            String sku,
+            String productName,
+            int quantity,
+            UUID receivedBy,
+            String receivedByUsername,
+            Instant receivedAt,
+            String note) {}
 }

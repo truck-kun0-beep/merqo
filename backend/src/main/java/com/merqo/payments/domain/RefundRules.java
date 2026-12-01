@@ -20,6 +20,7 @@ public final class RefundRules {
     public enum RefundReason {
         ORDER_CANCELLED,
         ORDER_DECLINED,
+        DELIVERY_REFUSED,
         OVERPAYMENT,
         CUSTOMER_REQUEST,
         OTHER;

@@ -16,12 +16,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.merqo.shipping.ShippingDtos.CloseReturnShortRequest;
+import com.merqo.shipping.ShippingDtos.ReceiveReturnRequest;
 import com.merqo.shipping.ShippingDtos.ResolvePartialRequest;
 import com.merqo.shipping.ShippingDtos.ResolvePartialView;
 import com.merqo.shipping.ShippingDtos.ShipmentCancelView;
+import com.merqo.shipping.ShippingDtos.ShipmentReturnProgressView;
 import com.merqo.shipping.ShippingDtos.ShipmentView;
 import com.merqo.shipping.domain.ShipmentStatus;
 import com.merqo.shipping.service.ShipmentBookingService;
+import com.merqo.shipping.service.ShipmentReturnService;
 import com.merqo.shipping.service.ShipmentTrackingService;
 import com.merqo.user.CurrentUserService;
 
@@ -29,8 +33,8 @@ import com.merqo.user.CurrentUserService;
  * Writes staff actions that target an existing parcel.
  *
  * <p>Responsibility: keep parcel URLs separate from the order booking URLs while delegating every
- * rule, permission check and transaction to {@link ShipmentBookingService} and {@link
- * ShipmentTrackingService}.
+ * rule, permission check and transaction to {@link ShipmentBookingService}, {@link
+ * ShipmentTrackingService}, and {@link ShipmentReturnService}.
  *
  * <p>OOP concept: thin controller.
  */
@@ -41,14 +45,17 @@ public class ShipmentController {
 
     private final ShipmentBookingService shipmentBookingService;
     private final ShipmentTrackingService shipmentTrackingService;
+    private final ShipmentReturnService shipmentReturnService;
     private final CurrentUserService currentUserService;
 
     public ShipmentController(
             ShipmentBookingService shipmentBookingService,
             ShipmentTrackingService shipmentTrackingService,
+            ShipmentReturnService shipmentReturnService,
             CurrentUserService currentUserService) {
         this.shipmentBookingService = shipmentBookingService;
         this.shipmentTrackingService = shipmentTrackingService;
+        this.shipmentReturnService = shipmentReturnService;
         this.currentUserService = currentUserService;
     }
 
@@ -102,6 +109,28 @@ public class ShipmentController {
             @Valid @RequestBody ResolvePartialRequest body,
             HttpServletRequest request) {
         return shipmentTrackingService.resolvePartialDelivery(
+                currentUserService.requireAccessContext(), id, body, request);
+    }
+
+    /** Receives returned units back into Phase 3 inspection. */
+    @PostMapping("/{id}/receive-return")
+    @Operation(summary = "Receive returned parcel units into warehouse inspection")
+    public ShipmentReturnProgressView receiveReturn(
+            @PathVariable UUID id,
+            @Valid @RequestBody ReceiveReturnRequest body,
+            HttpServletRequest request) {
+        return shipmentReturnService.receiveReturn(
+                currentUserService.requireAccessContext(), id, body, request);
+    }
+
+    /** Closes a return short when fewer units arrived than expected. */
+    @PostMapping("/{id}/close-return-short")
+    @Operation(summary = "Close a return short with an explanatory note")
+    public ShipmentReturnProgressView closeReturnShort(
+            @PathVariable UUID id,
+            @Valid @RequestBody CloseReturnShortRequest body,
+            HttpServletRequest request) {
+        return shipmentReturnService.closeReturnShort(
                 currentUserService.requireAccessContext(), id, body, request);
     }
 

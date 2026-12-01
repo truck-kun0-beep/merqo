@@ -1,6 +1,7 @@
 import { apiRequest, toQueryString } from './client'
 import type { PageResponse } from './models'
 import type { OrderPaymentPositionView } from './payments'
+import type { OrderShipmentPositionView, ShipmentView } from './shipping'
 
 export type OrderChannel = 'ONLINE' | 'MANUAL'
 
@@ -167,6 +168,8 @@ export interface OrderDetailView {
   statusHistory: OrderStatusHistoryView[]
   paymentPosition?: OrderPaymentPositionView
   readyForShipment?: boolean
+  activeShipment?: ShipmentView | null
+  shipmentPosition?: OrderShipmentPositionView | null
 }
 
 export interface OrderCancelResponse {

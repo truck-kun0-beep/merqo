@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { fetchAuthStatus } from '../api/auth'
 import {
   fetchSimulatorInfo,
   simulateDemoOrder,
@@ -11,6 +12,11 @@ import {
   type OnlinePaymentMethod,
   type SimulatePaymentResponse,
 } from '../api/payments'
+import {
+  fetchShipments,
+  simulateDemoCourierStatus,
+  type SimulateCourierStatusResponse,
+} from '../api/shipping'
 import {
   Badge,
   Button,
@@ -27,6 +33,15 @@ export default function DemoConsolePage() {
     queryKey: ['demo', 'simulator-info'],
     queryFn: fetchSimulatorInfo,
   })
+  const authStatusQuery = useQuery({
+    queryKey: ['auth', 'status'],
+    queryFn: fetchAuthStatus,
+    staleTime: 60_000,
+  })
+  const shipmentsQuery = useQuery({
+    queryKey: ['shipments', 'demo-console'],
+    queryFn: () => fetchShipments({ page: 0, size: 50 }),
+  })
 
   const [preset, setPreset] = useState('STANDARD_COD')
   const [sku, setSku] = useState('')
@@ -39,6 +54,13 @@ export default function DemoConsolePage() {
   const [paySender, setPaySender] = useState('01700000099')
   const [payVariant, setPayVariant] = useState<'MATCH' | 'WRONG_AMOUNT' | 'ALREADY_CLAIMED'>('MATCH')
   const [lastPaymentResult, setLastPaymentResult] = useState<SimulatePaymentResponse | null>(null)
+
+  const [courierConsignment, setCourierConsignment] = useState('')
+  const [courierRawStatus, setCourierRawStatus] = useState('In Transit')
+  const [courierCollected, setCourierCollected] = useState('')
+  const [courierCharge, setCourierCharge] = useState('')
+  const [lastCourierResult, setLastCourierResult] =
+    useState<SimulateCourierStatusResponse | null>(null)
 
   const simulateMutation = useMutation({
     mutationFn: (overridePreset?: string) =>
@@ -63,6 +85,20 @@ export default function DemoConsolePage() {
       }),
     onSuccess: (res) => {
       setLastPaymentResult(res)
+    },
+  })
+
+  const simulateCourierMutation = useMutation({
+    mutationFn: (advanceNext: boolean) =>
+      simulateDemoCourierStatus({
+        consignmentId: courierConsignment.trim(),
+        rawStatus: advanceNext ? undefined : courierRawStatus,
+        collectedAmount: courierCollected.trim() ? courierCollected.trim() : null,
+        deliveryCharge: courierCharge.trim() ? courierCharge.trim() : null,
+        advanceNext,
+      }),
+    onSuccess: (res) => {
+      setLastCourierResult(res)
     },
   })
 
@@ -274,6 +310,123 @@ export default function DemoConsolePage() {
             </p>
             <p className="text-slate-600">
               Already claimed in Merqo: {lastPaymentResult.alreadyClaimed ? 'Yes' : 'No'}
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Simulate courier parcel status ({authStatusQuery.data?.courierMode ?? 'mock'})
+          </h2>
+          <p className="text-xs text-slate-500">
+            Updates mock courier state for Pathao or Steadfast parcels. Click Refresh on the parcel
+            or order afterwards so Merqo picks up the transition through its single tracking pipeline.
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <FormField label="Select existing parcel">
+            <Select
+              aria-label="Simulated courier parcel"
+              value={courierConsignment}
+              onChange={(e) => setCourierConsignment(e.target.value)}
+            >
+              <option value="">Choose parcel or enter ID...</option>
+              {(shipmentsQuery.data?.items ?? []).map((s) => (
+                <option key={s.shipmentId} value={s.consignmentId}>
+                  {s.consignmentId} · {s.courier} · {s.orderNumber} ({s.status})
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField label="Consignment ID" required>
+            <Input
+              aria-label="Courier consignment ID"
+              value={courierConsignment}
+              onChange={(e) => setCourierConsignment(e.target.value)}
+              placeholder="MOCK-... or MOCK-SF-..."
+            />
+          </FormField>
+          <FormField label="Target courier status">
+            <Select
+              aria-label="Simulated courier status"
+              value={courierRawStatus}
+              onChange={(e) => setCourierRawStatus(e.target.value)}
+            >
+              <option value="Assigned">Assigned (Pickup pending)</option>
+              <option value="Picked">Picked (Picked up)</option>
+              <option value="In Transit">In Transit</option>
+              <option value="Out for Delivery">Out for Delivery</option>
+              <option value="On Hold">On Hold</option>
+              <option value="Delivered">Delivered</option>
+              <option value="Partial Delivered">Partial Delivered</option>
+              <option value="Delivery Failed">Delivery Failed</option>
+              <option value="Returning">Returning</option>
+              <option value="Returned">Returned</option>
+              <option value="Cancelled">Cancelled</option>
+            </Select>
+          </FormField>
+          <FormField label="Collected COD (optional)">
+            <Input
+              aria-label="Simulated courier collected amount"
+              type="number"
+              step="0.01"
+              value={courierCollected}
+              onChange={(e) => setCourierCollected(e.target.value)}
+              placeholder="e.g. 610.00"
+            />
+          </FormField>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <FormField label="Delivery charge (optional)">
+            <Input
+              aria-label="Simulated courier delivery charge"
+              type="number"
+              step="0.01"
+              value={courierCharge}
+              onChange={(e) => setCourierCharge(e.target.value)}
+              placeholder="70.00"
+            />
+          </FormField>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={() => simulateCourierMutation.mutate(false)}
+            disabled={!courierConsignment.trim()}
+            isLoading={simulateCourierMutation.isPending}
+          >
+            Simulate status
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => simulateCourierMutation.mutate(true)}
+            disabled={!courierConsignment.trim()}
+            isLoading={simulateCourierMutation.isPending}
+          >
+            Advance next step
+          </Button>
+        </div>
+
+        {simulateCourierMutation.isError ? (
+          <ErrorState title="Courier simulation failed" error={simulateCourierMutation.error} />
+        ) : null}
+
+        {lastCourierResult ? (
+          <div className="rounded-lg bg-slate-50 p-3 text-xs space-y-1">
+            <p className="font-semibold text-slate-900">
+              {lastCourierResult.consignmentId} ({lastCourierResult.courier}) &rarr;{' '}
+              {lastCourierResult.rawStatus} ({lastCourierResult.mappedStatus})
+            </p>
+            <p className="text-slate-600">
+              Open{' '}
+              <Link to="/shipping?tab=in_transit" className="font-semibold text-merqo-700 hover:underline">
+                Shipping &rarr; In transit
+              </Link>{' '}
+              and click Refresh to pull this status.
             </p>
           </div>
         ) : null}

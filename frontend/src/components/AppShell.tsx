@@ -133,6 +133,17 @@ export default function AppShell() {
       ],
     },
     {
+      id: 'shipping',
+      label: 'Shipping',
+      items: [
+        { to: '/shipping?tab=ready', label: 'Ready to ship', visible: can('SHIPMENT_VIEW') },
+        { to: '/shipping?tab=in_transit', label: 'In transit', visible: can('SHIPMENT_VIEW') },
+        { to: '/shipping?tab=delivered', label: 'Delivered', visible: can('SHIPMENT_VIEW') },
+        { to: '/shipping?tab=returns', label: 'Returns', visible: can('SHIPMENT_VIEW') },
+        { to: '/shipping?tab=exceptions', label: 'Exceptions', visible: can('SHIPMENT_VIEW') },
+      ],
+    },
+    {
       id: 'payments',
       label: 'Payments',
       items: [

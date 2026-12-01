@@ -15,6 +15,7 @@ export type PaymentSource = 'STAFF_ENTERED' | 'WEBSITE_CLAIM'
 export type RefundReason =
   | 'ORDER_CANCELLED'
   | 'ORDER_DECLINED'
+  | 'DELIVERY_REFUSED'
   | 'OVERPAYMENT'
   | 'CUSTOMER_REQUEST'
   | 'OTHER'

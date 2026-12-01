@@ -1,0 +1,33 @@
+@media print {
+  @page {
+    margin: 4mm;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .merqo-packing-slip,
+  .merqo-packing-slip * {
+    visibility: visible;
+  }
+
+  .merqo-packing-slip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  .merqo-packing-slip--80mm {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+
+  .merqo-packing-slip--a4 {
+    width: 190mm !important;
+    max-width: 190mm !important;
+  }
+}

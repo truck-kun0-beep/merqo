@@ -5,6 +5,7 @@ import { fetchLocations } from '../api/business'
 import { fetchOrderCounts } from '../api/orders'
 import { fetchPendingPayments } from '../api/payments'
 import { fetchCurrentCashSession, fetchSales } from '../api/pos'
+import { fetchShippingSummary } from '../api/shipping'
 import HealthPanel from '../components/HealthPanel'
 import ServerWakingUp from '../components/ServerWakingUp'
 import {
@@ -38,6 +39,18 @@ const ACTION_CENTER_SLOTS = [
     label: 'Orders awaiting confirmation',
     hint: 'Online & manual orders needing call confirmation',
     to: '/orders?needsAction=true',
+  },
+  {
+    key: 'shipping-ready',
+    label: 'Ready to ship',
+    hint: 'Confirmed orders ready for courier booking',
+    to: '/shipping?tab=ready',
+  },
+  {
+    key: 'shipping-exceptions',
+    label: 'Shipping exceptions',
+    hint: 'Uncertain bookings, stale parcels, partial deliveries & pending returns',
+    to: '/shipping?tab=exceptions',
   },
   {
     key: 'payments-pending',
@@ -120,6 +133,12 @@ export default function HomePage() {
     queryKey: ['payments', 'pending', 'overview'],
     queryFn: fetchPendingPayments,
     enabled: Boolean(user && can('PAYMENT_VERIFY')),
+  })
+
+  const shippingSummaryQuery = useQuery({
+    queryKey: ['shipping', 'summary', 'overview'],
+    queryFn: fetchShippingSummary,
+    enabled: Boolean(user && can('SHIPMENT_VIEW')),
   })
 
   const activeSession = branchSessionQuery.data?.session ?? null
@@ -287,9 +306,13 @@ export default function HomePage() {
                   <span className="text-xs font-medium text-slate-600 tabular-nums">
                     {slot.key === 'orders-pending' && can('ORDER_VIEW')
                       ? orderCountsQuery.data?.needsAction ?? '—'
-                      : slot.key === 'payments-pending' && can('PAYMENT_VERIFY')
-                        ? pendingPaymentsQuery.data?.length ?? '—'
-                        : '—'}
+                      : slot.key === 'shipping-ready' && can('SHIPMENT_VIEW')
+                        ? shippingSummaryQuery.data?.readyToShipOrders ?? '—'
+                        : slot.key === 'shipping-exceptions' && can('SHIPMENT_VIEW')
+                          ? shippingSummaryQuery.data?.exceptionsCount ?? '—'
+                          : slot.key === 'payments-pending' && can('PAYMENT_VERIFY')
+                            ? pendingPaymentsQuery.data?.length ?? '—'
+                            : '—'}
                   </span>
                 </li>
               ))}

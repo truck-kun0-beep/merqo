@@ -32,6 +32,7 @@ import {
   type RefundView,
   type SettlementDetailView,
 } from '../api/payments'
+import { fetchCodSettlementSuggestions } from '../api/shipping'
 import {
   Badge,
   Button,
@@ -1094,7 +1095,34 @@ function CodTab() {
     Record<string, { selected: boolean; gross: string; fee: string }>
   >({})
   const [settleError, setSettleError] = useState<string | null>(null)
+  const [suggestStatus, setSuggestStatus] = useState<string | null>(null)
   const [detailModal, setDetailModal] = useState<SettlementDetailView | null>(null)
+
+  const suggestMutation = useMutation({
+    mutationFn: () => fetchCodSettlementSuggestions(courier === 'PATHAO' ? 'PATHAO' : 'STEADFAST'),
+    onSuccess: (suggestions) => {
+      if (suggestions.length === 0) {
+        setSuggestStatus(`No unsettled delivered parcels found for ${courier}.`)
+        return
+      }
+      const nextLines: Record<string, { selected: boolean; gross: string; fee: string }> = {
+        ...selectedLines,
+      }
+      let totalPaisa = 0
+      for (const s of suggestions) {
+        const amt = s.codWithCourier
+        nextLines[s.orderId] = {
+          selected: Number(amt) > 0,
+          gross: amt,
+          fee: nextLines[s.orderId]?.fee ?? '0.00',
+        }
+        totalPaisa += toPaisa(amt) - toPaisa(nextLines[s.orderId]?.fee ?? '0.00')
+      }
+      setSelectedLines(nextLines)
+      setAmountReceived(fromPaisa(totalPaisa))
+      setSuggestStatus(`Selected ${suggestions.length} delivered ${courier} parcel(s).`)
+    },
+  })
 
   const settleMutation = useMutation({
     mutationFn: () => {
@@ -1164,7 +1192,9 @@ function CodTab() {
     setReference('')
     setNote('')
     setSettleError(null)
+    setSuggestStatus(null)
     settleMutation.reset()
+    suggestMutation.reset()
     setSettleOpen(true)
   }
 
@@ -1377,7 +1407,24 @@ function CodTab() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
-            <p className="font-semibold text-slate-800">Select collected orders to settle</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-slate-800">Select collected orders to settle</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => suggestMutation.mutate()}
+                isLoading={suggestMutation.isPending}
+              >
+                Suggest from delivered parcels
+              </Button>
+            </div>
+            {suggestStatus ? (
+              <p className="text-[11px] text-merqo-700">{suggestStatus}</p>
+            ) : null}
+            {suggestMutation.isError ? (
+              <ErrorState title="Could not load suggestions" error={suggestMutation.error} />
+            ) : null}
             {(outstanding?.orders ?? [])
               .filter((o) => Number(o.withCourier) > 0)
               .map((o) => {

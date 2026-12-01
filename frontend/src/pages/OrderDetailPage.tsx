@@ -17,6 +17,7 @@ import {
 } from '../api/orders'
 import { OrderFlagsBadges, RiskBadge } from '../components/OrderBadges'
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard'
+import { OrderShippingCard } from '../components/OrderShippingCard'
 import {
   Badge,
   Button,
@@ -535,6 +536,30 @@ export default function OrderDetailPage() {
               </div>
             </div>
           </section>
+
+          <OrderShippingCard order={order} />
+
+          {order.paymentPosition?.refundDue ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs text-amber-950"
+            >
+              <div>
+                <p className="font-semibold">Customer refund due</p>
+                <p>
+                  This {order.status.toLowerCase()} order holds{' '}
+                  <MoneyText amount={order.paymentPosition.refundable} className="font-semibold" />{' '}
+                  in verified advance eligible for refund.
+                </p>
+              </div>
+              <Link
+                to="/payments?tab=refunds"
+                className="font-semibold text-merqo-700 hover:underline"
+              >
+                Open refunds &rarr;
+              </Link>
+            </div>
+          ) : null}
 
           <OrderPaymentsCard orderId={order.id} />
 

@@ -24,6 +24,7 @@ import SalesHistoryPage from './pages/SalesHistoryPage'
 import OrdersPage from './pages/OrdersPage'
 import OrderDetailPage from './pages/OrderDetailPage'
 import ManualOrderPage from './pages/ManualOrderPage'
+import ShippingPage from './pages/ShippingPage'
 import WarehouseAvailabilityPage from './pages/WarehouseAvailabilityPage'
 import IntegrationClientsPage from './pages/IntegrationClientsPage'
 import DemoConsolePage from './pages/DemoConsolePage'
@@ -228,6 +229,14 @@ export default function App() {
           element={
             <RequireSession permission="ORDER_VIEW">
               <OrderDetailPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="shipping"
+          element={
+            <RequireSession permission="SHIPMENT_VIEW">
+              <ShippingPage />
             </RequireSession>
           }
         />

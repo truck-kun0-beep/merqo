@@ -42,6 +42,29 @@ const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   COD_NOT_EXPECTED: 'This order does not expect any Cash on Delivery collection.',
   SETTLEMENT_MISMATCH:
     'Received settlement amount differs from expected net. Add an explanatory note to record the variance.',
+  PAYMENT_NOT_READY:
+    'Order payment requirements are not yet satisfied. Verify advance or full prepayment before shipping.',
+  COURIER_NOT_CONFIGURED:
+    'Live credentials for this courier are not configured. Configure environment credentials or enter a manual consignment.',
+  COURIER_UNAVAILABLE:
+    'The courier service timed out or could not be reached. Retry using the same key or check booking status.',
+  COURIER_REJECTED: 'The courier rejected this booking payload. Review recipient details and retry.',
+  COURIER_AUTH_FAILED:
+    'Courier authentication failed. Ask the owner to verify courier API credentials.',
+  COURIER_LOCATION_REQUIRED:
+    'Select a courier city and zone before booking a Pathao shipment.',
+  SHIPMENT_EXISTS: 'This order already has an active shipment.',
+  SHIPMENT_ACTIVE:
+    'Cannot modify or cancel the order while an active shipment exists. Cancel the shipment first.',
+  SHIPMENT_NOT_ACTIVE: 'This shipment is no longer active.',
+  SHIPMENT_NOT_CANCELLABLE:
+    'This shipment can no longer be cancelled because pickup or transit has already started.',
+  BOOKING_IN_PROGRESS: 'A courier booking request for this order is currently in flight.',
+  BOOKING_OUTCOME_UNKNOWN:
+    'The previous courier booking attempt timed out with an uncertain result. Run Check with courier before retrying.',
+  STATUS_NOT_ALLOWED: 'This status override or progression transition is not allowed for the parcel.',
+  REFRESH_TOO_SOON:
+    'Status was refreshed just now. Wait 30 seconds before querying the courier again.',
 }
 
 /**
@@ -133,4 +156,21 @@ export const MAPPED_PAYMENT_ERROR_CODES = [
   'COD_NOT_EXPECTED',
   'COD_EXCEEDS_EXPECTED',
   'SETTLEMENT_MISMATCH',
+] as const
+
+export const MAPPED_SHIPPING_ERROR_CODES = [
+  'PAYMENT_NOT_READY',
+  'COURIER_NOT_CONFIGURED',
+  'COURIER_UNAVAILABLE',
+  'COURIER_REJECTED',
+  'COURIER_AUTH_FAILED',
+  'COURIER_LOCATION_REQUIRED',
+  'SHIPMENT_EXISTS',
+  'SHIPMENT_ACTIVE',
+  'SHIPMENT_NOT_ACTIVE',
+  'SHIPMENT_NOT_CANCELLABLE',
+  'BOOKING_IN_PROGRESS',
+  'BOOKING_OUTCOME_UNKNOWN',
+  'STATUS_NOT_ALLOWED',
+  'REFRESH_TOO_SOON',
 ] as const

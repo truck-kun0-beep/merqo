@@ -90,6 +90,7 @@ export interface AuthStatus {
   businessName: string
   paymentMode?: string
   providerCheckEnabled?: boolean
+  courierMode?: string
 }
 
 /**

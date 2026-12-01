@@ -2,12 +2,15 @@ package com.merqo.shipping.config;
 
 import java.time.Clock;
 
+import tools.jackson.databind.ObjectMapper;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.merqo.shipping.adapter.MockCourierAdapter;
-import com.merqo.shipping.adapter.StubCourierAdapter;
+import com.merqo.shipping.adapter.PathaoAdapter;
+import com.merqo.shipping.adapter.SteadfastAdapter;
 import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.CourierProvider;
 import com.merqo.shipping.domain.CourierProviderRegistry;
@@ -20,8 +23,8 @@ import com.merqo.shipping.persistence.MockCourierStateRepository;
  * of the code.
  *
  * <p>In mock mode both Pathao and Steadfast are backed by {@link MockCourierAdapter}. In live mode
- * both couriers start with {@link StubCourierAdapter} until live adapters are registered. The
- * application never fails to start because of missing courier credentials.
+ * both couriers are backed by {@link PathaoAdapter} and {@link SteadfastAdapter}; if credentials
+ * are missing, those adapters report {@code isConfigured() == false} without failing startup.
  *
  * <p>OOP concepts demonstrated:
  *
@@ -47,6 +50,8 @@ public class CourierConfiguration {
      * The registry that holds one provider per courier.
      *
      * @param modeProperties the mode flags of the deployment
+     * @param courierProperties environment credentials for live courier adapters
+     * @param objectMapper JSON mapper
      * @param mockCourierAdapter the simulated Pathao courier
      * @param mockSteadfastCourierProvider the simulated Steadfast courier
      * @return the registry
@@ -54,6 +59,8 @@ public class CourierConfiguration {
     @Bean
     public CourierProviderRegistry courierProviderRegistry(
             com.merqo.common.config.MerqoModeProperties modeProperties,
+            CourierProperties courierProperties,
+            ObjectMapper objectMapper,
             MockCourierAdapter mockCourierAdapter,
             @Qualifier("mockSteadfastCourierProvider")
                     CourierProvider mockSteadfastCourierProvider) {
@@ -61,7 +68,8 @@ public class CourierConfiguration {
             return new CourierProviderRegistry(mockCourierAdapter, mockSteadfastCourierProvider);
         }
         return new CourierProviderRegistry(
-                new StubCourierAdapter(Courier.PATHAO), new StubCourierAdapter(Courier.STEADFAST));
+                new PathaoAdapter(courierProperties, objectMapper),
+                new SteadfastAdapter(courierProperties, objectMapper));
     }
 
     /**

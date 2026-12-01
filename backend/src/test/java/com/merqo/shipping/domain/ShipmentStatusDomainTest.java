@@ -269,17 +269,28 @@ class ShipmentStatusDomainTest {
         void pathaoTable() {
             PathaoStatusMapper mapper = new PathaoStatusMapper();
             assertEquals(Courier.PATHAO, mapper.courier());
+            assertEquals(ShipmentStatus.BOOKED, mapper.map("Order_Created"));
             assertEquals(ShipmentStatus.BOOKED, mapper.map("Pending"));
-            assertEquals(ShipmentStatus.PICKUP_PENDING, mapper.map("Assigned"));
+            assertEquals(ShipmentStatus.PICKUP_PENDING, mapper.map("Pickup_Requested"));
+            assertEquals(ShipmentStatus.PICKUP_PENDING, mapper.map("Assigned_for_Pickup"));
+            assertEquals(ShipmentStatus.PICKUP_PENDING, mapper.map("Pickup_Failed"));
             assertEquals(ShipmentStatus.PICKED_UP, mapper.map("Picked"));
-            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("In Transit"));
-            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("Out for Delivery"));
-            assertEquals(ShipmentStatus.ON_HOLD, mapper.map("On Hold"));
+            assertEquals(ShipmentStatus.CANCELLED, mapper.map("Pickup_Cancelled"));
+            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("At_the_Sorting_HUB"));
+            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("In_Transit"));
+            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("Received_at_Last_Mile_HUB"));
+            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("Assigned_for_Delivery"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("Delivered"));
-            assertEquals(ShipmentStatus.RETURNING, mapper.map("Returning"));
-            assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("Returned"));
-            assertEquals(ShipmentStatus.CANCELLED, mapper.map("Cancelled"));
-            assertEquals(ShipmentStatus.DELIVERED, mapper.map("Paid"));
+            assertEquals(ShipmentStatus.DELIVERED, mapper.map("Payment_Invoice"));
+            assertEquals(ShipmentStatus.PARTIAL_DELIVERED, mapper.map("Partial_Delivery"));
+            assertEquals(ShipmentStatus.DELIVERY_FAILED, mapper.map("Delivery_Failed"));
+            assertEquals(ShipmentStatus.ON_HOLD, mapper.map("On_Hold"));
+            assertEquals(ShipmentStatus.RETURNING, mapper.map("Return"));
+            assertEquals(ShipmentStatus.RETURNING, mapper.map("Return_Id_Created"));
+            assertEquals(ShipmentStatus.RETURNING, mapper.map("Return_In_Transit"));
+            assertEquals(ShipmentStatus.RETURNING, mapper.map("exchange"));
+            assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("Returned_to_Merchant"));
+            assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("paid_return"));
         }
 
         @Test
@@ -288,18 +299,18 @@ class ShipmentStatusDomainTest {
             SteadfastStatusMapper mapper = new SteadfastStatusMapper();
             assertEquals(Courier.STEADFAST, mapper.courier());
             assertEquals(ShipmentStatus.BOOKED, mapper.map("in_review"));
+            assertEquals(ShipmentStatus.BOOKED, mapper.map("warehouse"));
+            assertEquals(ShipmentStatus.PICKUP_PENDING, mapper.map("pickup"));
             assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("pending"));
+            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("in_transit"));
+            assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("shipped"));
             assertEquals(ShipmentStatus.ON_HOLD, mapper.map("hold"));
-            assertEquals(ShipmentStatus.DELIVERED, mapper.map("delivered_approval_pending"));
-            assertEquals(
-                    ShipmentStatus.PARTIAL_DELIVERED,
-                    mapper.map("partial_delivered_approval_pending"));
-            assertEquals(ShipmentStatus.CANCELLED, mapper.map("cancelled_approval_pending"));
-            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("unknown_approval_pending"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("delivered"));
             assertEquals(ShipmentStatus.PARTIAL_DELIVERED, mapper.map("partial_delivered"));
             assertEquals(ShipmentStatus.CANCELLED, mapper.map("cancelled"));
-            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("unknown"));
+            assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("returned"));
+            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("approval_pending"));
+            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("success"));
         }
 
         @Test
@@ -320,9 +331,9 @@ class ShipmentStatusDomainTest {
         @DisplayName("does not care about the spelling of the courier")
         void spellingDoesNotMatter() {
             PathaoStatusMapper mapper = new PathaoStatusMapper();
-            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("out_for_delivery"));
-            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("OUT FOR DELIVERY"));
-            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("  Out For Delivery  "));
+            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("Assigned_for_Delivery"));
+            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("ASSIGNED FOR DELIVERY"));
+            assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("  Assigned For Delivery  "));
             assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("in-transit"));
         }
 

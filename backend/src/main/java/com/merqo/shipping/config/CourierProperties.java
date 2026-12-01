@@ -100,13 +100,7 @@ public class CourierProperties {
         return "CourierProperties[pathao=***, steadfast=***]";
     }
 
-    /**
-     * The Pathao credentials and the base URL of its API.
-     *
-     * <p>PROVISIONAL: the field names follow the official Pathao Merchant API documentation (see
-     * {@code docs/COURIERS.md}). Slice K verifies them against the live documentation and corrects
-     * them if the official names differ.
-     */
+    /** The Pathao credentials and the base URL of its API (see {@code docs/COURIERS.md}). */
     public static class Pathao {
 
         private String baseUrl = "";
@@ -246,13 +240,7 @@ public class CourierProperties {
         }
     }
 
-    /**
-     * The Steadfast credentials and the base URL of its API.
-     *
-     * <p>PROVISIONAL: the field names follow the official Steadfast Courier API documentation (see
-     * {@code docs/COURIERS.md}). Slice K verifies them against the live documentation and corrects
-     * them if the official names differ.
-     */
+    /** The Steadfast credentials and the base URL of its API (see {@code docs/COURIERS.md}). */
     public static class Steadfast {
 
         private String baseUrl = "";

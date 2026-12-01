@@ -604,3 +604,17 @@ Note on seeded role template: `V3__seed_permission_templates.sql` gives `FINANCE
 | `GET /api/v1/payments/history`, `GET /api/v1/payments/summary` | `PAYMENT_VIEW` at requested location(s) | Scopes POS rows to `PAYMENT_VIEW` locations, online order rows to `WH` when held at `WH`, and COD settlement rows only when `COD_SETTLEMENT_MANAGE` is held at `WH`. Never exposes cost/margin keys. |
 
 
+
+## Phase 6 Shipping & Returns Endpoints (`SHIPMENT_*` at `WH`)
+
+Shipping permissions (`SHIPMENT_VIEW`, `SHIPMENT_BOOK`, `SHIPMENT_UPDATE`) are checked at the order's warehouse (`WH`). Branch managers and cashiers without warehouse assignment receive `404` on order/shipment endpoints and see no Shipping navigation links.
+
+| Endpoint | Required permission at `WH` | Rules & scope notes |
+| --- | --- | --- |
+| `GET /api/v1/shipping/couriers`, `GET /shipping/couriers/{c}/credentials`, `GET /shipping/couriers/{c}/cities\|zones\|areas` | `SHIPMENT_VIEW` | Read-only directory & credential status; never leaks secrets. |
+| `POST /api/v1/shipping/couriers/{c}/locations/refresh` | Owner only (`SETTINGS_MANAGE` / owner) | Refreshes `courier_locations` cache and writes audit event. |
+| `GET /api/v1/shipments`, `GET /shipments/{id}`, `GET /orders/{id}/shipments`, `GET /shipping/summary`, `GET /shipping/exceptions` | `SHIPMENT_VIEW` at `WH` | Zero cost/margin/profit keys in any shipping response. |
+| `POST /orders/{id}/ready`, `POST /orders/{id}/unready`, `GET /orders/{id}/shipping/prefill`, `POST /orders/{id}/shipments`, `POST /orders/{id}/shipments/check-booking`, `POST /orders/{id}/shipments/manual` | `SHIPMENT_BOOK` at `WH` | Enforces payment readiness (`409 PAYMENT_NOT_READY`), server-computed COD, and idempotency key reuse. |
+| `POST /shipments/{id}/cancel`, `POST /shipments/{id}/refresh`, `POST /shipments/{id}/status`, `POST /shipments/{id}/resolve-partial`, `POST /shipments/{id}/receive-return`, `POST /shipments/{id}/close-return-short` | `SHIPMENT_UPDATE` at `WH` | Enforces 30s refresh cooldown (`429 REFRESH_TOO_SOON`), required notes on panel cancel / overrides / short closures, and Phase 3 inspection receipt. |
+| `GET /api/v1/cod/settlements/suggest?courier=` | `COD_SETTLEMENT_MANAGE` at `WH` | Suggests delivered shipments with unsettled courier COD (`codWithCourier > 0`). |
+| `POST /api/v1/demo/simulate-courier-status` | Owner + `DEMO_MODE=true` | Returns `404` when `DEMO_MODE=false` and `403` for non-owner staff. |

@@ -675,3 +675,17 @@ scripts now report the same thing about the same deployment.
 
 **Reason:** ensures pagination (`page`, `size`) and `GET /payments/summary` match identically in SQL with PostgreSQL JDBC parameter typing safety.
 
+
+## A50 - Polling + Manual Refresh Only (No Courier Webhooks)
+
+**Decision:** Merqo retrieves parcel updates via scheduled background polling (`ShipmentStatusPoller`) and staff-triggered rate-limited `POST /api/v1/shipments/{id}/refresh`, with no unauthenticated inbound courier webhook receiver.
+
+**Reason:** avoids exposing public webhook endpoints or trusting unverified third-party callback payloads in this phase while keeping one deterministic `applyStatus` path.
+
+---
+
+## A51 - No Customer-Initiated Post-Delivery Returns
+
+**Decision:** Return-to-origin inspection (`ShipmentReturnService`) handles `REFUSED` (failed delivery returning to sender) and unresolved `PARTIAL_DELIVERED` parcels resolved at delivery. Completed `DELIVERED` online orders do not accept post-delivery customer return requests in Phase 6.
+
+**Reason:** scoped out of Phase 6 alongside supplier purchasing and cost/delivery-charge accounting.

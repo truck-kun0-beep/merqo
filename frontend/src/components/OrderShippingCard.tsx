@@ -805,6 +805,10 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
               key={`${prefillQuery.data.courier}-${prefillQuery.data.orderId}`}
               orderId={order.id}
               prefill={prefillQuery.data}
+              needsLocationIds={
+                couriersQuery.data?.find((c) => c.courier === prefillQuery.data.courier)
+                  ?.needsLocationIds ?? prefillQuery.data.courier === 'PATHAO'
+              }
               idempotencyKey={bookingIdempotencyKey}
               onBooked={() => {
                 setBookingOpen(false)
@@ -1191,9 +1195,17 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
   )
 }
 
+const WARNING_LABELS: Record<string, string> = {
+  INVALID_PHONE: 'Recipient phone could not be normalized to 01XXXXXXXXX.',
+  HIGH_RISK: 'Customer phone has prior delivery refusals or returns (High Risk).',
+  PAYMENT_NOT_READY: 'Required advance payment has not been fully verified yet.',
+  UNMATCHED_LOCATION: 'Address could not be matched cleanly — please confirm Pathao city and zone.',
+}
+
 function BookingForm({
   orderId,
   prefill,
+  needsLocationIds,
   idempotencyKey,
   onBooked,
   onCheckBooking,
@@ -1201,14 +1213,15 @@ function BookingForm({
 }: {
   orderId: string
   prefill: BookingPrefillView
+  needsLocationIds: boolean
   idempotencyKey: string
   onBooked: () => void
   onCheckBooking: () => Promise<BookingCheckView>
   onClose: () => void
 }) {
-  const autoCity = prefill.cities.find((c) => c.autoSelected)?.option.externalId ?? prefill.cities[0]?.option.externalId ?? ''
-  const autoZone = prefill.zones.find((z) => z.autoSelected)?.option.externalId ?? prefill.zones[0]?.option.externalId ?? ''
-  const autoArea = prefill.areas.find((a) => a.autoSelected)?.option.externalId ?? ''
+  const autoCity = prefill.cities.find((c) => c.selected)?.externalId ?? prefill.cities[0]?.externalId ?? ''
+  const autoZone = prefill.zones.find((z) => z.selected)?.externalId ?? prefill.zones[0]?.externalId ?? ''
+  const autoArea = prefill.areas.find((a) => a.selected)?.externalId ?? ''
 
   const [recipientName, setRecipientName] = useState(prefill.recipientName)
   const [recipientPhone, setRecipientPhone] = useState(prefill.recipientPhone)
@@ -1221,22 +1234,22 @@ function BookingForm({
   const [zoneId, setZoneId] = useState(autoZone)
   const [areaId, setAreaId] = useState(autoArea)
   const [cityConfirmed, setCityConfirmed] = useState(
-    Boolean(prefill.cities.find((c) => c.autoSelected)),
+    Boolean(prefill.cities.find((c) => c.selected && !c.guessed)),
   )
   const [zoneConfirmed, setZoneConfirmed] = useState(
-    Boolean(prefill.zones.find((z) => z.autoSelected)),
+    Boolean(prefill.zones.find((z) => z.selected && !z.guessed)),
   )
 
   const zonesQuery = useQuery({
     queryKey: ['shipping', 'zones', prefill.courier, cityId],
     queryFn: () => fetchCourierZones(prefill.courier, cityId),
-    enabled: prefill.needsLocationIds && Boolean(cityId),
+    enabled: needsLocationIds && Boolean(cityId),
   })
 
   const areasQuery = useQuery({
     queryKey: ['shipping', 'areas', prefill.courier, zoneId],
     queryFn: () => fetchCourierAreas(prefill.courier, zoneId),
-    enabled: prefill.needsLocationIds && Boolean(zoneId),
+    enabled: needsLocationIds && Boolean(zoneId),
   })
 
   const bookMutation = useMutation({
@@ -1246,9 +1259,9 @@ function BookingForm({
         recipientName: recipientName.trim(),
         recipientPhone: recipientPhone.trim(),
         recipientAddress: recipientAddress.trim(),
-        cityId: prefill.needsLocationIds ? cityId || null : null,
-        zoneId: prefill.needsLocationIds ? zoneId || null : null,
-        areaId: prefill.needsLocationIds ? areaId || null : null,
+        cityId: needsLocationIds ? cityId || null : null,
+        zoneId: needsLocationIds ? zoneId || null : null,
+        areaId: needsLocationIds ? areaId || null : null,
         itemSummary: itemSummary.trim(),
         weightKg: Number(weightKg) || prefill.weightKg,
         note: note.trim() || null,
@@ -1261,14 +1274,12 @@ function BookingForm({
     mutationFn: onCheckBooking,
   })
 
+  const cityCand = prefill.cities.find((c) => c.externalId === cityId)
+  const zoneCand = prefill.zones.find((z) => z.externalId === zoneId)
   const cityNeedsConfirmation =
-    prefill.needsLocationIds &&
-    !cityConfirmed &&
-    (prefill.cities.find((c) => c.option.externalId === cityId)?.needsConfirmation ?? !autoCity)
+    needsLocationIds && !cityConfirmed && (!cityCand || !cityCand.selected || cityCand.guessed)
   const zoneNeedsConfirmation =
-    prefill.needsLocationIds &&
-    !zoneConfirmed &&
-    (prefill.zones.find((z) => z.option.externalId === zoneId)?.needsConfirmation ?? !autoZone)
+    needsLocationIds && !zoneConfirmed && (!zoneCand || !zoneCand.selected || zoneCand.guessed)
 
   const apiError = bookMutation.error instanceof ApiError ? bookMutation.error : null
   const isOutcomeUnknown = apiError?.errorCode === 'BOOKING_OUTCOME_UNKNOWN'
@@ -1283,8 +1294,8 @@ function BookingForm({
       {prefill.warnings.length > 0 ? (
         <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
           {prefill.warnings.map((w) => (
-            <p key={w.code}>
-              <strong>{w.code}:</strong> {w.message}
+            <p key={w}>
+              <strong>{w}:</strong> {WARNING_LABELS[w] ?? w}
             </p>
           ))}
         </div>
@@ -1315,7 +1326,7 @@ function BookingForm({
         />
       </FormField>
 
-      {prefill.needsLocationIds ? (
+      {needsLocationIds ? (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-800">Pathao delivery area</p>
@@ -1338,9 +1349,9 @@ function BookingForm({
               >
                 <option value="">Select city...</option>
                 {prefill.cities.map((c) => (
-                  <option key={c.option.externalId} value={c.option.externalId}>
-                    {c.option.name}
-                    {c.needsConfirmation ? ' (please confirm)' : ''}
+                  <option key={c.externalId} value={c.externalId}>
+                    {c.name}
+                    {!c.selected || c.guessed ? ' (please confirm)' : ''}
                   </option>
                 ))}
               </Select>
@@ -1356,7 +1367,7 @@ function BookingForm({
                 }}
               >
                 <option value="">Select zone...</option>
-                {(zonesQuery.data ?? prefill.zones.map((z) => z.option)).map((z) => (
+                {(zonesQuery.data ?? prefill.zones).map((z) => (
                   <option key={z.externalId} value={z.externalId}>
                     {z.name}
                   </option>
@@ -1370,7 +1381,7 @@ function BookingForm({
                 onChange={(e) => setAreaId(e.target.value)}
               >
                 <option value="">None / optional</option>
-                {(areasQuery.data ?? prefill.areas.map((a) => a.option)).map((a) => (
+                {(areasQuery.data ?? prefill.areas).map((a) => (
                   <option key={a.externalId} value={a.externalId}>
                     {a.name}
                   </option>

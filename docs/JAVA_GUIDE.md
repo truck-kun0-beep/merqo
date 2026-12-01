@@ -1192,3 +1192,14 @@ classDiagram
 6. **Q: Why does `PaymentHistoryRepository` run one native SQL CTE `UNION ALL` instead of merging 5 lists in Java?**  
    **A:** Filtering, location scoping (`PAYMENT_VIEW` + `COD_SETTLEMENT_MANAGE`), sorting, pagination (`PageResponse`), and `GET /payments/summary` totals run in a single SQL query plan so counts, totals, and pages always agree and unauthorized location/COD rows never leave PostgreSQL.
 
+
+## Phase 6 — Shipping, Tracking, COD Automation & Returns to Origin Viva Notes
+
+1. **Q: Why does `ShipmentBookingService.book` split booking into three `TransactionTemplate` blocks instead of one `@Transactional` method?**  
+   **A:** Holding a PostgreSQL row lock and HikariCP connection open while awaiting an external HTTP call (up to 15s read timeout) would exhaust the small connection pool under concurrency. Step 1 briefly locks the order and persists `courier_booking_attempts` (`REQUESTED`), Step 2 performs the HTTP call outside any DB transaction, and Step 3 persists `shipments` + `shipment_events` or `FAILED`/`UNKNOWN`.
+2. **Q: How does Merqo prevent duplicate parcel bookings after a courier timeout?**  
+   **A:** Each attempt uses a unique idempotency key and records `merchant_ref = orderNumber`. Network/5xx failures transition the attempt to `UNKNOWN` and reject new bookings with `BOOKING_OUTCOME_UNKNOWN` until `checkBooking` calls `CourierProvider.findByMerchantRef(orderNumber)` to adopt an already-created parcel or release the lock.
+3. **Q: Why is there only one `ShipmentTrackingService.applyStatus` pipeline for poller, manual refresh, and manual overrides?**  
+   **A:** Routing every status transition through `applyStatus` guarantees identical locking (`Shipment` then `Order`), `ShipmentStatusProgression` monotonic rules (ignoring duplicates, rejecting regressions), `OrderShipmentSync` order transitions, warehouse stock fulfillment (`ONLINE_SHIPMENT`) on `SHIPPED`, and idempotent `AUTO_DELIVERY` `CodCollection` creation on `DELIVERED`.
+4. **Q: What pattern decouples shipping domain logic from Pathao and Steadfast API formats?**  
+   **A:** **Strategy + Registry**: `CourierProvider` (`MockCourierAdapter`, `PathaoAdapter`, `SteadfastAdapter`) and `CourierStatusMapper` (`PathaoStatusMapper`, `SteadfastStatusMapper`, `MockStatusMapper`) plug into `CourierProviderRegistry`, while domain policies (`AddressMatcher`, `DeliveryCollectionPolicy`, `ShipmentStatusProgression`, `ShipmentReturnRules`, `StaleShipmentPolicy`) are pure framework-free Java.

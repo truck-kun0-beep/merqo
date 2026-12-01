@@ -69,7 +69,7 @@ export default function ShippingPage() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['shipping'] })
       toast({
-        title: `Pathao location cache refreshed (${res.count} entries)`,
+        title: `Pathao location cache refreshed (${res.written} entries)`,
         tone: 'success',
       })
     },

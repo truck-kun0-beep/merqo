@@ -88,6 +88,7 @@ try {
         $env:DEMO_MODE = "true"
         $env:WEBSITE_MODE = "mock"
         $env:PAYMENT_MODE = "mock"
+        $env:COURIER_MODE = "mock"
         if ($DatabaseUrl) {
             $env:DATABASE_URL = $DatabaseUrl
         }
@@ -316,6 +317,108 @@ try {
     $payHist = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/payments/history?page=0&size=10" -Session $ownerSession
     $paySum = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/payments/summary" -Session $ownerSession
     Assert-Step "Payments history & summary align" ($payHist.Status -eq 200 -and $paySum.Status -eq 200 -and $payHist.Body.totalItems -eq $paySum.Body.totalCount)
+
+    # 12. Phase 6: Steadfast + Pathao mock shipping, tracking, auto-COD, settlement suggest, and return to origin
+    $sfOrderPayload = @{
+        customerName  = "Steadfast Smoke Buyer"
+        phone         = "01744000001"
+        address       = "Zindabazar Main Road, Sylhet"
+        district      = "Sylhet"
+        lines         = @(@{ sku = "TE-100-BLK"; quantity = 1 })
+        shippingFee   = "60.00"
+        discountTotal = "0.00"
+        paymentMode   = "COD"
+        confirmNow    = $true
+    } | ConvertTo-Json -Depth 4 -Compress
+    $sfOrd = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/manual" -Session $ownerSession -Body $sfOrderPayload
+    Assert-Step "Create confirmed order for Steadfast smoke" ($sfOrd.Status -eq 201)
+    $sfOrdId = $sfOrd.Body.id
+    $sfReady = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$sfOrdId/ready" -Session $ownerSession -Body '{}'
+    Assert-Step "Mark Steadfast order READY_TO_SHIP" ($sfReady.Status -eq 200 -and $sfReady.Body -eq "READY_TO_SHIP")
+    $sfPrefill = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/$sfOrdId/shipping/prefill?courier=STEADFAST" -Session $ownerSession
+    Assert-Step "Steadfast prefill returns server COD and empty locations" ($sfPrefill.Status -eq 200 -and $sfPrefill.Body.courier -eq "STEADFAST" -and $sfPrefill.Body.cities.Count -eq 0 -and $sfPrefill.Body.codAmountIsServerSet -eq $true)
+    $sfBook = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$sfOrdId/shipments" -Session $ownerSession -Body (@{
+        courier = "STEADFAST"
+        recipientName = "Steadfast Smoke Buyer"
+        recipientPhone = "01744000001"
+        recipientAddress = "Zindabazar Main Road, Sylhet"
+        idempotencyKey = "smk-sf-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Book Steadfast mock parcel (201)" ($sfBook.Status -eq 201 -and $sfBook.Body.courier -eq "STEADFAST")
+    $sfShpId = $sfBook.Body.shipmentId
+    $sfCid = $sfBook.Body.consignmentId
+
+    $ptOrderPayload = @{
+        customerName  = "Pathao Smoke Buyer"
+        phone         = "01744000002"
+        address       = "Road 27, Dhanmondi, Dhaka"
+        district      = "Dhaka"
+        lines         = @(@{ sku = "TE-100-BLK"; quantity = 1 })
+        shippingFee   = "60.00"
+        discountTotal = "0.00"
+        paymentMode   = "ADVANCE_COD"
+        advanceAmount = "300.00"
+        confirmNow    = $true
+    } | ConvertTo-Json -Depth 4 -Compress
+    $ptOrd = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/manual" -Session $ownerSession -Body $ptOrderPayload
+    Assert-Step "Create ADVANCE_COD order for Pathao smoke" ($ptOrd.Status -eq 201)
+    $ptOrdId = $ptOrd.Body.id
+    $ptLineId = $ptOrd.Body.lines[0].id
+    $ptPayTrx = "SMKPT" + ([guid]::NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant())
+    $ptRecPay = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$ptOrdId/payments" -Session $ownerSession -Body (@{ method = "BKASH"; amount = "300.00"; reference = $ptPayTrx } | ConvertTo-Json -Compress)
+    Assert-Step "Record Pathao order advance payment" ($ptRecPay.Status -eq 201)
+    $ptVerPay = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/payments/$($ptRecPay.Body.id)/verify" -Session $ownerSession -Body '{"decision":"VERIFIED","confirmedAmount":"300.00","evidence":"Smoke verified"}'
+    Assert-Step "Verify Pathao advance payment" ($ptVerPay.Status -eq 200)
+    $ptReady = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$ptOrdId/ready" -Session $ownerSession -Body '{}'
+    Assert-Step "Mark Pathao order READY_TO_SHIP" ($ptReady.Status -eq 200 -and $ptReady.Body -eq "READY_TO_SHIP")
+    $ptPrefill = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/$ptOrdId/shipping/prefill?courier=PATHAO" -Session $ownerSession
+    Assert-Step "Pathao prefill includes city/zone candidates" ($ptPrefill.Status -eq 200 -and $ptPrefill.Body.cities.Count -ge 1)
+    $ptBook = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$ptOrdId/shipments" -Session $ownerSession -Body (@{
+        courier = "PATHAO"
+        recipientName = "Pathao Smoke Buyer"
+        recipientPhone = "01744000002"
+        recipientAddress = "Road 27, Dhanmondi, Dhaka"
+        cityId = "1"
+        zoneId = "298"
+        idempotencyKey = "smk-pt-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Book Pathao mock parcel (201)" ($ptBook.Status -eq 201 -and $ptBook.Body.courier -eq "PATHAO")
+    $ptShpId = $ptBook.Body.shipmentId
+    $ptCid = $ptBook.Body.consignmentId
+
+    # Simulate Picked on both parcels & refresh -> both move orders to SHIPPED
+    $simSfPick = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/simulate-courier-status" -Session $ownerSession -Body (@{ consignmentId = $sfCid; rawStatus = "Picked" } | ConvertTo-Json -Compress)
+    $simPtPick = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/simulate-courier-status" -Session $ownerSession -Body (@{ consignmentId = $ptCid; rawStatus = "Picked" } | ConvertTo-Json -Compress)
+    Assert-Step "Simulate Picked status in mock courier" ($simSfPick.Status -eq 200 -and $simPtPick.Status -eq 200)
+    $refSfPick = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/shipments/$sfShpId/refresh" -Session $ownerSession -Body '{}'
+    $refPtPick = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/shipments/$ptShpId/refresh" -Session $ownerSession -Body '{}'
+    Assert-Step "Refresh moves both parcels to PICKED_UP" ($refSfPick.Status -eq 200 -and $refSfPick.Body.status -eq "PICKED_UP" -and $refPtPick.Body.status -eq "PICKED_UP")
+
+    $sfOrdShipped = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/$sfOrdId" -Session $ownerSession
+    Assert-Step "Steadfast order transitioned to SHIPPED" ($sfOrdShipped.Body.status -eq "SHIPPED")
+
+    Write-Host "Waiting 31s for per-shipment refresh cooldown..."
+    Start-Sleep -Seconds 31
+
+    $simSfDel = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/simulate-courier-status" -Session $ownerSession -Body (@{ consignmentId = $sfCid; rawStatus = "Delivered"; collectedAmount = $sfBook.Body.codAmount } | ConvertTo-Json -Compress)
+    $simPtRet = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/simulate-courier-status" -Session $ownerSession -Body (@{ consignmentId = $ptCid; rawStatus = "Returning" } | ConvertTo-Json -Compress)
+    Assert-Step "Simulate Delivered (Steadfast) & Returning (Pathao)" ($simSfDel.Status -eq 200 -and $simPtRet.Status -eq 200)
+    $refSfDel = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/shipments/$sfShpId/refresh" -Session $ownerSession -Body '{}'
+    $refPtRet = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/shipments/$ptShpId/refresh" -Session $ownerSession -Body '{}'
+    Assert-Step "Refresh applies DELIVERED and RETURNING" ($refSfDel.Status -eq 200 -and $refSfDel.Body.status -eq "DELIVERED" -and $refPtRet.Body.status -eq "RETURNING")
+
+    $sfSuggest = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/cod/settlements/suggest?courier=STEADFAST" -Session $ownerSession
+    $hasSfSuggested = $sfSuggest.Status -eq 200 -and (@($sfSuggest.Body | Where-Object { $_.orderId -eq $sfOrdId }).Count -eq 1)
+    Assert-Step "Auto-COD collection surfaces in settlement suggestions" $hasSfSuggested
+
+    $recvPt = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/shipments/$ptShpId/receive-return" -Session $ownerSession -Body (@{ lines = @(@{ orderLineId = $ptLineId; quantity = 1 }); note = "Smoke return receipt" } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Receive Pathao return to inspection completes return" ($recvPt.Status -eq 200 -and $recvPt.Body.complete -eq $true)
+    $ptOrdReturned = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/$ptOrdId" -Session $ownerSession
+    Assert-Step "Returned order moves to RETURNED with refundDue=true" ($ptOrdReturned.Body.status -eq "RETURNED" -and $ptOrdReturned.Body.paymentPosition.refundDue -eq $true)
+
+    $shipSum = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipping/summary" -Session $ownerSession
+    $shipExc = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipping/exceptions" -Session $ownerSession
+    Assert-Step "Shipping summary & exceptions endpoints return 200" ($shipSum.Status -eq 200 -and $shipExc.Status -eq 200)
 
     Write-Host ""
     Write-Host ("All {0} local smoke checks passed." -f $passed) -ForegroundColor Cyan

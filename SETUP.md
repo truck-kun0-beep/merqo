@@ -349,3 +349,9 @@ node tools/website-simulator/send-order.mjs --sku TE-100-BLK --price 750.00 --re
 Or run the full Phase 4 local HTTP verification flow: `scripts\smoke-local.ps1`.
 
 Then follow [DEPLOY.md](DEPLOY.md) to put Merqo online.
+
+## Phase 6 Courier Simulation & Shipping Setup
+
+- Local shipping tests and `smoke-local.ps1` default to `COURIER_MODE=mock` where `MockCourierAdapter` simulates both Pathao and Steadfast via `mock_courier_state`.
+- Demo Console (Owner, `DEMO_MODE=true`) provides `Simulate courier parcel status` (`POST /api/v1/demo/simulate-courier-status`) with one-click `Advance next step`.
+- To verify a sandbox/live courier account safely without creating a parcel, populate `PATHAO_*` or `STEADFAST_*` in your environment and run `scripts\courier-probe.bat`.

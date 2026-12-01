@@ -364,3 +364,15 @@ Non-rejected bKash and Nagad TrxIDs are unique system-wide across both POS `sale
 ### `403 SELF_VERIFICATION_NOT_ALLOWED` or `403 SELF_APPROVAL_NOT_ALLOWED`
 
 Non-owners cannot approve or reject their own refund requests, and when `payments.require_separate_verifier` is enabled in **Settings → Thresholds**, non-owners cannot verify payments they recorded themselves. Ask a peer verifier or the owner to complete the second step.
+
+### `409 BOOKING_OUTCOME_UNKNOWN` on order booking retry
+
+A previous courier HTTP request timed out or failed with `5xx`, leaving an unresolved `UNKNOWN` row in `courier_booking_attempts`. Click **Check with courier** (`POST /api/v1/orders/{id}/shipments/check-booking`) so Merqo queries the courier by merchant reference (`orderNumber`) to adopt an existing consignment or mark the attempt safe to rebook.
+
+### `429 REFRESH_TOO_SOON` when clicking Refresh on a parcel
+
+Manual parcel refresh is rate-limited to once every 30 seconds per shipment to protect courier API quotas. Wait 30 seconds before refreshing the same parcel again.
+
+### `409 COURIER_NOT_CONFIGURED` in `COURIER_MODE=live`
+
+Environment variables for the chosen courier (`PATHAO_*` or `STEADFAST_*`) are missing or incomplete. Run `scripts\courier-probe.bat` to verify variable presence without printing secrets, or record the consignment manually with **Enter manual consignment**.

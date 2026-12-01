@@ -628,6 +628,47 @@ if (-not $script:SignedIn) {
 }
 
 # ---------------------------------------------------------------------------
+# Step 8c - Read-only Phase 6 shipping, queue summary, and exceptions
+# ---------------------------------------------------------------------------
+Write-Head 'Step 8c - Phase 6 shipping endpoints (read-only)'
+
+if (-not $script:SignedIn) {
+    Write-Fail 'cannot check Phase 6 shipping endpoints because login did not succeed'
+} else {
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/shipping/couriers') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /shipping/couriers worked (200)'
+    } else {
+        Write-Fail ('GET /shipping/couriers answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/shipping/summary') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /shipping/summary worked (200)'
+    } else {
+        Write-Fail ('GET /shipping/summary answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/shipping/exceptions') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /shipping/exceptions worked (200)'
+    } else {
+        Write-Fail ('GET /shipping/exceptions answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/shipments?page=0&size=5') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /shipments worked (200)'
+    } else {
+        Write-Fail ('GET /shipments answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Step 9 - the sign out works. This is the third POST.
 # ---------------------------------------------------------------------------
 Write-Head 'Step 9 - the sign out works'

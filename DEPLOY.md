@@ -363,3 +363,9 @@ git push origin main
 
 Then check `https://merqo.pages.dev` again. This is part of the definition of
 done for every prompt.
+
+## Phase 6 Shipping Configuration & Verification
+
+- Set `COURIER_MODE=mock` for demo/sandbox simulation, or `COURIER_MODE=live` alongside `PATHAO_*` and/or `STEADFAST_*` environment variables (never store secrets in PostgreSQL or source files).
+- If a courier has missing env credentials in `live` mode, startup succeeds safely and that courier reports unconfigured (`409 COURIER_NOT_CONFIGURED`).
+- Use `scripts\courier-probe.bat` for read-only courier credential probes without creating parcels, and run `scripts\check-live.bat` after pushing (Step 8c checks `/shipping/couriers`, `/shipping/summary`, `/shipping/exceptions`, and `/shipments`).

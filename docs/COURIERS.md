@@ -331,42 +331,26 @@ Steadfast adds later never loses a parcel.
 
 ## 3. What Merqo does with all of this
 
-### 3.1 The status tables are still provisional
+### 3.1 Official status tables and live adapter status
 
-**PROVISIONAL: verify in slice K on those tables.**
+- `PathaoStatusMapper` and `SteadfastStatusMapper` match the exact official Pathao webhook/order slugs in section 1.4/1.6 and Steadfast `delivery_status` values in section 2.5 above. Unknown strings always map to `ShipmentStatus.UNKNOWN`.
+- Live adapters (`PathaoAdapter` and `SteadfastAdapter`) are implemented in `com.merqo.shipping.adapter` using `java.net.http.HttpClient` with 5s connect and 15s read timeouts and zero external runtime dependencies.
 
-The two status tables of the code base were written in slice A, before the official
-documentation had been read in full. They therefore carry strings that were guessed,
-not read. Slice K replaces both tables with the documented strings:
-
-- `PathaoStatusMapper` currently holds readable names such as `Pending`, `Picked` and
-  `Out for Delivery`. The official Pathao statuses are the webhook slugs listed in
-  section 1.6 (`Order_Created`, `Pickup_Requested`, `Picked`, `At_the_Sorting_HUB`,
-  `Assigned_for_Delivery`, `Partial_Delivery`, `Delivery_Failed`, `Return`,
-  `Returned_to_Merchant` and their siblings). The table must be replaced with those
-  slugs.
-- `SteadfastStatusMapper` currently holds readable names such as `pending` and
-  `delivered_approval_pending`. The official Steadfast values are the ones of section
-  2.5 (`in_review`, `pending`, `delivered`, `partial_delivered`, `cancelled`,
-  `returned`, `hold`, `pickup`, `in_transit`, `shipped`, `warehouse`,
-  `approval_pending`, `success`). The table must be replaced with those values.
-
-Until slice K is done, the tables are only good enough to keep the tracking loop
-running: an unknown raw status becomes `UNKNOWN` and raises a review flag instead of
-breaking anything. The unit tests that assert the current tables are corrected
-together with the tables themselves in slice K.
-
-### 3.2 The rules
+### 3.2 The rules and live test procedure
 
 | Question | Answer |
 | --- | --- |
-| Which courier is used? | `COURIER_MODE=mock` (the simulator), `pathao` or `steadfast`. |
-| How is the adapter chosen? | `CourierProviderRegistry` holds one provider per courier and hands out the right one. |
-| What happens when a courier has no credentials? | The provider answers `isConfigured() == false` and the booking is refused with `COURIER_NOT_CONFIGURED`. The application still starts. |
+| Which courier mode is used? | `COURIER_MODE=mock` (both Pathao & Steadfast backed by `MockCourierAdapter` + `mock_courier_state`), or `COURIER_MODE=live` (`PathaoAdapter` + `SteadfastAdapter`). |
+| How is the adapter chosen? | `CourierProviderRegistry` holds one provider per courier configured in `CourierConfiguration`. |
+| What happens when a courier has no credentials in live mode? | The adapter answers `isConfigured() == false` without failing startup, and bookings return `409 COURIER_NOT_CONFIGURED`. |
 | How is a status translated? | `PathaoStatusMapper` and `SteadfastStatusMapper` hold the tables of this document. An unknown status becomes `UNKNOWN`, never an exception. |
-| How is a failed call classified? | A refused request becomes `CourierRejectedException` (`COURIER_REJECTED`), a wrong key becomes `CourierAuthException` (`COURIER_AUTH_FAILED`), and a timeout or a server error becomes `CourierUnavailableException` (`COURIER_UNAVAILABLE`). Only the last one may have an unknown outcome, so only it starts the lookup-with-the-courier flow. |
-| May a parcel be cancelled through the API? | No. Neither courier has a cancel call in its official documentation, so `supportsCancel()` is `false` for both and the staff cancel in the courier dashboard. |
-| Are the live adapters written? | **No.** In slice B1 both live entries of the registry are stub adapters. They report `isConfigured() == false`, refuse every call with `COURIER_NOT_CONFIGURED` and never fail the startup. Slice K writes them. |
+| How is a failed call classified? | A refused request becomes `CourierRejectedException` (`COURIER_REJECTED`), a wrong key becomes `CourierAuthException` (`COURIER_AUTH_FAILED`), and a timeout or a server error becomes `CourierUnavailableException` (`COURIER_UNAVAILABLE`). Only the last one may have an unknown outcome, so only it starts `BOOKING_OUTCOME_UNKNOWN` lookup via `findByMerchantRef`. |
+| May a parcel be cancelled through the API? | No. Neither courier has a cancel call in its official documentation, so `supportsCancel()` is `false` for both and staff confirm portal cancellation with a required note. |
+
+**Live credential probe procedure (read-only, never creates a parcel):**
+
+1. Set `COURIER_MODE=live` and configure `PATHAO_*` (sandbox `https://courier-api-sandbox.pathao.com`) and/or `STEADFAST_*` (`https://portal.packzy.com`) environment variables locally (never committed).
+2. Run `scripts\courier-probe.bat` (or `scripts\courier-probe.ps1`), which prints variable presence (`set`/`missing`, never values) and queries `/api/v1/shipping/couriers/{PATHAO,STEADFAST}/credentials` (which performs a read-only `GET /aladdin/api/v1/stores` for Pathao and `GET /api/v1/get_balance` for Steadfast).
 
 ---
 

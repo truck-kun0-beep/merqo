@@ -47,22 +47,26 @@ export interface LocationOptionView {
 }
 
 export interface LocationCandidateView {
-  option: LocationOptionView
+  kind: LocationKind
+  externalId: string
+  name: string
+  parentExternalId: string | null
   score: number
-  autoSelected: boolean
-  needsConfirmation: boolean
+  selected: boolean
+  guessed: boolean
 }
 
-export interface BookingWarningView {
-  code: string
-  message: string
-}
+export type BookingWarningCode =
+  | 'INVALID_PHONE'
+  | 'HIGH_RISK'
+  | 'PAYMENT_NOT_READY'
+  | 'UNMATCHED_LOCATION'
+  | string
 
 export interface BookingPrefillView {
   orderId: string
   orderNumber: string
   courier: CourierPartner
-  needsLocationIds: boolean
   recipientName: string
   recipientPhone: string
   recipientAddress: string
@@ -72,7 +76,7 @@ export interface BookingPrefillView {
   codAmountIsServerSet: boolean
   merchantRef: string
   note: string | null
-  warnings: BookingWarningView[]
+  warnings: BookingWarningCode[]
   cities: LocationCandidateView[]
   zones: LocationCandidateView[]
   areas: LocationCandidateView[]
@@ -338,8 +342,8 @@ export function fetchCourierAreas(
 
 export function refreshCourierLocations(
   courier: CourierPartner,
-): Promise<{ courier: CourierPartner; count: number; refreshed: boolean }> {
-  return apiRequest<{ courier: CourierPartner; count: number; refreshed: boolean }>(
+): Promise<{ courier: string; written: number }> {
+  return apiRequest<{ courier: string; written: number }>(
     `/shipping/couriers/${courier}/locations/refresh`,
     { method: 'POST' },
   )

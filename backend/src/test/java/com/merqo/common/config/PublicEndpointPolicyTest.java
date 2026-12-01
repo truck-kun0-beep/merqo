@@ -54,6 +54,8 @@ class PublicEndpointPolicyTest {
                     "/api/v1/payments",
                     "/api/v1/refunds",
                     "/api/v1/cod",
+                    "/api/v1/shipping",
+                    "/api/v1/shipments",
                     "/integration/v1");
 
     @Autowired

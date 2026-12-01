@@ -16,7 +16,8 @@ import com.merqo.shipping.domain.BookingOutcome;
  *
  * <p>OOP concept: the interface is the contract the service depends on.
  */
-public interface CourierBookingAttemptRepository extends JpaRepository<CourierBookingAttempt, UUID> {
+public interface CourierBookingAttemptRepository
+        extends JpaRepository<CourierBookingAttempt, UUID> {
 
     /**
      * The attempt of one order that used one idempotency key.

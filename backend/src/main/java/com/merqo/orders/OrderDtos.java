@@ -13,6 +13,8 @@ import com.merqo.orders.domain.PaymentTerms.PaymentMode;
 import com.merqo.orders.domain.PhoneHistory;
 import com.merqo.orders.domain.PhoneRiskPolicy.RiskTier;
 import com.merqo.payments.PaymentDtos.OrderPaymentPositionView;
+import com.merqo.shipping.ShippingDtos.OrderShipmentPositionView;
+import com.merqo.shipping.ShippingDtos.ShipmentView;
 
 /** Response DTOs for the staff Order Handling, Customer History, and Availability APIs. */
 public final class OrderDtos {
@@ -128,7 +130,9 @@ public final class OrderDtos {
             List<OrderCallLogView> callLogs,
             List<OrderStatusHistoryView> statusHistory,
             OrderPaymentPositionView paymentPosition,
-            boolean readyForShipment) {}
+            boolean readyForShipment,
+            ShipmentView activeShipment,
+            OrderShipmentPositionView shipmentPosition) {}
 
     public record OrderCancelResponse(
             OrderDetailView order,

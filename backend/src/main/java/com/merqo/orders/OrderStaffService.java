@@ -75,6 +75,16 @@ import com.merqo.payments.OrderPaymentPositionService;
 import com.merqo.payments.PaymentDtos.OrderPaymentPositionView;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.shipping.ShippingDtos.OrderShipmentPositionView;
+import com.merqo.shipping.ShippingDtos.ShipmentView;
+import com.merqo.shipping.domain.ShipmentStatus;
+import com.merqo.shipping.domain.ShippingRuleException;
+import com.merqo.shipping.persistence.CourierBookingAttempt;
+import com.merqo.shipping.persistence.CourierBookingAttemptRepository;
+import com.merqo.shipping.persistence.Shipment;
+import com.merqo.shipping.persistence.ShipmentEvent;
+import com.merqo.shipping.persistence.ShipmentEventRepository;
+import com.merqo.shipping.persistence.ShipmentRepository;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -101,6 +111,9 @@ public class OrderStaffService {
     private final SettingService settingService;
     private final AuditService auditService;
     private final OrderPaymentPositionService paymentPositionService;
+    private final ShipmentRepository shipmentRepository;
+    private final ShipmentEventRepository shipmentEventRepository;
+    private final CourierBookingAttemptRepository bookingAttemptRepository;
     private final Clock clock;
 
     public OrderStaffService(
@@ -120,6 +133,9 @@ public class OrderStaffService {
             SettingService settingService,
             AuditService auditService,
             OrderPaymentPositionService paymentPositionService,
+            ShipmentRepository shipmentRepository,
+            ShipmentEventRepository shipmentEventRepository,
+            CourierBookingAttemptRepository bookingAttemptRepository,
             Clock clock) {
         this.orderRepository = orderRepository;
         this.orderLineRepository = orderLineRepository;
@@ -137,6 +153,9 @@ public class OrderStaffService {
         this.settingService = settingService;
         this.auditService = auditService;
         this.paymentPositionService = paymentPositionService;
+        this.shipmentRepository = shipmentRepository;
+        this.shipmentEventRepository = shipmentEventRepository;
+        this.bookingAttemptRepository = bookingAttemptRepository;
         this.clock = clock;
     }
 
@@ -513,6 +532,13 @@ public class OrderStaffService {
         OrderStatus previous = order.getStatus();
         OrderTransitions.requireTransition(previous, OrderStatus.CANCELLED);
 
+        if (hasActiveShipment(order.getId())) {
+            throw new ShippingRuleException(
+                    ErrorCodes.SHIPMENT_ACTIVE,
+                    409,
+                    "This order has an active shipment. Cancel the shipment first.");
+        }
+
         boolean releasedReservation = previous.holdsReservation();
         if (releasedReservation) {
             List<OrderLine> lines =
@@ -853,6 +879,7 @@ public class OrderStaffService {
 
         OrderPaymentPositionView paymentPosition =
                 paymentPositionService.computePositionView(order);
+        OrderShipmentPositionView shipmentPosition = buildShipmentPosition(order);
 
         return new OrderDetailView(
                 order.getId(),
@@ -891,7 +918,79 @@ public class OrderStaffService {
                 callLogs,
                 history,
                 paymentPosition,
-                paymentPosition.readyForShipment());
+                paymentPosition.readyForShipment(),
+                shipmentPosition.activeShipment(),
+                shipmentPosition);
+    }
+
+    private boolean hasActiveShipment(UUID orderId) {
+        for (Shipment shipment : shipmentRepository.findByOrderIdOrderByBookedAtDesc(orderId)) {
+            ShipmentEvent latest =
+                    shipmentEventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(
+                            shipment.getId());
+            if (latest != null && latest.getStatus().isActive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private OrderShipmentPositionView buildShipmentPosition(Order order) {
+        List<Shipment> shipments =
+                shipmentRepository.findByOrderIdOrderByBookedAtDesc(order.getId());
+        ShipmentView active = null;
+        ShipmentView latestView = null;
+        boolean needsReview = false;
+        for (Shipment shipment : shipments) {
+            ShipmentEvent latestEvent =
+                    shipmentEventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(
+                            shipment.getId());
+            ShipmentStatus status = latestEvent == null ? null : latestEvent.getStatus();
+            String rawStatus = latestEvent == null ? null : latestEvent.getRawStatus();
+            ShipmentView view =
+                    new ShipmentView(
+                            shipment.getId(),
+                            shipment.getShipmentNumber(),
+                            shipment.getOrderId(),
+                            shipment.getCourier(),
+                            shipment.getConsignmentId(),
+                            shipment.getTrackingCode(),
+                            shipment.getMerchantRef(),
+                            status,
+                            rawStatus,
+                            shipment.getSource().name(),
+                            shipment.getCodAmount(),
+                            shipment.getWeightKg(),
+                            shipment.getItemSummary(),
+                            shipment.getCityName(),
+                            shipment.getZoneName(),
+                            shipment.getAreaName(),
+                            shipment.getBookedAt());
+            if (latestView == null) {
+                latestView = view;
+                needsReview =
+                        latestEvent != null
+                                && (latestEvent.isNeedsReview()
+                                        || latestEvent.getStatus() == ShipmentStatus.UNKNOWN);
+            }
+            if (active == null && status != null && status.isActive()) {
+                active = view;
+            }
+        }
+        List<CourierBookingAttempt> attempts =
+                bookingAttemptRepository.findByOrderIdOrderByStartedAtDesc(order.getId());
+        CourierBookingAttempt latestAttempt = attempts.isEmpty() ? null : attempts.getFirst();
+        boolean returnPending = order.getStatus() == OrderStatus.REFUSED;
+        return new OrderShipmentPositionView(
+                active != null,
+                active,
+                latestView,
+                latestAttempt == null ? null : latestAttempt.getState().name(),
+                latestAttempt == null ? null : latestAttempt.getErrorCode(),
+                latestAttempt == null ? null : latestAttempt.getErrorMessage(),
+                shipments.size(),
+                needsReview,
+                returnPending);
     }
 
     private StockSnapshotView snapshotFor(UUID warehouseId, UUID variantId) {

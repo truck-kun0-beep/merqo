@@ -1,7 +1,6 @@
 package com.merqo.shipping.service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -47,6 +46,8 @@ import com.merqo.orders.domain.OrderTransitions;
 import com.merqo.orders.domain.PhoneNumber;
 import com.merqo.payments.OrderPaymentPositionService;
 import com.merqo.payments.domain.OrderPaymentPosition;
+import com.merqo.settings.SettingKey;
+import com.merqo.settings.SettingService;
 import com.merqo.shipping.ShippingDtos.BookingCheckView;
 import com.merqo.shipping.ShippingDtos.BookingPrefillView;
 import com.merqo.shipping.ShippingDtos.LocationCandidateView;
@@ -56,16 +57,13 @@ import com.merqo.shipping.domain.AddressMatcher;
 import com.merqo.shipping.domain.BookingOutcome;
 import com.merqo.shipping.domain.BookingPrefillBuilder;
 import com.merqo.shipping.domain.BookingPrefillBuilder.PrefillLine;
-import com.merqo.shipping.domain.BookingPrefillBuilder.Warning;
 import com.merqo.shipping.domain.BookingRequest;
 import com.merqo.shipping.domain.BookingResult;
 import com.merqo.shipping.domain.BookingRetryPolicy;
-import com.merqo.shipping.domain.BookingRetryPolicy.Decision;
 import com.merqo.shipping.domain.CodAmountPolicy;
 import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.CourierException;
 import com.merqo.shipping.domain.CourierProvider;
-import com.merqo.shipping.domain.CourierRejectedException;
 import com.merqo.shipping.domain.CourierUnavailableException;
 import com.merqo.shipping.domain.LocationCandidate;
 import com.merqo.shipping.domain.LocationCandidate.LocationKind;
@@ -78,8 +76,6 @@ import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
-import com.merqo.settings.SettingKey;
-import com.merqo.settings.SettingService;
 
 /**
  * Books parcels with a courier, and holds the rules around it.
@@ -189,8 +185,7 @@ public class ShipmentBookingService {
         this.auditService = auditService;
         this.clock = clock;
         this.ownTransaction = new TransactionTemplate(transactionManager);
-        this.ownTransaction.setPropagationBehavior(
-                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     // -----------------------------------------------------------------------
@@ -200,8 +195,8 @@ public class ShipmentBookingService {
     /**
      * Marks an order ready to ship.
      *
-     * <p>The order has to be confirmed, its payment has to be settled and its phone number has to be
-     * a valid mobile number, because the rider calls it before the delivery.
+     * <p>The order has to be confirmed, its payment has to be settled and its phone number has to
+     * be a valid mobile number, because the rider calls it before the delivery.
      *
      * @param context the access context of the caller
      * @param orderId the order
@@ -215,8 +210,7 @@ public class ShipmentBookingService {
         OrderTransitions.requireTransition(previous, OrderStatus.READY_TO_SHIP);
 
         OrderPaymentPosition position = paymentPositionService.computePosition(order);
-        ReadyForShipmentGuard.requireReady(
-                previous, position, order.getPhoneNormalized());
+        ReadyForShipmentGuard.requireReady(previous, position, order.getPhoneNormalized());
 
         Instant now = Instant.now(clock);
         order.setStatus(OrderStatus.READY_TO_SHIP);
@@ -260,7 +254,8 @@ public class ShipmentBookingService {
      * @return the status the order has now
      */
     @Transactional
-    public OrderStatus unmarkReady(AccessContext context, UUID orderId, HttpServletRequest request) {
+    public OrderStatus unmarkReady(
+            AccessContext context, UUID orderId, HttpServletRequest request) {
         Order order = loadOrder(context, orderId, Permission.SHIPMENT_BOOK, true);
         OrderStatus previous = order.getStatus();
         OrderTransitions.requireTransition(previous, OrderStatus.CONFIRMED);
@@ -306,18 +301,41 @@ public class ShipmentBookingService {
     // -----------------------------------------------------------------------
 
     /**
+     * Lists every parcel booked for an order, newest first.
+     *
+     * @param context the access context of the caller
+     * @param orderId the order
+     * @return the parcels
+     */
+    @Transactional(readOnly = true)
+    public List<ShipmentView> listByOrder(AccessContext context, UUID orderId) {
+        Order order = loadOrder(context, orderId, Permission.SHIPMENT_VIEW, false);
+        List<Shipment> shipments =
+                shipmentRepository.findByOrderIdOrderByBookedAtDesc(order.getId());
+        List<ShipmentView> views = new ArrayList<>(shipments.size());
+        for (Shipment shipment : shipments) {
+            ShipmentEvent latest =
+                    eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(shipment.getId());
+            ShipmentStatus status = latest == null ? null : latest.getStatus();
+            String rawStatus = latest == null ? null : latest.getRawStatus();
+            views.add(toShipmentView(shipment, status, rawStatus));
+        }
+        return List.copyOf(views);
+    }
+
+    /**
      * Builds the booking form of an order, already filled in.
      *
      * <p>The COD amount is the cash the order still owes, computed by the server. The location
-     * candidates come from the cached directory of the courier and are ranked against the address of
-     * the order, so the staff sees the best match first.
+     * candidates come from the cached directory of the courier and are ranked against the address
+     * of the order, so the staff sees the best match first.
      *
      * @param context the access context of the caller
      * @param orderId the order
      * @param courier the courier the form is filled in for
      * @return the filled in form
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public BookingPrefillView prefill(AccessContext context, UUID orderId, Courier courier) {
         Order order = loadOrder(context, orderId, Permission.SHIPMENT_BOOK, false);
         OrderPaymentPosition position = paymentPositionService.computePosition(order);
@@ -331,12 +349,30 @@ public class ShipmentBookingService {
         List<LocationCandidateView> zones = List.of();
         List<LocationCandidateView> areas = List.of();
         if (courier.needsLocationIds()) {
-            cities = candidateViews(locationService.rankedCandidates(
-                    courier, order.getDistrict(), order.getAddress(), LocationKind.CITY));
-            zones = candidateViews(locationService.rankedCandidates(
-                    courier, order.getDistrict(), order.getAddress(), LocationKind.ZONE));
-            areas = candidateViews(locationService.rankedCandidates(
-                    courier, order.getDistrict(), order.getAddress(), LocationKind.AREA));
+            if (!locationService.hasCities(courier)) {
+                locationService.cities(courier);
+            }
+            cities =
+                    candidateViews(
+                            locationService.rankedCandidates(
+                                    courier,
+                                    order.getDistrict(),
+                                    order.getAddress(),
+                                    LocationKind.CITY));
+            zones =
+                    candidateViews(
+                            locationService.rankedCandidates(
+                                    courier,
+                                    order.getDistrict(),
+                                    order.getAddress(),
+                                    LocationKind.ZONE));
+            areas =
+                    candidateViews(
+                            locationService.rankedCandidates(
+                                    courier,
+                                    order.getDistrict(),
+                                    order.getAddress(),
+                                    LocationKind.AREA));
             locationMatched =
                     !cities.isEmpty() && !zones.isEmpty() && areas.isEmpty()
                             ? cities.getFirst().selected() && zones.getFirst().selected()
@@ -389,8 +425,8 @@ public class ShipmentBookingService {
     /**
      * Books a parcel with a courier.
      *
-     * <p>The three transactions of a booking are described at the top of this class. The call to the
-     * courier happens between them, so no transaction is open while the courier is asked.
+     * <p>The three transactions of a booking are described at the top of this class. The call to
+     * the courier happens between them, so no transaction is open while the courier is asked.
      *
      * @param context the access context of the caller
      * @param orderId the order
@@ -431,7 +467,7 @@ public class ShipmentBookingService {
         BookingPreparation preparation =
                 ownTransaction.execute(
                         status ->
-                                prepareBooking(
+                                prepareAndStartBooking(
                                         context,
                                         orderId,
                                         courier,
@@ -451,26 +487,37 @@ public class ShipmentBookingService {
             return preparation.existingShipment();
         }
 
-        CourierBookingAttempt attempt =
-                ownTransaction.execute(status -> startAttempt(preparation));
+        CourierBookingAttempt attempt = preparation.startedAttempt();
 
         // Step 2: call the courier. No transaction and no connection is open here.
         BookingResult result;
         try {
             result = callCourier(preparation);
         } catch (CourierException failure) {
-            failAttemptInOwnTransaction(attempt.getId(), failure);
+            failAttemptInOwnTransaction(
+                    context,
+                    attempt.getId(),
+                    preparation.order().getLocationId(),
+                    preparation.order().getOrderNumber(),
+                    preparation.courier(),
+                    failure,
+                    request);
             throw failure;
         } catch (RuntimeException failure) {
-            failAttemptInOwnTransaction(attempt.getId(), null);
+            failAttemptInOwnTransaction(
+                    context,
+                    attempt.getId(),
+                    preparation.order().getLocationId(),
+                    preparation.order().getOrderNumber(),
+                    preparation.courier(),
+                    null,
+                    request);
             throw failure;
         }
 
         // Step 3: write the result in a new transaction.
         return ownTransaction.execute(
-                status ->
-                        finishBooking(
-                                context, preparation, attempt, result, request));
+                status -> finishBooking(context, preparation, attempt, result, request));
     }
 
     /**
@@ -508,9 +555,7 @@ public class ShipmentBookingService {
         }
         if (hasActiveShipment(order.getId())) {
             throw new ShippingRuleException(
-                    ErrorCodes.SHIPMENT_EXISTS,
-                    409,
-                    "This order already has an active parcel.");
+                    ErrorCodes.SHIPMENT_EXISTS, 409, "This order already has an active parcel.");
         }
         if (consignmentId == null || consignmentId.isBlank()) {
             throw new ValidationException(
@@ -529,31 +574,32 @@ public class ShipmentBookingService {
         Money codAmount = CodAmountPolicy.amountToCollect(position.codUncollected());
         Instant now = Instant.now(clock);
 
-        Shipment shipment = new Shipment(
-                UUID.randomUUID(),
-                nextShipmentNumber(),
-                order.getId(),
-                courier,
-                Shipment.Source.MANUAL,
-                cleanConsignment,
-                trimToNull(trackingCode),
-                order.getOrderNumber(),
-                order.getCustomerName(),
-                order.getPhoneNormalized(),
-                order.getAddress(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                codAmount.amount(),
-                defaultWeightKg(),
-                null,
-                trimToNull(note),
-                context.getUserId(),
-                now,
-                null);
+        Shipment shipment =
+                new Shipment(
+                        UUID.randomUUID(),
+                        nextShipmentNumber(),
+                        order.getId(),
+                        courier,
+                        Shipment.Source.MANUAL,
+                        cleanConsignment,
+                        trimToNull(trackingCode),
+                        order.getOrderNumber(),
+                        order.getCustomerName(),
+                        order.getPhoneNormalized(),
+                        order.getAddress(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        codAmount.amount(),
+                        defaultWeightKg(),
+                        null,
+                        trimToNull(note),
+                        context.getUserId(),
+                        now,
+                        null);
         shipmentRepository.save(shipment);
 
         eventRepository.save(
@@ -601,11 +647,13 @@ public class ShipmentBookingService {
      * @return what the check found
      */
     @Transactional
-    public BookingCheckView checkBooking(AccessContext context, UUID orderId, HttpServletRequest request) {
+    public BookingCheckView checkBooking(
+            AccessContext context, UUID orderId, HttpServletRequest request) {
         Order order = loadOrder(context, orderId, Permission.SHIPMENT_BOOK, true);
         String merchantRef = order.getOrderNumber();
 
-        List<CourierBookingAttempt> attempts = attemptRepository.findByOrderIdOrderByStartedAtDesc(order.getId());
+        List<CourierBookingAttempt> attempts =
+                attemptRepository.findByOrderIdOrderByStartedAtDesc(order.getId());
         if (attempts.isEmpty()) {
             return new BookingCheckView(
                     order.getId(),
@@ -620,6 +668,37 @@ public class ShipmentBookingService {
         CourierBookingAttempt latest = attempts.getFirst();
         Courier courier = latest.getCourier();
 
+        if (latest.getState() == BookingOutcome.SUCCEEDED && latest.getShipmentId() != null) {
+            Shipment existing =
+                    shipmentRepository
+                            .findById(latest.getShipmentId())
+                            .orElseThrow(() -> new NotFoundException("Shipment not found."));
+            ShipmentEvent latestEvent =
+                    eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(existing.getId());
+            ShipmentStatus status =
+                    latestEvent == null ? ShipmentStatus.BOOKED : latestEvent.getStatus();
+            String rawStatus = latestEvent == null ? "Booked" : latestEvent.getRawStatus();
+            return new BookingCheckView(
+                    order.getId(),
+                    courier,
+                    merchantRef,
+                    toShipmentView(existing, status, rawStatus),
+                    BookingOutcome.SUCCEEDED.name(),
+                    true,
+                    "This booking already succeeded.");
+        }
+
+        if (latest.getState() == BookingOutcome.FAILED) {
+            return new BookingCheckView(
+                    order.getId(),
+                    courier,
+                    merchantRef,
+                    null,
+                    BookingOutcome.FAILED.name(),
+                    true,
+                    "The last booking attempt failed. The order may be booked again.");
+        }
+
         Optional<BookingResult> found;
         try {
             found = shippingService.provider(courier).findByMerchantRef(merchantRef);
@@ -631,11 +710,7 @@ public class ShipmentBookingService {
             BookingResult result = found.get();
             Shipment shipment = findOrCreateShipmentFromLookup(context, order, result);
             latest.finish(
-                    BookingOutcome.SUCCEEDED,
-                    null,
-                    null,
-                    shipment.getId(),
-                    Instant.now(clock));
+                    BookingOutcome.SUCCEEDED, null, null, shipment.getId(), Instant.now(clock));
             attemptRepository.save(latest);
 
             auditService.record(
@@ -650,17 +725,20 @@ public class ShipmentBookingService {
                             .build(),
                     request);
 
+            ShipmentStatus adoptedStatus =
+                    result.status() == null ? ShipmentStatus.BOOKED : result.status();
             return new BookingCheckView(
                     order.getId(),
                     courier,
                     merchantRef,
-                    toShipmentView(shipment, ShipmentStatus.BOOKED, "Booked"),
+                    toShipmentView(shipment, adoptedStatus, result.rawStatus()),
                     BookingOutcome.SUCCEEDED.name(),
                     true,
                     "The courier has the parcel. The booking was adopted.");
         }
 
-        BookingOutcome newState = BookingRetryPolicy.stateAfterLookup(latest.getState(), false);
+        BookingOutcome newState =
+                BookingRetryPolicy.stateAfterLookup(BookingOutcome.UNKNOWN, false);
         latest.finish(newState, null, null, null, Instant.now(clock));
         attemptRepository.save(latest);
 
@@ -728,12 +806,19 @@ public class ShipmentBookingService {
         String courierMessage = null;
         if (provider.supportsCancel()) {
             provider.cancel(shipment.getConsignmentId());
-        } else if (!cancelledInCourierPanel) {
-            throw new ShippingRuleException(
-                    ErrorCodes.SHIPMENT_NOT_CANCELLABLE,
-                    409,
-                    "This courier cannot cancel a parcel through its API. Cancel the parcel in the"
-                            + " courier panel first and confirm it here.");
+        } else {
+            if (!cancelledInCourierPanel) {
+                throw new ShippingRuleException(
+                        ErrorCodes.SHIPMENT_NOT_CANCELLABLE,
+                        409,
+                        "This courier cannot cancel a parcel through its API. Cancel the parcel in"
+                                + " the courier panel first and confirm it here.");
+            }
+            if (note == null || note.isBlank()) {
+                throw new ValidationException(
+                        ErrorCodes.REASON_REQUIRED,
+                        "A note is required when confirming cancellation in the courier panel.");
+            }
         }
 
         Instant now = Instant.now(clock);
@@ -798,27 +883,13 @@ public class ShipmentBookingService {
             String requestHash,
             String idempotencyKey,
             ShipmentView existingShipment,
-            CourierBookingAttempt existingAttempt) {}
+            CourierBookingAttempt startedAttempt) {}
 
     /**
-     * Validates the booking and locks the order.
-     *
-     * @param context the access context of the caller
-     * @param orderId the order
-     * @param courier the courier
-     * @param recipientName the name of the recipient
-     * @param recipientPhone the phone number of the recipient
-     * @param recipientAddress the address of the recipient
-     * @param cityId the courier city identifier
-     * @param zoneId the courier zone identifier
-     * @param areaId the courier area identifier
-     * @param itemSummary the summary of the goods
-     * @param weightKg the weight of the parcel
-     * @param note the note for the rider
-     * @param idempotencyKey the key that makes the booking repeatable
-     * @return the prepared booking
+     * Validates the booking, locks the order, and persists the {@code REQUESTED} attempt inside one
+     * short transaction so concurrent booking requests cannot bypass the single-open-attempt rule.
      */
-    private BookingPreparation prepareBooking(
+    private BookingPreparation prepareAndStartBooking(
             AccessContext context,
             UUID orderId,
             Courier courier,
@@ -834,6 +905,105 @@ public class ShipmentBookingService {
             String idempotencyKey) {
         Order order = loadOrder(context, orderId, Permission.SHIPMENT_BOOK, true);
 
+        OrderPaymentPosition position = paymentPositionService.computePosition(order);
+        Money codAmount = CodAmountPolicy.amountToCollect(position.codUncollected());
+        BigDecimal resolvedWeight = weightKg == null ? defaultWeightKg() : weightKg;
+
+        String cleanName =
+                recipientName == null || recipientName.isBlank()
+                        ? order.getCustomerName()
+                        : recipientName.trim();
+        String cleanAddress =
+                recipientAddress == null || recipientAddress.isBlank()
+                        ? order.getAddress()
+                        : recipientAddress.trim();
+        String cleanPhone;
+        if (recipientPhone != null && !recipientPhone.isBlank()) {
+            PhoneNumber parsed = PhoneNumber.parse(recipientPhone);
+            if (!parsed.isValid()) {
+                throw new ValidationException(
+                        ErrorCodes.INVALID_PHONE,
+                        "Recipient phone must be a valid Bangladeshi mobile number.");
+            }
+            cleanPhone = parsed.normalized();
+        } else if (order.getPhoneNormalized() != null && !order.getPhoneNormalized().isBlank()) {
+            cleanPhone = order.getPhoneNormalized();
+        } else {
+            throw new ValidationException(
+                    ErrorCodes.INVALID_PHONE,
+                    "Recipient phone must be a valid Bangladeshi mobile number.");
+        }
+
+        BookingRequest bookingRequest =
+                new BookingRequest(
+                        courier,
+                        order.getOrderNumber(),
+                        cleanName,
+                        cleanPhone,
+                        cleanAddress,
+                        trimToNull(cityId),
+                        trimToNull(zoneId),
+                        trimToNull(areaId),
+                        itemSummary,
+                        resolvedWeight,
+                        codAmount.amount(),
+                        trimToNull(note));
+        String requestHash = hashOf(bookingRequest);
+
+        // Idempotency is checked before the active-parcel guard. A successful first request creates
+        // an active parcel, but replaying its exact key must return that parcel rather than looking
+        // like a second booking attempt.
+        Optional<CourierBookingAttempt> sameKey =
+                attemptRepository.findByOrderIdAndIdempotencyKey(order.getId(), idempotencyKey);
+        if (sameKey.isPresent()) {
+            CourierBookingAttempt attempt = sameKey.get();
+            if (!requestHash.equals(attempt.getRequestHash())) {
+                throw new ConflictException(
+                        ErrorCodes.IDEMPOTENCY_CONFLICT,
+                        "This idempotency key was already used with a different booking request.");
+            }
+            if (attempt.getState() == BookingOutcome.SUCCEEDED && attempt.getShipmentId() != null) {
+                Shipment shipment =
+                        shipmentRepository
+                                .findById(attempt.getShipmentId())
+                                .orElseThrow(() -> new NotFoundException("Shipment not found."));
+                ShipmentEvent latest =
+                        eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(
+                                shipment.getId());
+                ShipmentStatus status = latest == null ? null : latest.getStatus();
+                String rawStatus = latest == null ? null : latest.getRawStatus();
+                return new BookingPreparation(
+                        order,
+                        courier,
+                        null,
+                        null,
+                        idempotencyKey,
+                        toShipmentView(shipment, status, rawStatus),
+                        null);
+            }
+            if (attempt.getState() == BookingOutcome.UNKNOWN) {
+                throw new ShippingRuleException(
+                        ErrorCodes.BOOKING_OUTCOME_UNKNOWN,
+                        409,
+                        "The outcome of this booking is unknown. Check with the courier before"
+                                + " trying again.");
+            }
+            if (attempt.getState() == BookingOutcome.REQUESTED) {
+                throw new ShippingRuleException(
+                        ErrorCodes.BOOKING_IN_PROGRESS,
+                        409,
+                        "A booking for this order is already running with the same key.");
+            }
+            throw new ShippingRuleException(
+                    attempt.getErrorCode() != null
+                            ? attempt.getErrorCode()
+                            : ErrorCodes.COURIER_REJECTED,
+                    422,
+                    attempt.getErrorMessage() != null
+                            ? attempt.getErrorMessage()
+                            : "This booking attempt failed. Retry with a new idempotency key.");
+        }
+
         if (order.getStatus() != OrderStatus.READY_TO_SHIP) {
             throw new ShippingRuleException(
                     ErrorCodes.INVALID_TRANSITION,
@@ -842,9 +1012,7 @@ public class ShipmentBookingService {
         }
         if (hasActiveShipment(order.getId())) {
             throw new ShippingRuleException(
-                    ErrorCodes.SHIPMENT_EXISTS,
-                    409,
-                    "This order already has an active parcel.");
+                    ErrorCodes.SHIPMENT_EXISTS, 409, "This order already has an active parcel.");
         }
 
         // The courier has to be there, and it has to be usable.
@@ -876,36 +1044,6 @@ public class ShipmentBookingService {
                     "A booking for this order is already running.");
         }
 
-        // The same idempotency key gives the same result.
-        Optional<CourierBookingAttempt> sameKey =
-                attemptRepository.findByOrderIdAndIdempotencyKey(order.getId(), idempotencyKey);
-        if (sameKey.isPresent()) {
-            CourierBookingAttempt attempt = sameKey.get();
-            if (attempt.getShipmentId() != null) {
-                Shipment shipment =
-                        shipmentRepository
-                                .findById(attempt.getShipmentId())
-                                .orElseThrow(() -> new NotFoundException("Shipment not found."));
-                ShipmentStatus status = currentStatus(shipment.getId());
-                return new BookingPreparation(
-                        order,
-                        courier,
-                        null,
-                        null,
-                        idempotencyKey,
-                        toShipmentView(shipment, status, null),
-                        null);
-            }
-            throw new ShippingRuleException(
-                    ErrorCodes.BOOKING_IN_PROGRESS,
-                    409,
-                    "A booking for this order is already running with the same key.");
-        }
-
-        OrderPaymentPosition position = paymentPositionService.computePosition(order);
-        Money codAmount = CodAmountPolicy.amountToCollect(position.codUncollected());
-        BigDecimal resolvedWeight = weightKg == null ? defaultWeightKg() : weightKg;
-
         if (courier.needsLocationIds()
                 && (cityId == null || cityId.isBlank() || zoneId == null || zoneId.isBlank())) {
             throw new ShippingRuleException(
@@ -916,63 +1054,26 @@ public class ShipmentBookingService {
                             + " courier needs the city and the zone of the recipient.");
         }
 
-        PhoneNumber phone = PhoneNumber.parse(recipientPhone);
-        String cleanName =
-                recipientName == null || recipientName.isBlank()
-                        ? order.getCustomerName()
-                        : recipientName.trim();
-        String cleanAddress =
-                recipientAddress == null || recipientAddress.isBlank()
-                        ? order.getAddress()
-                        : recipientAddress.trim();
-        String cleanPhone = phone.normalized() == null ? order.getPhoneNormalized() : phone.normalized();
-
-        BookingRequest bookingRequest =
-                new BookingRequest(
-                        courier,
-                        order.getOrderNumber(),
-                        cleanName,
-                        cleanPhone,
-                        cleanAddress,
-                        trimToNull(cityId),
-                        trimToNull(zoneId),
-                        trimToNull(areaId),
-                        itemSummary,
-                        resolvedWeight,
-                        codAmount.amount(),
-                        trimToNull(note));
-
-        return new BookingPreparation(
-                order,
-                courier,
-                bookingRequest,
-                hashOf(bookingRequest),
-                idempotencyKey,
-                null,
-                null);
-    }
-
-    /**
-     * Writes the attempt of the booking in its own transaction.
-     *
-     * <p>The transaction ends when this method returns, so the courier is called with no transaction
-     * open.
-     *
-     * @param preparation the prepared booking
-     * @return the attempt that was written
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public CourierBookingAttempt startAttempt(BookingPreparation preparation) {
         CourierBookingAttempt attempt =
                 new CourierBookingAttempt(
                         UUID.randomUUID(),
-                        preparation.order().getId(),
-                        preparation.courier(),
-                        preparation.idempotencyKey(),
-                        preparation.requestHash(),
-                        contextUserId(preparation),
+                        order.getId(),
+                        courier,
+                        idempotencyKey,
+                        requestHash,
+                        context.getUserId(),
                         Instant.now(clock));
-        return attemptRepository.saveAndFlush(attempt);
+        try {
+            attempt = attemptRepository.saveAndFlush(attempt);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ShippingRuleException(
+                    ErrorCodes.BOOKING_IN_PROGRESS,
+                    409,
+                    "A booking for this order is already running.");
+        }
+
+        return new BookingPreparation(
+                order, courier, bookingRequest, requestHash, idempotencyKey, null, attempt);
     }
 
     /**
@@ -1020,11 +1121,20 @@ public class ShipmentBookingService {
                         preparation.request().recipientPhone(),
                         preparation.request().recipientAddress(),
                         preparation.request().cityId(),
-                        locationName(preparation.courier(), LocationKind.CITY, preparation.request().cityId()),
+                        locationName(
+                                preparation.courier(),
+                                LocationKind.CITY,
+                                preparation.request().cityId()),
                         preparation.request().zoneId(),
-                        locationName(preparation.courier(), LocationKind.ZONE, preparation.request().zoneId()),
+                        locationName(
+                                preparation.courier(),
+                                LocationKind.ZONE,
+                                preparation.request().zoneId()),
                         preparation.request().areaId(),
-                        locationName(preparation.courier(), LocationKind.AREA, preparation.request().areaId()),
+                        locationName(
+                                preparation.courier(),
+                                LocationKind.AREA,
+                                preparation.request().areaId()),
                         preparation.request().codAmount(),
                         preparation.request().weightKg(),
                         preparation.request().itemSummary(),
@@ -1034,8 +1144,7 @@ public class ShipmentBookingService {
                         null);
         shipmentRepository.save(shipment);
 
-        ShipmentStatus status =
-                result.status() == null ? ShipmentStatus.BOOKED : result.status();
+        ShipmentStatus status = result.status() == null ? ShipmentStatus.BOOKED : result.status();
         eventRepository.save(
                 new ShipmentEvent(
                         UUID.randomUUID(),
@@ -1075,30 +1184,43 @@ public class ShipmentBookingService {
     /**
      * Marks the attempt as failed and records the failure.
      *
-     * <p>An unavailable courier leaves the attempt in the state {@code UNKNOWN}, because the courier
-     * may have the parcel even though the answer never arrived. A rejected request leaves the
-     * attempt in the state {@code FAILED}, because the courier has no parcel.
-     *
-     * @param attemptId the attempt
-     * @param failure the failure of the courier, may be {@code null}
+     * <p>An unavailable courier leaves the attempt in the state {@code UNKNOWN}, because the
+     * courier may have the parcel even though the answer never arrived. A rejected request leaves
+     * the attempt in the state {@code FAILED}, because the courier has no parcel.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void failAttempt(UUID attemptId, CourierException failure) {
+    private void failAttempt(
+            AccessContext context,
+            UUID attemptId,
+            UUID locationId,
+            String orderNumber,
+            Courier courier,
+            CourierException failure,
+            HttpServletRequest request) {
         CourierBookingAttempt attempt = attemptRepository.findById(attemptId).orElse(null);
         if (attempt == null) {
             return;
         }
         BookingOutcome state =
-                failure instanceof CourierUnavailableException
+                (failure == null || failure instanceof CourierUnavailableException)
                         ? BookingOutcome.UNKNOWN
                         : BookingOutcome.FAILED;
         String code = failure == null ? ErrorCodes.COURIER_UNAVAILABLE : failure.getErrorCode();
         String message =
-                failure == null
-                        ? "The courier did not answer."
-                        : sanitize(failure.getMessage());
+                failure == null ? "The courier did not answer." : sanitize(failure.getMessage());
         attempt.finish(state, code, message, null, Instant.now(clock));
         attemptRepository.save(attempt);
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.SHIPMENT_BOOKING_FAILED, "order")
+                        .entityId(attempt.getOrderId())
+                        .locationId(locationId)
+                        .actor(context.getUserId(), context.getUsername())
+                        .added("orderNumber", orderNumber)
+                        .added("courier", courier.name())
+                        .added("attemptState", state.name())
+                        .added("errorCode", code)
+                        .build(),
+                request);
 
         if (state == BookingOutcome.UNKNOWN) {
             log.warn(
@@ -1111,12 +1233,25 @@ public class ShipmentBookingService {
     /**
      * Finishes a failed booking attempt in the independent transaction that surrounds courier
      * outcome persistence.
-     *
-     * @param attemptId the booking attempt
-     * @param failure the courier failure, or {@code null} when the call ended unexpectedly
      */
-    private void failAttemptInOwnTransaction(UUID attemptId, CourierException failure) {
-        ownTransaction.executeWithoutResult(status -> failAttempt(attemptId, failure));
+    private void failAttemptInOwnTransaction(
+            AccessContext context,
+            UUID attemptId,
+            UUID locationId,
+            String orderNumber,
+            Courier courier,
+            CourierException failure,
+            HttpServletRequest request) {
+        ownTransaction.executeWithoutResult(
+                status ->
+                        failAttempt(
+                                context,
+                                attemptId,
+                                locationId,
+                                orderNumber,
+                                courier,
+                                failure,
+                                request));
     }
 
     // -----------------------------------------------------------------------
@@ -1152,15 +1287,9 @@ public class ShipmentBookingService {
      * @param locationId the location of the order
      * @param permission the permission that is needed
      */
-    private void requireLocation(
-            AccessContext context, UUID locationId, Permission permission) {
+    private void requireLocation(AccessContext context, UUID locationId, Permission permission) {
         if (context.isOwner()) {
             return;
-        }
-        if (context.visibleLocationIds(permission).isEmpty()) {
-            throw new com.merqo.common.error.ForbiddenException(
-                    ErrorCodes.FORBIDDEN,
-                    "You do not have the permission " + permission.name() + ".");
         }
         context.requireInScope(locationId);
         context.require(permission, locationId);
@@ -1189,7 +1318,8 @@ public class ShipmentBookingService {
      * @return the status, or {@code null} when the parcel has no event yet
      */
     private ShipmentStatus currentStatus(UUID shipmentId) {
-        ShipmentEvent latest = eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(shipmentId);
+        ShipmentEvent latest =
+                eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(shipmentId);
         return latest == null ? null : latest.getStatus();
     }
 
@@ -1258,9 +1388,7 @@ public class ShipmentBookingService {
         if (externalId == null || externalId.isBlank()) {
             return null;
         }
-        return locationService
-                .rankedCandidates(courier, null, null, kind)
-                .stream()
+        return locationService.rankedCandidates(courier, null, null, kind).stream()
                 .filter(candidate -> externalId.equals(candidate.externalId()))
                 .map(LocationCandidate::name)
                 .findFirst()
@@ -1335,11 +1463,13 @@ public class ShipmentBookingService {
                         now,
                         null);
         shipmentRepository.save(shipment);
+        ShipmentStatus adoptedStatus =
+                result.status() == null ? ShipmentStatus.BOOKED : result.status();
         eventRepository.save(
                 new ShipmentEvent(
                         UUID.randomUUID(),
                         shipment.getId(),
-                        ShipmentStatus.BOOKED,
+                        adoptedStatus,
                         result.rawStatus(),
                         ShipmentEvent.Source.BOOKING,
                         context.getUserId(),
@@ -1382,16 +1512,6 @@ public class ShipmentBookingService {
                 shipment.getZoneName(),
                 shipment.getAreaName(),
                 shipment.getBookedAt());
-    }
-
-    /**
-     * The id of the staff member who started the attempt.
-     *
-     * @param preparation the prepared booking
-     * @return the id of the staff member
-     */
-    private UUID contextUserId(BookingPreparation preparation) {
-        return preparation.order().getCreatedBy();
     }
 
     /**

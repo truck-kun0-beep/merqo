@@ -5,10 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import com.merqo.shipping.domain.BookingPrefillBuilder.PrefillLine;
 import com.merqo.shipping.domain.BookingPrefillBuilder.Warning;
 import com.merqo.shipping.domain.Courier;
-import com.merqo.shipping.domain.LocationCandidate;
 import com.merqo.shipping.domain.LocationCandidate.LocationKind;
 import com.merqo.shipping.domain.ShipmentStatus;
 
@@ -18,8 +16,8 @@ import com.merqo.shipping.domain.ShipmentStatus;
  * <p>Responsibility: name every field the frontend of the booking form reads, so the DTO and the
  * service never drift apart.
  *
- * <p>No answer of this file ever carries a cost, a margin or a profit, and no answer ever carries
- * a courier secret.
+ * <p>No answer of this file ever carries a cost, a margin or a profit, and no answer ever carries a
+ * courier secret.
  *
  * <p>OOP concept: <b>Immutable value objects</b> — the records are the contract of the API.
  */
@@ -188,4 +186,29 @@ public final class ShippingDtos {
      * @param lines the lines of the order
      */
     public record OrderShippingView(ShipmentView shipment, List<PackingLineView> lines) {}
+
+    /**
+     * Derived shipping summary attached to the order detail view.
+     *
+     * @param hasActiveShipment whether the order currently has an active shipment
+     * @param activeShipment the active shipment, or {@code null}
+     * @param latestShipment the most recent shipment, or {@code null}
+     * @param latestAttemptState the state of the latest booking attempt, or {@code null}
+     * @param latestAttemptErrorCode the error code of the latest booking attempt, or {@code null}
+     * @param latestAttemptErrorMessage the sanitized error message of the latest booking attempt,
+     *     or {@code null}
+     * @param shipmentCount total shipments booked for the order
+     * @param needsReview whether the latest shipment event requires staff review
+     * @param returnPending whether the order has a refused parcel awaiting return receipt
+     */
+    public record OrderShipmentPositionView(
+            boolean hasActiveShipment,
+            ShipmentView activeShipment,
+            ShipmentView latestShipment,
+            String latestAttemptState,
+            String latestAttemptErrorCode,
+            String latestAttemptErrorMessage,
+            int shipmentCount,
+            boolean needsReview,
+            boolean returnPending) {}
 }

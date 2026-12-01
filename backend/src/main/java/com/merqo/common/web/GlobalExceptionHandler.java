@@ -26,6 +26,8 @@ import com.merqo.common.error.PromotionConflictException;
 import com.merqo.orders.domain.OrderRuleException;
 import com.merqo.payments.domain.PaymentRuleException;
 import com.merqo.pos.domain.PosRuleException;
+import com.merqo.shipping.domain.CourierException;
+import com.merqo.shipping.domain.ShippingRuleException;
 
 /**
  * Turns every failure into the one error format the frontend understands.
@@ -164,6 +166,62 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handlePaymentRuleException(
             PaymentRuleException exception, HttpServletRequest request) {
         log.info("Payment rule rejected the request: code={}", exception.getErrorCode());
+        HttpStatus status = HttpStatus.valueOf(exception.getHttpStatus());
+        return ResponseEntity.status(status)
+                .body(
+                        ProblemDetail.of(
+                                PROBLEM_TYPE_BASE
+                                        + exception
+                                                .getErrorCode()
+                                                .toLowerCase(java.util.Locale.ROOT),
+                                status.getReasonPhrase(),
+                                status.value(),
+                                exception.getMessage(),
+                                request.getRequestURI(),
+                                exception.getErrorCode(),
+                                currentCorrelationId(),
+                                Instant.now(clock)));
+    }
+
+    /**
+     * Handles pure Java shipping domain rule rejections.
+     *
+     * @param exception the raised shipping rule exception
+     * @param request the current request
+     * @return the RFC 7807 problem detail response
+     */
+    @ExceptionHandler(ShippingRuleException.class)
+    public ResponseEntity<ProblemDetail> handleShippingRuleException(
+            ShippingRuleException exception, HttpServletRequest request) {
+        log.info("Shipping rule rejected the request: code={}", exception.getErrorCode());
+        HttpStatus status = HttpStatus.valueOf(exception.getHttpStatus());
+        return ResponseEntity.status(status)
+                .body(
+                        ProblemDetail.of(
+                                PROBLEM_TYPE_BASE
+                                        + exception
+                                                .getErrorCode()
+                                                .toLowerCase(java.util.Locale.ROOT),
+                                status.getReasonPhrase(),
+                                status.value(),
+                                exception.getMessage(),
+                                request.getRequestURI(),
+                                exception.getErrorCode(),
+                                currentCorrelationId(),
+                                Instant.now(clock)));
+    }
+
+    /**
+     * Handles failures raised by courier adapters.
+     *
+     * @param exception the raised courier failure
+     * @param request the current request
+     * @return the RFC 7807 problem detail response
+     */
+    @ExceptionHandler(CourierException.class)
+    public ResponseEntity<ProblemDetail> handleCourierException(
+            CourierException exception, HttpServletRequest request) {
+        log.info("Courier operation failed: code={}", exception.getErrorCode());
         HttpStatus status = HttpStatus.valueOf(exception.getHttpStatus());
         return ResponseEntity.status(status)
                 .body(

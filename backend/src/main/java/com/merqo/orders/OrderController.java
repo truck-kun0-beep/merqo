@@ -197,13 +197,15 @@ public class OrderController {
     @PostMapping("/{id}/ready")
     @Operation(summary = "Mark a payment-ready confirmed order ready to ship")
     public OrderStatus markReady(@PathVariable UUID id, HttpServletRequest request) {
-        return shipmentBookingService.markReady(currentUserService.requireAccessContext(), id, request);
+        return shipmentBookingService.markReady(
+                currentUserService.requireAccessContext(), id, request);
     }
 
     @PostMapping("/{id}/unready")
     @Operation(summary = "Return an unbooked ready order to confirmed")
     public OrderStatus unmarkReady(@PathVariable UUID id, HttpServletRequest request) {
-        return shipmentBookingService.unmarkReady(currentUserService.requireAccessContext(), id, request);
+        return shipmentBookingService.unmarkReady(
+                currentUserService.requireAccessContext(), id, request);
     }
 
     @GetMapping("/{id}/shipping/prefill")
@@ -240,7 +242,8 @@ public class OrderController {
 
     @PostMapping("/{id}/shipments/check-booking")
     @Operation(summary = "Resolve an unknown courier booking by merchant reference")
-    public BookingCheckView checkShipmentBooking(@PathVariable UUID id, HttpServletRequest request) {
+    public BookingCheckView checkShipmentBooking(
+            @PathVariable UUID id, HttpServletRequest request) {
         return shipmentBookingService.checkBooking(
                 currentUserService.requireAccessContext(), id, request);
     }
@@ -261,6 +264,12 @@ public class OrderController {
                 body.deliveryCharge(),
                 body.note(),
                 request);
+    }
+
+    @GetMapping("/{id}/shipments")
+    @Operation(summary = "List shipments booked for an order")
+    public List<ShipmentView> listOrderShipments(@PathVariable UUID id) {
+        return shipmentBookingService.listByOrder(currentUserService.requireAccessContext(), id);
     }
 
     @PostMapping("/{id}/cancellation-request")

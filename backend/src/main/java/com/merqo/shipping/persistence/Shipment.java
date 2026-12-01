@@ -20,8 +20,8 @@ import com.merqo.shipping.domain.Courier;
  * history of what was sent stays complete.
  *
  * <p>The table is append only. A shipment is never edited: a rebooking writes a second row, so the
- * first booking is still visible. The current status of the parcel is not stored here either, because
- * it is derived from the events of {@link ShipmentEvent}.
+ * first booking is still visible. The current status of the parcel is not stored here either,
+ * because it is derived from the events of {@link ShipmentEvent}.
  *
  * <p>The recipient is a snapshot. The address of the order may be edited later, but the parcel that
  * left the warehouse keeps the address it left with.

@@ -16,8 +16,8 @@ import com.merqo.shipping.domain.Courier;
 /**
  * The operational state of one attempt to book a parcel.
  *
- * <p>Responsibility: remember that a booking was started, how it ended and which idempotency key
- * it used, so a second parcel is never booked for one order after a timeout.
+ * <p>Responsibility: remember that a booking was started, how it ended and which idempotency key it
+ * used, so a second parcel is never booked for one order after a timeout.
  *
  * <p>The table is mutable on purpose. It is the bookkeeping of the booking, not a business record.
  * The attempt is written before the courier is called and finished afterwards, so an interrupted

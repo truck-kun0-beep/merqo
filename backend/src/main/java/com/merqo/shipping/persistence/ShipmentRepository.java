@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import com.merqo.shipping.domain.BookingOutcome;
 import com.merqo.shipping.domain.Courier;
 
 /**

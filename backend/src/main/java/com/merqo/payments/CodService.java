@@ -412,7 +412,13 @@ public class CodService {
                                                         List.of(
                                                                 PaymentMode.COD,
                                                                 PaymentMode.ADVANCE_COD)),
-                                        cb.equal(root.get("status"), OrderStatus.CONFIRMED)));
+                                        root.get("status")
+                                                .in(
+                                                        List.of(
+                                                                OrderStatus.CONFIRMED,
+                                                                OrderStatus.READY_TO_SHIP,
+                                                                OrderStatus.SHIPPED,
+                                                                OrderStatus.DELIVERED))));
         List<CodCollection> allCollections =
                 collectionRepository.findAllByOrderByCollectedOnAscRecordedAtAsc();
 

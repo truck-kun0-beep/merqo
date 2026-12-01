@@ -211,4 +211,47 @@ public final class ShippingDtos {
             int shipmentCount,
             boolean needsReview,
             boolean returnPending) {}
+
+    /** One immutable timeline event on a shipment. */
+    public record ShipmentEventView(
+            UUID id,
+            ShipmentStatus status,
+            String rawStatus,
+            String source,
+            UUID actorId,
+            String actorUsername,
+            Instant occurredAt,
+            Instant recordedAt,
+            BigDecimal reportedCollected,
+            BigDecimal deliveryCharge,
+            String reason,
+            String note,
+            boolean needsReview) {}
+
+    /** Per-line returned quantity submitted when resolving a partial delivery. */
+    public record PartialReturnLineInput(UUID orderLineId, int quantity) {}
+
+    /** Staff resolution payload for a {@code PARTIAL_DELIVERED} shipment. */
+    public record ResolvePartialRequest(
+            BigDecimal collectedAmount, List<PartialReturnLineInput> returnedLines, String note) {}
+
+    /** Result of resolving a partial delivery. */
+    public record ResolvePartialView(
+            ShipmentView shipment,
+            com.merqo.orders.domain.OrderStatus orderStatus,
+            BigDecimal recordedCodAmount,
+            boolean collectedMismatch,
+            int expectedReturnQuantity) {}
+
+    /** Delivered shipment suggested to prefill a courier COD settlement. */
+    public record CodSettlementSuggestionView(
+            UUID orderId,
+            String orderNumber,
+            UUID shipmentId,
+            String shipmentNumber,
+            String consignmentId,
+            Courier courier,
+            BigDecimal codCollectedAmount,
+            BigDecimal codWithCourier,
+            Instant deliveredAt) {}
 }

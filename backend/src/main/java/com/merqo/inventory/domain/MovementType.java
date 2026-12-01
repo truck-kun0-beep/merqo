@@ -53,7 +53,15 @@ public enum MovementType {
     INSPECTION_RESTOCK(-1, Bucket.INSPECTION),
 
     /** Goods that failed the inspection and were written off. Used from Phase 4. */
-    INSPECTION_WRITE_OFF(-1, Bucket.INSPECTION);
+    INSPECTION_WRITE_OFF(-1, Bucket.INSPECTION),
+
+    /**
+     * Stock that left the warehouse when an online order parcel was picked up. Used from Phase 6.
+     */
+    ONLINE_SHIPMENT(-1, Bucket.ON_HAND),
+
+    /** Returned online parcel units received into inspection. Used from Phase 6. */
+    ONLINE_RETURN(1, Bucket.INSPECTION);
 
     /** The bucket of the balance a movement touches. */
     public enum Bucket {

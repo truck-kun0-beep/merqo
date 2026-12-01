@@ -19,6 +19,12 @@ import com.merqo.payments.domain.CodRules.Courier;
 @Table(name = "cod_collections")
 public class CodCollection {
 
+    /** Origin of the COD collection row. */
+    public enum Source {
+        MANUAL,
+        AUTO_DELIVERY
+    }
+
     @Id private UUID id;
 
     @Column(name = "order_id", nullable = false)
@@ -46,6 +52,13 @@ public class CodCollection {
     @Column(name = "demo_key", length = 60)
     private String demoKey;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, length = 20)
+    private Source source = Source.MANUAL;
+
+    @Column(name = "shipment_id")
+    private UUID shipmentId;
+
     protected CodCollection() {}
 
     public CodCollection(
@@ -58,6 +71,32 @@ public class CodCollection {
             Instant recordedAt,
             String note,
             String demoKey) {
+        this(
+                id,
+                orderId,
+                courier,
+                amount,
+                collectedOn,
+                recordedBy,
+                recordedAt,
+                note,
+                demoKey,
+                Source.MANUAL,
+                null);
+    }
+
+    public CodCollection(
+            UUID id,
+            UUID orderId,
+            Courier courier,
+            BigDecimal amount,
+            LocalDate collectedOn,
+            UUID recordedBy,
+            Instant recordedAt,
+            String note,
+            String demoKey,
+            Source source,
+            UUID shipmentId) {
         this.id = id;
         this.orderId = orderId;
         this.courier = courier;
@@ -67,6 +106,32 @@ public class CodCollection {
         this.recordedAt = recordedAt;
         this.note = note;
         this.demoKey = demoKey;
+        this.source = source == null ? Source.MANUAL : source;
+        this.shipmentId = shipmentId;
+    }
+
+    public static CodCollection autoDelivery(
+            UUID id,
+            UUID orderId,
+            UUID shipmentId,
+            Courier courier,
+            BigDecimal amount,
+            LocalDate collectedOn,
+            UUID recordedBy,
+            Instant recordedAt,
+            String note) {
+        return new CodCollection(
+                id,
+                orderId,
+                courier,
+                amount,
+                collectedOn,
+                recordedBy,
+                recordedAt,
+                note,
+                null,
+                Source.AUTO_DELIVERY,
+                shipmentId);
     }
 
     public UUID getId() {
@@ -103,5 +168,13 @@ public class CodCollection {
 
     public String getDemoKey() {
         return demoKey;
+    }
+
+    public Source getSource() {
+        return source;
+    }
+
+    public UUID getShipmentId() {
+        return shipmentId;
     }
 }

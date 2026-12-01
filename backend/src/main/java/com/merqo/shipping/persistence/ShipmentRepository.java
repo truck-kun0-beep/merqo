@@ -65,4 +65,48 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Shipment s where s.id = :id")
     Optional<Shipment> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * Up to {@code limit} active parcels ordered by oldest latest event first for status polling.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT s.*
+                    FROM shipments s
+                    JOIN LATERAL (
+                        SELECT e.status, e.recorded_at
+                        FROM shipment_events e
+                        WHERE e.shipment_id = s.id
+                        ORDER BY e.recorded_at DESC
+                        LIMIT 1
+                    ) latest ON TRUE
+                    WHERE latest.status IN (
+                        'BOOKED', 'PICKUP_PENDING', 'PICKED_UP', 'IN_TRANSIT',
+                        'OUT_FOR_DELIVERY', 'ON_HOLD', 'DELIVERY_FAILED', 'RETURNING', 'UNKNOWN'
+                    )
+                    ORDER BY latest.recorded_at ASC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<Shipment> findActiveForPolling(@Param("limit") int limit);
+
+    /** Delivered parcels for a courier, newest delivery first, for settlement suggestions. */
+    @Query(
+            value =
+                    """
+                    SELECT s.*
+                    FROM shipments s
+                    JOIN LATERAL (
+                        SELECT e.status, e.recorded_at
+                        FROM shipment_events e
+                        WHERE e.shipment_id = s.id
+                        ORDER BY e.recorded_at DESC
+                        LIMIT 1
+                    ) latest ON TRUE
+                    WHERE s.courier = :courier AND latest.status = 'DELIVERED'
+                    ORDER BY latest.recorded_at DESC
+                    """,
+            nativeQuery = true)
+    List<Shipment> findDeliveredByCourier(@Param("courier") String courier);
 }

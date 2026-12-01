@@ -14,4 +14,8 @@ public interface CodCollectionRepository extends JpaRepository<CodCollection, UU
     List<CodCollection> findAllByOrderByCollectedOnAscRecordedAtAsc();
 
     Optional<CodCollection> findByDemoKey(String demoKey);
+
+    boolean existsByShipmentIdAndSource(UUID shipmentId, CodCollection.Source source);
+
+    Optional<CodCollection> findByShipmentIdAndSource(UUID shipmentId, CodCollection.Source source);
 }

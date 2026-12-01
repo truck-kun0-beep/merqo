@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +30,9 @@ import com.merqo.payments.PaymentDtos.CodCollectionView;
 import com.merqo.payments.PaymentDtos.CodOutstandingResponse;
 import com.merqo.payments.PaymentDtos.SettlementDetailView;
 import com.merqo.payments.PaymentDtos.SettlementSummaryView;
+import com.merqo.shipping.ShippingDtos.CodSettlementSuggestionView;
+import com.merqo.shipping.domain.Courier;
+import com.merqo.shipping.service.ShipmentTrackingService;
 import com.merqo.user.CurrentUserService;
 
 /** Authenticated endpoints for COD collections and courier settlements. */
@@ -38,10 +42,15 @@ import com.merqo.user.CurrentUserService;
 public class CodController {
 
     private final CodService codService;
+    private final ShipmentTrackingService shipmentTrackingService;
     private final CurrentUserService currentUserService;
 
-    public CodController(CodService codService, CurrentUserService currentUserService) {
+    public CodController(
+            CodService codService,
+            ShipmentTrackingService shipmentTrackingService,
+            CurrentUserService currentUserService) {
         this.codService = codService;
+        this.shipmentTrackingService = shipmentTrackingService;
         this.currentUserService = currentUserService;
     }
 
@@ -95,6 +104,14 @@ public class CodController {
     @Operation(summary = "Inspect full settlement detail and allocated order lines")
     public SettlementDetailView getSettlement(@PathVariable UUID id) {
         return codService.getSettlement(currentUserService.requireAccessContext(), id);
+    }
+
+    @GetMapping("/cod/settlements/suggest")
+    @Operation(summary = "Suggest delivered shipments with unsettled COD balances for a courier")
+    public List<CodSettlementSuggestionView> suggestSettlements(
+            @RequestParam("courier") String courier) {
+        return shipmentTrackingService.suggestSettlements(
+                currentUserService.requireAccessContext(), Courier.fromString(courier));
     }
 
     public record RecordCodCollectionRequest(

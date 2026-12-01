@@ -296,4 +296,86 @@ public final class ShippingDtos {
             String receivedByUsername,
             Instant receivedAt,
             String note) {}
+
+    /** Summary row for the shipments queue table. */
+    public record ShipmentListItemView(
+            UUID shipmentId,
+            String shipmentNumber,
+            UUID orderId,
+            String orderNumber,
+            com.merqo.orders.domain.OrderStatus orderStatus,
+            Courier courier,
+            String consignmentId,
+            String trackingCode,
+            String recipientName,
+            String recipientPhone,
+            ShipmentStatus status,
+            String rawStatus,
+            String source,
+            BigDecimal codAmount,
+            Instant bookedAt,
+            Instant latestEventAt,
+            boolean stale,
+            boolean needsReview,
+            boolean collectedMismatch,
+            boolean returnPending,
+            int outstandingReturnQuantity) {}
+
+    /** Full shipment detail view including event timeline, return progress, and packing lines. */
+    public record ShipmentDetailView(
+            ShipmentView shipment,
+            String orderNumber,
+            com.merqo.orders.domain.OrderStatus orderStatus,
+            String customerName,
+            String recipientName,
+            String recipientPhone,
+            String recipientAddress,
+            String note,
+            boolean stale,
+            boolean needsReview,
+            boolean collectedMismatch,
+            boolean supportsCancel,
+            Instant latestEventAt,
+            List<ShipmentEventView> events,
+            ShipmentReturnProgressView returnProgress,
+            List<ShipmentReturnReceiptView> returnReceipts,
+            List<PackingLineView> packingLines) {}
+
+    /** Queue counts across the shipping workflow. */
+    public record ShippingSummaryView(
+            long confirmedOrders,
+            long readyToShipOrders,
+            long activeShipments,
+            long inTransitShipments,
+            long deliveredShipments,
+            long returnsAwaitingReceipt,
+            long exceptionsCount,
+            long staleCount) {}
+
+    /** One actionable exception item in the shipping exceptions queue. */
+    public record ShippingExceptionItemView(
+            String type,
+            UUID orderId,
+            String orderNumber,
+            UUID shipmentId,
+            String shipmentNumber,
+            Courier courier,
+            String consignmentId,
+            ShipmentStatus shipmentStatus,
+            String rawStatus,
+            String errorCode,
+            String errorMessage,
+            Instant occurredAt,
+            int outstandingReturnQuantity) {}
+
+    /** Categorized shipping exceptions response. */
+    public record ShippingExceptionsView(
+            long totalCount,
+            List<ShippingExceptionItemView> failedOrUnknownBookings,
+            List<ShippingExceptionItemView> staleShipments,
+            List<ShippingExceptionItemView> needsReviewShipments,
+            List<ShippingExceptionItemView> collectedMismatchShipments,
+            List<ShippingExceptionItemView> unknownStatusShipments,
+            List<ShippingExceptionItemView> awaitingReturnReceipts,
+            List<ShippingExceptionItemView> items) {}
 }

@@ -20,10 +20,13 @@ import com.merqo.audit.AuditEvent;
 import com.merqo.audit.AuditService;
 import com.merqo.common.error.ErrorCodes;
 import com.merqo.common.error.ForbiddenException;
+import com.merqo.shipping.ShippingDtos.ShippingExceptionsView;
+import com.merqo.shipping.ShippingDtos.ShippingSummaryView;
 import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.CredentialCheck;
 import com.merqo.shipping.domain.LocationOption;
 import com.merqo.shipping.service.CourierLocationService;
+import com.merqo.shipping.service.ShippingQueryService;
 import com.merqo.shipping.service.ShippingService;
 import com.merqo.shipping.service.ShippingService.CourierView;
 import com.merqo.user.CurrentUserService;
@@ -47,6 +50,7 @@ public class ShippingController {
 
     private final ShippingService shippingService;
     private final CourierLocationService locationService;
+    private final ShippingQueryService shippingQueryService;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
 
@@ -55,18 +59,33 @@ public class ShippingController {
      *
      * @param shippingService the courier registry facade
      * @param locationService the location cache
+     * @param shippingQueryService the shipping queue and exceptions reader
      * @param auditService the audit log
      * @param currentUserService the signed in user
      */
     public ShippingController(
             ShippingService shippingService,
             CourierLocationService locationService,
+            ShippingQueryService shippingQueryService,
             AuditService auditService,
             CurrentUserService currentUserService) {
         this.shippingService = shippingService;
         this.locationService = locationService;
+        this.shippingQueryService = shippingQueryService;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Shipping queue counts at the online warehouse")
+    public ShippingSummaryView summary() {
+        return shippingQueryService.summary(currentUserService.requireAccessContext());
+    }
+
+    @GetMapping("/exceptions")
+    @Operation(summary = "Shipping exceptions requiring staff attention")
+    public ShippingExceptionsView exceptions() {
+        return shippingQueryService.exceptions(currentUserService.requireAccessContext());
     }
 
     @GetMapping("/couriers")

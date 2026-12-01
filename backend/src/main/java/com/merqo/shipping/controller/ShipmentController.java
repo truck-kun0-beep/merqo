@@ -1,6 +1,7 @@
 package com.merqo.shipping.controller;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,23 +11,32 @@ import jakarta.validation.constraints.NotNull;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.merqo.common.web.PageRequest;
+import com.merqo.common.web.PageResponse;
 import com.merqo.shipping.ShippingDtos.CloseReturnShortRequest;
 import com.merqo.shipping.ShippingDtos.ReceiveReturnRequest;
 import com.merqo.shipping.ShippingDtos.ResolvePartialRequest;
 import com.merqo.shipping.ShippingDtos.ResolvePartialView;
 import com.merqo.shipping.ShippingDtos.ShipmentCancelView;
+import com.merqo.shipping.ShippingDtos.ShipmentDetailView;
+import com.merqo.shipping.ShippingDtos.ShipmentListItemView;
 import com.merqo.shipping.ShippingDtos.ShipmentReturnProgressView;
 import com.merqo.shipping.ShippingDtos.ShipmentView;
+import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.ShipmentStatus;
 import com.merqo.shipping.service.ShipmentBookingService;
 import com.merqo.shipping.service.ShipmentReturnService;
 import com.merqo.shipping.service.ShipmentTrackingService;
+import com.merqo.shipping.service.ShippingQueryService;
 import com.merqo.user.CurrentUserService;
 
 /**
@@ -46,17 +56,60 @@ public class ShipmentController {
     private final ShipmentBookingService shipmentBookingService;
     private final ShipmentTrackingService shipmentTrackingService;
     private final ShipmentReturnService shipmentReturnService;
+    private final ShippingQueryService shippingQueryService;
     private final CurrentUserService currentUserService;
 
     public ShipmentController(
             ShipmentBookingService shipmentBookingService,
             ShipmentTrackingService shipmentTrackingService,
             ShipmentReturnService shipmentReturnService,
+            ShippingQueryService shippingQueryService,
             CurrentUserService currentUserService) {
         this.shipmentBookingService = shipmentBookingService;
         this.shipmentTrackingService = shipmentTrackingService;
         this.shipmentReturnService = shipmentReturnService;
+        this.shippingQueryService = shippingQueryService;
         this.currentUserService = currentUserService;
+    }
+
+    /** Lists shipments at the online warehouse with filtering and pagination. */
+    @GetMapping
+    @Operation(summary = "List shipments with filters and pagination")
+    public PageResponse<ShipmentListItemView> list(
+            @RequestParam(name = "courier", required = false) String courier,
+            @RequestParam(name = "group", required = false) String group,
+            @RequestParam(name = "orderNumber", required = false) String orderNumber,
+            @RequestParam(name = "consignmentId", required = false) String consignmentId,
+            @RequestParam(name = "phone", required = false) String phone,
+            @RequestParam(name = "staleOnly", required = false) Boolean staleOnly,
+            @RequestParam(name = "fromDate", required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate fromDate,
+            @RequestParam(name = "toDate", required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate toDate,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        Courier resolvedCourier =
+                (courier == null || courier.isBlank()) ? null : Courier.fromString(courier);
+        return shippingQueryService.listShipments(
+                currentUserService.requireAccessContext(),
+                resolvedCourier,
+                group,
+                orderNumber,
+                consignmentId,
+                phone,
+                staleOnly,
+                fromDate,
+                toDate,
+                PageRequest.of(page, size, "createdAt", PageRequest.DESC));
+    }
+
+    /** Views full shipment detail, derived status, timeline, and return progress. */
+    @GetMapping("/{id}")
+    @Operation(summary = "View shipment detail, event timeline, and return progress")
+    public ShipmentDetailView detail(@PathVariable UUID id) {
+        return shippingQueryService.getDetail(currentUserService.requireAccessContext(), id);
     }
 
     /** Cancels a parcel before pickup. */

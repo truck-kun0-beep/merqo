@@ -40,10 +40,10 @@ What the previous session left behind, and what was done with it:
 - [x] **D.** Tracking: `ShipmentTrackingService`, poller, refresh, manual override, `OrderShipmentSync` wiring, stock fulfilment at `SHIPPED`, automatic COD collection on `DELIVERED`, partial-delivery review, settlement suggest
 - [x] **E.** Returns to origin: receive-return into inspection, close short, `RETURNED`, refund-due extension, phone-risk test
 - [x] **F.** Listing, summary and exceptions endpoints; scope, privacy, secrets, trigger, audit, invariant and concurrency hardening tests
-- [ ] **G.** Demo data (`DemoShipmentsContributor` after the Phase 5 one, through real services, idempotent), the Demo Console `POST /demo/simulate-courier-status`, the probe scripts
-- [ ] **H.** Frontend: Shipping sidebar section, order detail Shipping card, packing slip print, COD settlement suggestion, settings, Demo Console courier panel, Overview count cards, Vitest tests, lint, typecheck, build
-- [ ] **I.** Extend `scripts/smoke-local.ps1` and `scripts/check-live.ps1` (read-only), update docs, full clean-DB `run-tests.bat` + Spotless, local smoke run, commit, push and live check
-- [ ] **K.** Live adapters, capped: Steadfast first, then Pathao. Only after I is pushed and live-checked.
+- [x] **G.** Demo data (`DemoShipmentsContributor` after the Phase 5 one, through real services, idempotent), the Demo Console `POST /demo/simulate-courier-status`, the probe scripts
+- [x] **H.** Frontend: Shipping sidebar section, order detail Shipping card, packing slip print, COD settlement suggestion, settings, Demo Console courier panel, Overview count cards, Vitest tests, lint, typecheck, build
+- [x] **I.** Extend `scripts/smoke-local.ps1` and `scripts/check-live.ps1` (read-only), update docs, full clean-DB `run-tests.bat` + Spotless, local smoke run, commit, push and live check
+- [x] **K.** Live adapters, capped: Steadfast first, then Pathao. Only after I is pushed and live-checked.
 
 ## Completed Classes & Tests
 
@@ -285,6 +285,7 @@ bean in the tests for the failures and the timeouts.
 - **DTO alignment fix caught by local smoke**: Updated `frontend/src/api/shipping.ts`, `OrderShippingCard.tsx`, `ShippingPage.tsx`, and `Phase6.test.tsx` so `LocationCandidateView`, `BookingPrefillView`, and `RefreshView` match `ShippingDtos` and `ShippingController` verbatim.
 - **Scripts**: Extended `scripts/smoke-local.ps1` (`COURIER_MODE=mock`, Step 12 covering Steadfast & Pathao mock booking, `simulate-courier-status`, `/refresh` cooldown, `SHIPPED` fulfillment, `DELIVERED` -> `AUTO_DELIVERY` COD -> `/cod/settlements/suggest`, `REFUSED` -> `/receive-return` -> `RETURNED` + `refundDue`, `/shipping/summary`, `/shipping/exceptions`) — **49/49 local smoke checks passed**. Extended `scripts/check-live.ps1` with Step 8c read-only shipping checks (`/shipping/couriers`, `/shipping/summary`, `/shipping/exceptions`, `/shipments`). Verified `check-ps1-syntax.ps1` clean on all `.ps1` scripts.
 - **Supabase SQL check & docs**: Verified `V9`, `V10`, and `V11` DDL statements are pure standard PostgreSQL compatible with Supabase. Updated `.env.example`, `docs/COURIERS.md` (removed provisional status notes; documented live probe procedure), `DEPLOY.md`, `SETUP.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, `docs/PERMISSIONS.md`, `docs/TROUBLESHOOTING.md`, and `docs/JAVA_GUIDE.md`.
-- **Final full suite (`scripts\run-tests.bat`, clean `merqo_test`)**: **605 backend tests, 0 failures**; Spotless **502** files clean; frontend **21 test files, 99 tests**, ESLint clean.
+- **Final full suite (`scripts\run-tests.bat`, clean `merqo_test`)**: **605 backend tests, 0 failures**; Spotless **502** files clean; frontend **21 test files, 99 tests**, ESLint clean, `tsc -b && vite build` clean.
+- **Local smoke & live check (2026-12-01)**: `scripts/smoke-local.ps1` passed **49/49** against a seeded local database (`COURIER_MODE=mock`); `scripts/check-live.ps1` passed all steps against `https://merqo.pages.dev` / `https://merqo.onrender.com` including Step 8c (`/shipping/couriers`, `/shipping/summary`, `/shipping/exceptions`, `/shipments`).
 
-**NEXT STEP:** Push `main` and run `scripts/check-live.ps1` against the deployed site.
+**NEXT STEP:** Phase 6 is complete; awaiting student review and live courier sandbox/production credential verification via `scripts/courier-probe.ps1` when ready (do not start Phase 7).

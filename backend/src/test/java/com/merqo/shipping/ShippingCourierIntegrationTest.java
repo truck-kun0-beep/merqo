@@ -100,18 +100,16 @@ class ShippingCourierIntegrationTest {
     }
 
     @Test
-    @DisplayName("the credential check of a courier without an adapter explains itself")
-    void theCredentialCheckOfAStubExplainsItself() throws Exception {
+    @DisplayName("the credential check of Steadfast in mock mode also says mock mode")
+    void theCredentialCheckOfMockSteadfastSaysMockMode() throws Exception {
         Cookie owner = signIn("owner");
 
         mockMvc.perform(get("/api/v1/shipping/couriers/STEADFAST/credentials").cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.courier").value("STEADFAST"))
-                .andExpect(jsonPath("$.configured").value(false))
-                .andExpect(jsonPath("$.reachable").value(false))
-                .andExpect(
-                        jsonPath("$.message")
-                                .value(org.hamcrest.Matchers.containsString("not implemented")));
+                .andExpect(jsonPath("$.configured").value(true))
+                .andExpect(jsonPath("$.reachable").value(true))
+                .andExpect(jsonPath("$.message").value("mock mode"));
     }
 
     @Test

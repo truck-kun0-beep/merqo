@@ -119,6 +119,12 @@ public class AuthController {
         body.put("businessName", settingService.getString(SettingKey.BUSINESS_NAME));
         body.put("paymentMode", paymentVerifierRegistry.getMode());
         body.put("providerCheckEnabled", paymentVerifierRegistry.isProviderCheckEnabled());
+        String rawCourierMode = modeProperties.getCourierMode();
+        String courierMode =
+                rawCourierMode == null || rawCourierMode.isBlank()
+                        ? "mock"
+                        : rawCourierMode.trim().toLowerCase(java.util.Locale.ROOT);
+        body.put("courierMode", courierMode);
         return body;
     }
 

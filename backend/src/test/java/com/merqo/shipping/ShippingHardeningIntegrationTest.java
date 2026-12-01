@@ -156,9 +156,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                     demoOwner().getId(),
                     Timestamp.from(sevenDaysAgo),
                     Timestamp.from(sevenDaysAgo));
-            // Make sure initial BOOKED event is also older so latest is 7 days ago
-            jdbcTemplate.update(
-                    "UPDATE orders SET status = 'SHIPPED' WHERE id = ?", staleParcel.orderId());
+            // Stale parcel is inserted separately right below without bypassing stock reservation.
             // Delete/override? Trigger rejects UPDATE on shipment_events! Wait - our initial
             // BOOKED event has recorded_at = now(), so findFirstOrderByRecordedAtDesc would pick
             // BOOKED unless we insert a shipment whose ONLY event is 7 days ago!

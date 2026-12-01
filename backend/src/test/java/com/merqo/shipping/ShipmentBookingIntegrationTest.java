@@ -283,7 +283,7 @@ class ShipmentBookingIntegrationTest extends PosIntegrationSupport {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(ErrorCodes.INVALID_PHONE));
 
-        // 3. Pathao without location ids refused; Steadfast stubbed in mock mode refused
+        // 3. Pathao without location ids refused; Steadfast in mock mode books without location ids
         mockMvc.perform(
                         post("/api/v1/orders/" + advOrderId + "/shipments")
                                 .cookie(staff)
@@ -303,8 +303,21 @@ class ShipmentBookingIntegrationTest extends PosIntegrationSupport {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(ErrorCodes.COURIER_LOCATION_REQUIRED));
 
+        UUID sfOrderId = createManualOrder(staff, product.variant().getSku(), "COD", "0.00");
         mockMvc.perform(
-                        post("/api/v1/orders/" + advOrderId + "/shipments")
+                        post("/api/v1/orders/" + sfOrderId + "/confirm")
+                                .cookie(staff)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/api/v1/orders/" + sfOrderId + "/ready")
+                                .cookie(staff)
+                                .with(CsrfTestSupport.csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/api/v1/orders/" + sfOrderId + "/shipments")
                                 .cookie(staff)
                                 .with(CsrfTestSupport.csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -315,12 +328,13 @@ class ShipmentBookingIntegrationTest extends PosIntegrationSupport {
                                           "recipientName":"Shipping Customer",
                                           "recipientPhone":"01712345678",
                                           "recipientAddress":"Dhanmondi 27, Dhaka",
-                                          "idempotencyKey":"unconf-%s"
+                                          "idempotencyKey":"sf-ok-%s"
                                         }
                                         """
                                                 .formatted(shortId())))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.errorCode").value(ErrorCodes.COURIER_NOT_CONFIGURED));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courier").value("STEADFAST"))
+                .andExpect(jsonPath("$.status").value("BOOKED"));
 
         // 4. Book Pathao -> second booking, unmark, and order cancel all blocked while active
         String booked =

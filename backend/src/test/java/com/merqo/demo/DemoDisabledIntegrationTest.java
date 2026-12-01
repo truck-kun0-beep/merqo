@@ -28,6 +28,7 @@ class DemoDisabledIntegrationTest {
     @Autowired
     private ObjectProvider<DemoOrdersPaymentsContributor> demoPaymentsContributorProvider;
 
+    @Autowired private ObjectProvider<DemoShipmentsContributor> demoShipmentsContributorProvider;
     @Autowired private ObjectProvider<DemoSeeder> demoSeederProvider;
     @Autowired private MockMvc mockMvc;
 
@@ -36,6 +37,7 @@ class DemoDisabledIntegrationTest {
     void demoDisabledSeedsNothing() throws Exception {
         assertNull(demoOrdersContributorProvider.getIfAvailable());
         assertNull(demoPaymentsContributorProvider.getIfAvailable());
+        assertNull(demoShipmentsContributorProvider.getIfAvailable());
         assertNull(demoSeederProvider.getIfAvailable());
         mockMvc.perform(get("/api/v1/demo/accounts")).andExpect(status().isNotFound());
         mockMvc.perform(
@@ -44,6 +46,13 @@ class DemoDisabledIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         "{\"method\":\"BKASH\",\"reference\":\"SIMTEST1\",\"amount\":100}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        post("/api/v1/demo/simulate-courier-status")
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"consignmentId\":\"MOCK-NONE\",\"rawStatus\":\"Delivered\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

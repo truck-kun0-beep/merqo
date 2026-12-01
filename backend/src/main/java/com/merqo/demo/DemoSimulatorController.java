@@ -50,6 +50,10 @@ import com.merqo.payments.OrderPayment;
 import com.merqo.payments.OrderPaymentRepository;
 import com.merqo.payments.domain.CardNumberGuard;
 import com.merqo.payments.domain.OnlinePaymentMethod;
+import com.merqo.shipping.adapter.MockStatusMapper;
+import com.merqo.shipping.domain.ShipmentStatus;
+import com.merqo.shipping.persistence.MockCourierState;
+import com.merqo.shipping.persistence.MockCourierStateRepository;
 import com.merqo.user.CurrentUserService;
 
 /**
@@ -76,6 +80,7 @@ public class DemoSimulatorController {
     private final OrderIntakeService orderIntakeService;
     private final MockProviderTransactionRepository mockProviderRepository;
     private final OrderPaymentRepository orderPaymentRepository;
+    private final MockCourierStateRepository mockCourierStateRepository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -91,6 +96,7 @@ public class DemoSimulatorController {
             OrderIntakeService orderIntakeService,
             MockProviderTransactionRepository mockProviderRepository,
             OrderPaymentRepository orderPaymentRepository,
+            MockCourierStateRepository mockCourierStateRepository,
             ObjectMapper objectMapper,
             Clock clock) {
         this.modeProperties = modeProperties;
@@ -104,6 +110,7 @@ public class DemoSimulatorController {
         this.orderIntakeService = orderIntakeService;
         this.mockProviderRepository = mockProviderRepository;
         this.orderPaymentRepository = orderPaymentRepository;
+        this.mockCourierStateRepository = mockCourierStateRepository;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -442,6 +449,84 @@ public class DemoSimulatorController {
         return result;
     }
 
+    @PostMapping("/simulate-courier-status")
+    @Operation(
+            summary =
+                    "Update or advance a simulated courier parcel status in mock_courier_state"
+                            + " (owner + demo mode only)")
+    public Map<String, Object> simulateCourierStatus(
+            @RequestBody SimulateCourierStatusRequest body) {
+        requireOwnerInDemoMode();
+        if (body == null || body.consignmentId() == null || body.consignmentId().isBlank()) {
+            throw new com.merqo.common.error.ValidationException(
+                    ErrorCodes.VALIDATION_FAILED, "Consignment id is required.");
+        }
+
+        MockCourierState state =
+                mockCourierStateRepository
+                        .findByConsignmentId(body.consignmentId().trim())
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "The requested simulated parcel was not found."));
+
+        boolean advanceNext = Boolean.TRUE.equals(body.advanceNext());
+        String targetRawStatus;
+        if (advanceNext && (body.rawStatus() == null || body.rawStatus().isBlank())) {
+            targetRawStatus = nextSimulatedRawStatus(state.getRawStatus());
+        } else if (body.rawStatus() != null && !body.rawStatus().isBlank()) {
+            targetRawStatus = body.rawStatus().trim();
+        } else {
+            throw new com.merqo.common.error.ValidationException(
+                    ErrorCodes.VALIDATION_FAILED,
+                    "A target courier rawStatus or advanceNext=true is required.");
+        }
+
+        BigDecimal collectedAmount = body.collectedAmount();
+        if (collectedAmount == null
+                && advanceNext
+                && "Delivered".equalsIgnoreCase(targetRawStatus)) {
+            collectedAmount = state.getCodAmount();
+        }
+        BigDecimal deliveryCharge =
+                body.deliveryCharge() != null ? body.deliveryCharge() : state.getDeliveryCharge();
+
+        Instant now = Instant.now(clock);
+        state.simulate(targetRawStatus, collectedAmount, deliveryCharge, now);
+        mockCourierStateRepository.save(state);
+
+        ShipmentStatus mapped = new MockStatusMapper(state.getCourier()).map(targetRawStatus);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("consignmentId", state.getConsignmentId());
+        out.put("courier", state.getCourier().name());
+        out.put("rawStatus", state.getRawStatus());
+        out.put("mappedStatus", mapped.name());
+        out.put("collectedAmount", state.getCollectedAmount());
+        out.put("deliveryCharge", state.getDeliveryCharge());
+        out.put("updatedAt", state.getUpdatedAt());
+        return out;
+    }
+
+    private static String nextSimulatedRawStatus(String currentRawStatus) {
+        String norm =
+                currentRawStatus == null
+                        ? ""
+                        : currentRawStatus.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (norm) {
+            case "", "booked", "pending" -> "Assigned";
+            case "assigned", "pickup pending" -> "Picked";
+            case "picked", "picked up" -> "In Transit";
+            case "in transit", "shipped", "on hold", "hold" -> "Out for Delivery";
+            case "out for delivery" -> "Delivered";
+            default ->
+                    throw new com.merqo.common.error.ValidationException(
+                            ErrorCodes.INVALID_TRANSITION,
+                            "Simulated parcel status '"
+                                    + currentRawStatus
+                                    + "' cannot advance further automatically.");
+        };
+    }
+
     private AccessContext requireOwnerInDemoMode() {
         if (!modeProperties.isDemoMode()) {
             throw new NotFoundException("The requested record was not found.");
@@ -525,4 +610,11 @@ public class DemoSimulatorController {
             BigDecimal amount,
             String senderHint,
             String variant) {}
+
+    public record SimulateCourierStatusRequest(
+            String consignmentId,
+            String rawStatus,
+            BigDecimal collectedAmount,
+            BigDecimal deliveryCharge,
+            Boolean advanceNext) {}
 }

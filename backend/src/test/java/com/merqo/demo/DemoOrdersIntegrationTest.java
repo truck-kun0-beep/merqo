@@ -89,7 +89,10 @@ class DemoOrdersIntegrationTest {
                         SELECT coalesce(sum(ol.quantity), 0)
                         FROM order_lines ol
                         JOIN orders o ON o.id = ol.order_id
-                        WHERE o.location_id = ? AND o.status = 'CONFIRMED'
+                        WHERE o.location_id = ?
+                          AND (o.status = 'CONFIRMED'
+                               OR (o.status = 'READY_TO_SHIP'
+                                   AND coalesce(o.demo_key, '') <> 'demo-ord-17'))
                         """,
                         Integer.class,
                         whId);

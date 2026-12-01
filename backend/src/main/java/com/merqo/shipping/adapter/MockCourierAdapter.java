@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,7 @@ import com.merqo.shipping.persistence.MockCourierStateRepository;
  * and the registry chooses it in mock mode.
  */
 @Component
+@Primary
 public class MockCourierAdapter implements CourierProvider {
 
     /** The status a freshly booked parcel starts with. */
@@ -47,23 +50,38 @@ public class MockCourierAdapter implements CourierProvider {
     /** The prefix of every simulated tracking code. */
     public static final String TRACKING_CODE_PREFIX = "MOCK";
 
+    private final Courier courier;
     private final MockCourierStateRepository stateRepository;
     private final Clock clock;
 
     /**
-     * Creates the adapter.
+     * Creates the default simulated courier adapter (Pathao).
      *
      * @param stateRepository the simulator state
      * @param clock the clock
      */
+    @Autowired
     public MockCourierAdapter(MockCourierStateRepository stateRepository, Clock clock) {
+        this(Courier.PATHAO, stateRepository, clock);
+    }
+
+    /**
+     * Creates a simulated courier adapter for the given courier.
+     *
+     * @param courier the courier this mock instance represents
+     * @param stateRepository the simulator state
+     * @param clock the clock
+     */
+    public MockCourierAdapter(
+            Courier courier, MockCourierStateRepository stateRepository, Clock clock) {
+        this.courier = java.util.Objects.requireNonNull(courier, "courier is required");
         this.stateRepository = stateRepository;
         this.clock = clock;
     }
 
     @Override
     public Courier courier() {
-        return Courier.PATHAO;
+        return courier;
     }
 
     @Override
@@ -84,7 +102,8 @@ public class MockCourierAdapter implements CourierProvider {
             throw new IllegalArgumentException("A booking request is required.");
         }
         Instant now = Instant.now(clock);
-        String consignmentId = consignmentIdFor(request.merchantRef());
+        Courier effectiveCourier = request.courier() == null ? courier : request.courier();
+        String consignmentId = consignmentIdFor(effectiveCourier, request.merchantRef());
         String trackingCode = trackingCodeFor(consignmentId);
 
         MockCourierState state =
@@ -201,12 +220,15 @@ public class MockCourierAdapter implements CourierProvider {
 
     @Override
     public List<LocationOption> fetchCities() {
+        if (!courier.needsLocationIds()) {
+            return List.of();
+        }
         return MockLocationDirectory.CITIES;
     }
 
     @Override
     public List<LocationOption> fetchZones(String cityId) {
-        if (cityId == null || cityId.isBlank()) {
+        if (!courier.needsLocationIds() || cityId == null || cityId.isBlank()) {
             return List.of();
         }
         String city = cityId.trim();
@@ -223,7 +245,7 @@ public class MockCourierAdapter implements CourierProvider {
 
     @Override
     public List<LocationOption> fetchAreas(String zoneId) {
-        if (zoneId == null || zoneId.isBlank()) {
+        if (!courier.needsLocationIds() || zoneId == null || zoneId.isBlank()) {
             return List.of();
         }
         String zone = zoneId.trim();
@@ -240,18 +262,30 @@ public class MockCourierAdapter implements CourierProvider {
     }
 
     /**
-     * The consignment number of a parcel.
-     *
-     * <p>The number is derived from the merchant reference, so the same reference always gets the
-     * same parcel. That is what makes the lookup by reference find the parcel again after a
-     * timeout.
+     * The consignment number of a simulated Pathao parcel.
      *
      * @param merchantRef the reference Merqo sent
      * @return the consignment number
      */
     public static String consignmentIdFor(String merchantRef) {
+        return consignmentIdFor(Courier.PATHAO, merchantRef);
+    }
+
+    /**
+     * The consignment number of a parcel for the specified courier.
+     *
+     * <p>The number is derived from the merchant reference, so the same reference always gets the
+     * same parcel. That is what makes the lookup by reference find the parcel again after a
+     * timeout.
+     *
+     * @param courier the courier
+     * @param merchantRef the reference Merqo sent
+     * @return the consignment number
+     */
+    public static String consignmentIdFor(Courier courier, String merchantRef) {
         String basis = merchantRef == null ? "" : merchantRef.trim();
-        return "MOCK-" + Integer.toHexString(basis.hashCode() & 0x7fffffff).toUpperCase();
+        String prefix = courier == Courier.STEADFAST ? "MOCK-SF-" : "MOCK-";
+        return prefix + Integer.toHexString(basis.hashCode() & 0x7fffffff).toUpperCase();
     }
 
     /**

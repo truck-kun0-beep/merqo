@@ -95,7 +95,8 @@ try {
         $proc = Start-Process -FilePath $javaBin -ArgumentList @("-jar", $jarPath) -WorkingDirectory $rootDir -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru -NoNewWindow
 
         $ready = $false
-        for ($i = 0; $i -lt 60; $i++) {
+        $bootDeadline = (Get-Date).AddSeconds(120)
+        while ((Get-Date) -lt $bootDeadline) {
             Start-Sleep -Seconds 1
             if ($proc.HasExited) {
                 $outText = (Get-Content $outLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
@@ -117,6 +118,57 @@ try {
         $ping = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/health/ping"
         Assert-Step "Running backend health ping" ($ping.Status -eq 200)
     }
+
+    # Wait up to 120s for demo seeders to finish so we do not race startup seeding.
+    $seedDeadline = (Get-Date).AddSeconds(120)
+    $seedReady = $false
+    $lastSeedReason = "Demo seeders did not finish within 120s"
+    while ((Get-Date) -lt $seedDeadline) {
+        if ($proc -and $proc.HasExited) {
+            $outText = (Get-Content $outLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            $errText = (Get-Content $errLog -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
+            throw "Backend exited while waiting for demo seed ($($proc.ExitCode)):`n$outText`n$errText"
+        }
+        $probeSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+        try {
+            $st = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/auth/status" -Session $probeSession
+            if ($st.Status -ne 200) {
+                $lastSeedReason = "GET /api/v1/auth/status returned HTTP $($st.Status)"
+            } elseif (-not $st.Body.demoMode) {
+                $lastSeedReason = "GET /api/v1/auth/status reported demoMode=false (DEMO_MODE must be true)"
+                break
+            } elseif ($st.Body.setupRequired) {
+                $lastSeedReason = "GET /api/v1/auth/status still reports setupRequired=true (owner account not seeded yet)"
+            } else {
+                $accts = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/demo/accounts" -Session $probeSession
+                $hasOwnerAcct = ($accts.Status -eq 200) -and (@($accts.Body | Where-Object { $_.accountKey -eq "owner" }).Count -ge 1)
+                if (-not $hasOwnerAcct) {
+                    $lastSeedReason = "GET /api/v1/demo/accounts did not return seeded demo accounts"
+                } else {
+                    $lg = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/login" -Session $probeSession -Body '{"accountKey":"owner"}'
+                    if ($lg.Status -ne 200 -or $lg.Body.accountType -ne "OWNER") {
+                        $lastSeedReason = "Demo owner login not ready yet (HTTP $($lg.Status))"
+                    } else {
+                        $shp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipments?page=0&size=1" -Session $probeSession
+                        $logDone = $true
+                        if (-not $UseRunningServer -and $outLog -and (Test-Path $outLog)) {
+                            $logText = Get-Content $outLog -Raw -ErrorAction SilentlyContinue
+                            $logDone = [bool]($logText -and $logText.Contains("The demo data is ready."))
+                        }
+                        if ($shp.Status -eq 200 -and [int]$shp.Body.totalItems -ge 1 -and $logDone) {
+                            $seedReady = $true
+                            break
+                        }
+                        $lastSeedReason = "Demo data seed incomplete (shipments=$($shp.Status), totalItems=$($shp.Body.totalItems))"
+                    }
+                }
+            }
+        } catch {
+            $lastSeedReason = "Seed readiness probe error: $($_.Exception.Message)"
+        }
+        Start-Sleep -Seconds 1
+    }
+    Assert-Step "Demo seed readiness (within 120s)" $seedReady "($lastSeedReason)"
 
     # 1. Owner login
     $ownerSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession

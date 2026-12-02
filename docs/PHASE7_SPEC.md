@@ -175,3 +175,4 @@ Step 0 outcome, the push result and the check-live.ps1 output (PASS or FAIL per 
 The smoke-test output.
 The exact NEXT STEP for whoever continues.
 Problems or questions for the student. Do not start Phase 8.
+END OF PHASE 7

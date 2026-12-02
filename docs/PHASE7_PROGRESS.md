@@ -14,7 +14,7 @@ Branch: `main`
 
 - [x] **A1.** Pure Java domain classes (Section 4) with full unit tests, new settings (`SettingKey`), `ProcurementVisibility`, and new `ErrorCodes`.
 - [x] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
-- [ ] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
+- [x] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
 - [ ] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
 - [ ] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
 - [ ] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
@@ -28,7 +28,7 @@ Branch: `main`
 ## Acceptance Checklist (Section 9)
 
 - [x] Step 0 done (including the smoke race fix), spec saved, progress file created.
-- [ ] Suppliers have profiles, categories, product links, preferred rule, and working call and WhatsApp links.
+- [x] Suppliers have profiles, categories, product links, preferred rule, and working call and WhatsApp links.
 - [ ] Purchase orders follow one transition table; approval policy works; messages generate correct WhatsApp URLs within the length cap.
 - [ ] Receiving increases stock only at the PO destination through the inventory hooks, supports partial deliveries, tolerance and price variance notes, writes cost history only on a price change, and is idempotent and race-safe.
 - [ ] The ledger is append-only; balances and aging are derived and correct; advances, adjustments and owner-only opening balances work.
@@ -73,4 +73,13 @@ Branch: `main`
 - **Audit & Docs**: `AuditAction` (all 17 Phase 7 actions), `docs/PERMISSIONS.md` (Section 15 Phase 7 permissions & money visibility).
 - **Tests**: `ProcurementRepositorySmokeIntegrationTest` (2 tests, 0 failures — persists V12 entities, sequences, verifies append-only triggers on all 4 tables, and verifies append-only repositories declare no update/delete methods).
 
-**NEXT STEP:** Slice B — Suppliers service, controller, DTOs, ContactLinks integration, categories, product links with preferred rule, deactivation guard + `VariantDeactivationGuard` + `LocationDeactivationGuard`, and integration tests.
+### Slice B — Suppliers, categories, product links, contact links, and deactivation guards
+
+- **Procurement Services & Controllers (`com.merqo.procurement`)**:
+  - `ProcurementFormatting`: human number formatting (`PO-000001`, `GRN-000001`, `LED-000001`), variant label formatting, Dhaka zone constant, SHA-256 hashing.
+  - `SupplierService` & `SupplierController`: list/filter, detail, create/update (case-insensitive duplicate protection, PAN guard on notes, never logging phone/WhatsApp/address), activate/deactivate (open-PO check + ledger-gated balance check without leaking balance), replace categories, list/upsert/delete product links (with variant pessimistic lock for preferred uniqueness and money-gating on `agreedUnitCost`), free-line `POST /suppliers/{id}/restock-message` with `ContactLinks` & `PurchaseMessageBuilder`.
+  - `OpenPurchaseOrderVariantGuard` (`VariantDeactivationGuard`) and `OpenPurchaseOrderLocationGuard` (`LocationDeactivationGuard`).
+  - Repository updates: `ProductVariantRepository.findByIdForUpdate`, `SupplierCategoryRepository.findBySupplierIdIn`, `SupplierLedgerEntryRepository.findBySupplierIdIn`.
+- **Tests**: `SupplierIntegrationTest` (3 tests) + `PublicEndpointPolicyTest` (5 tests) — **8 tests, 0 failures**.
+
+**NEXT STEP:** Slice C — Purchase orders service, controller, DTOs, draft create/edit/lock, approval policy, mark-sent, cancel, message endpoint, list/detail with receive-only visibility rule, status history, and integration tests.

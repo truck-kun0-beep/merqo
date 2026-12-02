@@ -1,5 +1,6 @@
 package com.merqo.procurement.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,4 +39,6 @@ public interface SupplierLedgerEntryRepository extends JpaRepository<SupplierLed
     List<SupplierLedgerEntry> findBySupplierIdOrderByEntryDateAscCreatedAtAsc(UUID supplierId);
 
     List<SupplierLedgerEntry> findBySupplierIdOrderByEntryDateDescCreatedAtDesc(UUID supplierId);
+
+    List<SupplierLedgerEntry> findBySupplierIdIn(Collection<UUID> supplierIds);
 }

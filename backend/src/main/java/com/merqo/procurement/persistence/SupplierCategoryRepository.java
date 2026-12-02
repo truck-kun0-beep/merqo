@@ -1,5 +1,6 @@
 package com.merqo.procurement.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -10,6 +11,8 @@ public interface SupplierCategoryRepository
         extends JpaRepository<SupplierCategory, SupplierCategoryId> {
 
     List<SupplierCategory> findBySupplierId(UUID supplierId);
+
+    List<SupplierCategory> findBySupplierIdIn(Collection<UUID> supplierIds);
 
     List<SupplierCategory> findByCategoryId(UUID categoryId);
 

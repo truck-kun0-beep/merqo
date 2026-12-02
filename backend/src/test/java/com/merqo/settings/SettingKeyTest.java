@@ -74,6 +74,16 @@ class SettingKeyTest {
     @DisplayName("a decimal setting accepts a number")
     void aDecimalSettingAcceptsANumber() {
         assertEquals(new BigDecimal("5"), SettingKey.THRESHOLD_MARGIN_DROP_POINTS.parse("5"));
+        assertEquals(new BigDecimal("5"), SettingKey.PROCUREMENT_PRICE_VARIANCE_PERCENT.parse("5"));
+        assertEquals(
+                new BigDecimal("100"),
+                SettingKey.PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT.parse("100"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.PROCUREMENT_PRICE_VARIANCE_PERCENT.parse("100.01"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT.parse("-0.1"));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> SettingKey.THRESHOLD_MARGIN_DROP_POINTS.parse("not a number"));

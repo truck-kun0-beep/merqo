@@ -259,6 +259,42 @@ public final class ErrorCodes {
     /** The shipment was refreshed too recently. */
     public static final String REFRESH_TOO_SOON = "REFRESH_TOO_SOON";
 
+    /** The supplier is inactive and cannot receive new purchase orders. */
+    public static final String SUPPLIER_INACTIVE = "SUPPLIER_INACTIVE";
+
+    /** The supplier has a non-zero balance and cannot be deactivated. */
+    public static final String SUPPLIER_HAS_BALANCE = "SUPPLIER_HAS_BALANCE";
+
+    /** The supplier has open purchase orders and cannot be deactivated. */
+    public static final String SUPPLIER_HAS_OPEN_ORDERS = "SUPPLIER_HAS_OPEN_ORDERS";
+
+    /** A purchase order must contain at least one line. */
+    public static final String PO_EMPTY = "PO_EMPTY";
+
+    /** Only draft purchase orders can be edited. */
+    public static final String PO_NOT_EDITABLE = "PO_NOT_EDITABLE";
+
+    /** A purchase order line is invalid or duplicated. */
+    public static final String PO_LINE_INVALID = "PO_LINE_INVALID";
+
+    /** The purchase order is not in a receivable state. */
+    public static final String PO_NOT_RECEIVABLE = "PO_NOT_RECEIVABLE";
+
+    /** The received quantity exceeds the ordered quantity plus allowed tolerance. */
+    public static final String RECEIPT_EXCEEDS_ORDERED = "RECEIPT_EXCEEDS_ORDERED";
+
+    /** A price variance above the allowed threshold requires an explanatory note. */
+    public static final String PRICE_VARIANCE_NOTE_REQUIRED = "PRICE_VARIANCE_NOTE_REQUIRED";
+
+    /** A challan or supplier invoice number was already recorded for this supplier. */
+    public static final String DUPLICATE_SUPPLIER_INVOICE = "DUPLICATE_SUPPLIER_INVOICE";
+
+    /** A supplier opening balance is only allowed once for the owner on an empty ledger. */
+    public static final String OPENING_BALANCE_NOT_ALLOWED = "OPENING_BALANCE_NOT_ALLOWED";
+
+    /** A supplier payment creating an advance requires an explanatory note. */
+    public static final String PAYMENT_NOTE_REQUIRED = "PAYMENT_NOTE_REQUIRED";
+
     /** Something unexpected happened. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

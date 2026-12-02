@@ -26,6 +26,7 @@ import com.merqo.common.error.PromotionConflictException;
 import com.merqo.orders.domain.OrderRuleException;
 import com.merqo.payments.domain.PaymentRuleException;
 import com.merqo.pos.domain.PosRuleException;
+import com.merqo.procurement.domain.ProcurementRuleException;
 import com.merqo.shipping.domain.CourierException;
 import com.merqo.shipping.domain.ShippingRuleException;
 
@@ -194,6 +195,34 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleShippingRuleException(
             ShippingRuleException exception, HttpServletRequest request) {
         log.info("Shipping rule rejected the request: code={}", exception.getErrorCode());
+        HttpStatus status = HttpStatus.valueOf(exception.getHttpStatus());
+        return ResponseEntity.status(status)
+                .body(
+                        ProblemDetail.of(
+                                PROBLEM_TYPE_BASE
+                                        + exception
+                                                .getErrorCode()
+                                                .toLowerCase(java.util.Locale.ROOT),
+                                status.getReasonPhrase(),
+                                status.value(),
+                                exception.getMessage(),
+                                request.getRequestURI(),
+                                exception.getErrorCode(),
+                                currentCorrelationId(),
+                                Instant.now(clock)));
+    }
+
+    /**
+     * Handles pure Java procurement domain rule rejections.
+     *
+     * @param exception the raised procurement rule exception
+     * @param request the current request
+     * @return the RFC 7807 problem detail response
+     */
+    @ExceptionHandler(ProcurementRuleException.class)
+    public ResponseEntity<ProblemDetail> handleProcurementRuleException(
+            ProcurementRuleException exception, HttpServletRequest request) {
+        log.info("Procurement rule rejected the request: code={}", exception.getErrorCode());
         HttpStatus status = HttpStatus.valueOf(exception.getHttpStatus());
         return ResponseEntity.status(status)
                 .body(

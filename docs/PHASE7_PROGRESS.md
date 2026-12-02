@@ -12,7 +12,7 @@ Branch: `main`
 
 ## Slice Checklist
 
-- [ ] **A1.** Pure Java domain classes (Section 4) with full unit tests, new settings (`SettingKey`), `ProcurementVisibility`, and new `ErrorCodes`.
+- [x] **A1.** Pure Java domain classes (Section 4) with full unit tests, new settings (`SettingKey`), `ProcurementVisibility`, and new `ErrorCodes`.
 - [ ] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
 - [ ] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
 - [ ] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
@@ -49,4 +49,17 @@ Branch: `main`
 - `Permission` already has `SUPPLIER_VIEW`, `SUPPLIER_MANAGE`, `PO_CREATE`, `PO_APPROVE`, `PO_RECEIVE`, `SUPPLIER_PAYMENT_RECORD`.
 - `MovementType.PURCHASE_RECEIPT` and `VariantCostHistory.SourceType.PURCHASE` already exist.
 
-**NEXT STEP:** Slice A1 — implement all pure Java procurement domain classes (`com.merqo.procurement.domain`), `ProcurementVisibility`, new `SettingKey` constants, new `ErrorCodes` constants, and comprehensive framework-free JUnit 5 unit tests.
+## Completed Classes & Tests
+
+### Slice A1 — pure Java procurement domain, settings, visibility, and error codes
+
+- **Settings, ErrorCodes & Exception Handler**:
+  - `SettingKey`: added `PROCUREMENT_REQUIRE_PO_APPROVAL` (`procurement.require_po_approval`, boolean, default `true`), `PROCUREMENT_PRICE_VARIANCE_PERCENT` (`procurement.price_variance_percent`, decimal `0..100`, default `5`), `PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT` (`procurement.over_receipt_tolerance_percent`, decimal `0..100`, default `10`).
+  - `ErrorCodes`: added `SUPPLIER_INACTIVE`, `SUPPLIER_HAS_BALANCE`, `SUPPLIER_HAS_OPEN_ORDERS`, `PO_EMPTY`, `PO_NOT_EDITABLE`, `PO_LINE_INVALID`, `PO_NOT_RECEIVABLE`, `RECEIPT_EXCEEDS_ORDERED`, `PRICE_VARIANCE_NOTE_REQUIRED`, `DUPLICATE_SUPPLIER_INVOICE`, `OPENING_BALANCE_NOT_ALLOWED`, `PAYMENT_NOTE_REQUIRED`.
+  - `GlobalExceptionHandler`: added `@ExceptionHandler(ProcurementRuleException.class)`.
+- **Pure Java Domain Classes (`com.merqo.procurement.domain`)**:
+  - `ProcurementRuleException`, `ProcurementVisibility`, `ContactLinks`, `PurchaseMessageBuilder`, `PurchaseOrderStatus`, `PurchaseOrderTransitions`, `PoApprovalPolicy`, `PurchaseOrderValidator`, `ReceivingRules`, `ReceiptValuation`, `LedgerEntryType`, `SupplierBalance`, `SupplierPaymentMethod`, `SupplierPaymentRules`, `OpeningBalanceRules`, `PayableAging`, `PurchaseHistoryStats`, `PriceChange`, `SupplierPriceRisePolicy`, `RestockSuggester`.
+- **Unit Tests (`backend/src/test/java/com/merqo/procurement/domain/` + `SettingKeyTest`)**:
+  - `ContactAndMessageDomainTest` (6 tests), `PurchaseOrderDomainTest` (8 tests), `ReceivingDomainTest` (6 tests), `SupplierLedgerDomainTest` (6 tests), `ProcurementAnalyticsDomainTest` (3 tests), `SettingKeyTest` (12 tests) — **41 tests, 0 failures**. Spotless **527** files clean.
+
+**NEXT STEP:** Slice A2 — create `V12__procurement.sql` (Supabase-compatible, reusing `merqo_reject_append_only_mutation()`), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` Phase 7 notes, and a repository integration smoke test.

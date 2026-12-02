@@ -62,7 +62,13 @@ public enum SettingKey {
 
     COURIER_DEFAULT_WEIGHT_KG("courier.default_weight_kg", ValueType.DECIMAL, "0.5"),
     SHIPPING_STATUS_POLL_MINUTES("shipping.status_poll_minutes", ValueType.INTEGER, "30"),
-    SHIPPING_STALE_DAYS("shipping.stale_days", ValueType.INTEGER, "5");
+    SHIPPING_STALE_DAYS("shipping.stale_days", ValueType.INTEGER, "5"),
+
+    PROCUREMENT_REQUIRE_PO_APPROVAL("procurement.require_po_approval", ValueType.BOOLEAN, "true"),
+    PROCUREMENT_PRICE_VARIANCE_PERCENT(
+            "procurement.price_variance_percent", ValueType.DECIMAL, "5"),
+    PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT(
+            "procurement.over_receipt_tolerance_percent", ValueType.DECIMAL, "10");
 
     /** The paper widths a receipt printer may use, in millimetres. */
     public static final Set<Integer> ALLOWED_PAPER_WIDTHS = Set.of(58, 80);
@@ -200,6 +206,11 @@ public enum SettingKey {
                     && (parsed.compareTo(new BigDecimal("0.1")) < 0
                             || parsed.compareTo(new BigDecimal("30")) > 0)) {
                 throw new IllegalArgumentException(getKey() + " must be between 0.1 and 30 kg.");
+            }
+            if ((this == PROCUREMENT_PRICE_VARIANCE_PERCENT
+                            || this == PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT)
+                    && parsed.compareTo(new BigDecimal("100")) > 0) {
+                throw new IllegalArgumentException(getKey() + " must be between 0 and 100.");
             }
             return parsed;
         } catch (NumberFormatException exception) {

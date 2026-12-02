@@ -1,0 +1,52 @@
+# Phase 7 Progress
+
+Started: 2026-12-02
+Branch: `main`
+
+## Step 0: Housekeeping
+
+- [x] `git status` and `git log --oneline -10` verified (`680e0c1` Phase 6 pushed on `origin/main`; `docs/PHASE7_SPEC.md` saved verbatim and committed).
+- [x] PostgreSQL 17.5 running on `5432` (`G:\pgdata`, `G:\tools\pgtx2\bin\postgres.exe`).
+- [x] `scripts/smoke-local.ps1` seed-readiness polling fix verified (polls `/api/v1/auth/status`, `/api/v1/demo/accounts`, owner login, and seeded shipments with a 120s limit, failing clearly if `DEMO_MODE=false` or seed is incomplete).
+- [x] Baseline `scripts\run-tests.bat` GREEN from clean `merqo_test`: **605** backend tests (0 failures), **99** frontend tests (21 test files), ESLint clean.
+
+## Slice Checklist
+
+- [ ] **A1.** Pure Java domain classes (Section 4) with full unit tests, new settings (`SettingKey`), `ProcurementVisibility`, and new `ErrorCodes`.
+- [ ] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
+- [ ] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
+- [ ] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
+- [ ] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
+- [ ] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
+- [ ] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
+- [ ] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
+- [ ] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
+- [ ] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
+- [ ] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
+- [ ] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
+
+## Acceptance Checklist (Section 9)
+
+- [x] Step 0 done (including the smoke race fix), spec saved, progress file created.
+- [ ] Suppliers have profiles, categories, product links, preferred rule, and working call and WhatsApp links.
+- [ ] Purchase orders follow one transition table; approval policy works; messages generate correct WhatsApp URLs within the length cap.
+- [ ] Receiving increases stock only at the PO destination through the inventory hooks, supports partial deliveries, tolerance and price variance notes, writes cost history only on a price change, and is idempotent and race-safe.
+- [ ] The ledger is append-only; balances and aging are derived and correct; advances, adjustments and owner-only opening balances work.
+- [ ] Searching a product code, name, SKU or barcode shows every supplier that supplied it with last, min, max, weighted average price, quantities, dates and price-rise flags; per-product and per-supplier purchase history and trend work.
+- [ ] Restock suggestions are deterministic, account for on-order quantity, and group by supplier.
+- [ ] Purchase money is invisible to users without money visibility; ledger endpoints need the ledger permission; scope and tampering tests pass.
+- [ ] Four append-only tables with triggers and no update or delete path; derived values are not stored.
+- [ ] Concurrency tests and invariants pass.
+- [ ] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
+- [ ] Frontend screens exist, tests green, lint and build clean.
+- [ ] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
+- [ ] Full suite green from a clean database, Spotless clean, docs updated, migration Supabase-compatible, pushed and live-checked (or the exact failure recorded).
+
+## Open Problems & Notes
+
+- Next free Flyway migration version is **V12** (`V10__mock_courier_booking_state.sql` and `V11__shipment_partial_returns.sql` were applied in Phase 6).
+- `SettingKey` already has `THRESHOLD_SUPPLIER_PRICE_RISE_PERCENT` (`threshold.supplier_price_rise_percent`, default `10`) and `INVENTORY_DEFAULT_REORDER_POINT` (`inventory.default_reorder_point`, default `5`).
+- `Permission` already has `SUPPLIER_VIEW`, `SUPPLIER_MANAGE`, `PO_CREATE`, `PO_APPROVE`, `PO_RECEIVE`, `SUPPLIER_PAYMENT_RECORD`.
+- `MovementType.PURCHASE_RECEIPT` and `VariantCostHistory.SourceType.PURCHASE` already exist.
+
+**NEXT STEP:** Slice A1 — implement all pure Java procurement domain classes (`com.merqo.procurement.domain`), `ProcurementVisibility`, new `SettingKey` constants, new `ErrorCodes` constants, and comprehensive framework-free JUnit 5 unit tests.

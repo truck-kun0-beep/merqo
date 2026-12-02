@@ -13,7 +13,7 @@ Branch: `main`
 ## Slice Checklist
 
 - [x] **A1.** Pure Java domain classes (Section 4) with full unit tests, new settings (`SettingKey`), `ProcurementVisibility`, and new `ErrorCodes`.
-- [ ] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
+- [x] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
 - [ ] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
 - [ ] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
 - [ ] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
@@ -62,4 +62,15 @@ Branch: `main`
 - **Unit Tests (`backend/src/test/java/com/merqo/procurement/domain/` + `SettingKeyTest`)**:
   - `ContactAndMessageDomainTest` (6 tests), `PurchaseOrderDomainTest` (8 tests), `ReceivingDomainTest` (6 tests), `SupplierLedgerDomainTest` (6 tests), `ProcurementAnalyticsDomainTest` (3 tests), `SettingKeyTest` (12 tests) — **41 tests, 0 failures**. Spotless **527** files clean.
 
-**NEXT STEP:** Slice A2 — create `V12__procurement.sql` (Supabase-compatible, reusing `merqo_reject_append_only_mutation()`), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` Phase 7 notes, and a repository integration smoke test.
+### Slice A2 — V12 migration, JPA entities, repositories, audit actions, and PERMISSIONS.md
+
+- **Flyway Migration (`V12__procurement.sql`)**:
+  - Sequences `po_number_sequence`, `goods_receipt_number_sequence`, `supplier_ledger_number_sequence`.
+  - Tables: `suppliers`, `supplier_categories`, `supplier_variants` (partial unique index `ux_supplier_variants_one_preferred`), `purchase_orders`, `purchase_order_lines`, `purchase_order_status_history` (append-only trigger), `goods_receipts` (append-only trigger), `goods_receipt_lines` (append-only trigger), `supplier_ledger_entries` (append-only trigger).
+- **Persistence (`com.merqo.procurement.persistence`)**:
+  - Entities: `Supplier`, `SupplierCategory`, `SupplierCategoryId`, `SupplierVariant`, `PurchaseOrder`, `PurchaseOrderLine`, `PurchaseOrderStatusHistory`, `GoodsReceipt`, `GoodsReceiptLine`, `SupplierLedgerEntry`.
+  - Repositories: `SupplierRepository`, `SupplierCategoryRepository`, `SupplierVariantRepository`, `PurchaseOrderRepository`, `PurchaseOrderLineRepository`, `PurchaseOrderStatusHistoryRepository`, `GoodsReceiptRepository`, `GoodsReceiptLineRepository`, `SupplierLedgerEntryRepository` (append-only repos expose zero update/delete methods).
+- **Audit & Docs**: `AuditAction` (all 17 Phase 7 actions), `docs/PERMISSIONS.md` (Section 15 Phase 7 permissions & money visibility).
+- **Tests**: `ProcurementRepositorySmokeIntegrationTest` (2 tests, 0 failures — persists V12 entities, sequences, verifies append-only triggers on all 4 tables, and verifies append-only repositories declare no update/delete methods).
+
+**NEXT STEP:** Slice B — Suppliers service, controller, DTOs, ContactLinks integration, categories, product links with preferred rule, deactivation guard + `VariantDeactivationGuard` + `LocationDeactivationGuard`, and integration tests.

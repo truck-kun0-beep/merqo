@@ -335,5 +335,56 @@ public enum AuditAction {
     COD_AUTO_RECORDED,
 
     /** The cached courier location directory was refreshed. */
-    COURIER_LOCATIONS_REFRESHED
+    COURIER_LOCATIONS_REFRESHED,
+
+    /** A supplier was created. */
+    SUPPLIER_CREATED,
+
+    /** A supplier profile was updated. */
+    SUPPLIER_UPDATED,
+
+    /** A supplier was deactivated. */
+    SUPPLIER_DEACTIVATED,
+
+    /** A supplier was reactivated. */
+    SUPPLIER_ACTIVATED,
+
+    /** The categories supplied by a supplier were changed. */
+    SUPPLIER_CATEGORIES_CHANGED,
+
+    /** A supplier product link was added, updated, or removed. */
+    SUPPLIER_PRODUCT_LINK_CHANGED,
+
+    /** A draft purchase order was created. */
+    PO_CREATED,
+
+    /** A draft purchase order was updated. */
+    PO_UPDATED,
+
+    /** A purchase order was approved. */
+    PO_APPROVED,
+
+    /** A purchase order was marked as sent to the supplier. */
+    PO_MARKED_SENT,
+
+    /** A purchase order was cancelled. */
+    PO_CANCELLED,
+
+    /** A partially received purchase order was closed short. */
+    PO_CLOSED_SHORT,
+
+    /** Goods were received against a purchase order. */
+    GOODS_RECEIVED,
+
+    /** A supplier payment was recorded. */
+    SUPPLIER_PAYMENT_RECORDED,
+
+    /** A supplier ledger adjustment was recorded. */
+    SUPPLIER_ADJUSTMENT_RECORDED,
+
+    /** A supplier opening balance was recorded. */
+    SUPPLIER_OPENING_BALANCE_RECORDED,
+
+    /** A quick purchase order was created, approved, and received in one transaction. */
+    QUICK_PURCHASE_RECORDED
 }

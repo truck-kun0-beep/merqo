@@ -618,3 +618,26 @@ Shipping permissions (`SHIPMENT_VIEW`, `SHIPMENT_BOOK`, `SHIPMENT_UPDATE`) are c
 | `POST /shipments/{id}/cancel`, `POST /shipments/{id}/refresh`, `POST /shipments/{id}/status`, `POST /shipments/{id}/resolve-partial`, `POST /shipments/{id}/receive-return`, `POST /shipments/{id}/close-return-short` | `SHIPMENT_UPDATE` at `WH` | Enforces 30s refresh cooldown (`429 REFRESH_TOO_SOON`), required notes on panel cancel / overrides / short closures, and Phase 3 inspection receipt. |
 | `GET /api/v1/cod/settlements/suggest?courier=` | `COD_SETTLEMENT_MANAGE` at `WH` | Suggests delivered shipments with unsettled courier COD (`codWithCourier > 0`). |
 | `POST /api/v1/demo/simulate-courier-status` | Owner + `DEMO_MODE=true` | Returns `404` when `DEMO_MODE=false` and `403` for non-owner staff. |
+
+---
+
+## 15. Phase 7 Procurement, Receiving & Supplier Ledger Permissions
+
+Note on seeded role templates (`V3__seed_permission_templates.sql` — never rewritten by later migrations):
+- `WAREHOUSE_STAFF` holds `SUPPLIER_VIEW` and `PO_RECEIVE` (at their assigned location). They see suppliers, POs, and quantities, receive goods at the PO's price, and see **no purchase money**.
+- `FINANCE_STAFF` holds `SUPPLIER_VIEW` and `SUPPLIER_PAYMENT_RECORD`. They see purchase money and the supplier ledger, payments, adjustments, and payables aging.
+- `PO_CREATE`, `PO_APPROVE`, and `SUPPLIER_MANAGE` are held by `OWNER` or granted via templates/overrides by the owner.
+
+| Permission | Scope | Intended Role & Access |
+| --- | --- | --- |
+| `SUPPLIER_VIEW` | Global | Read suppliers, supplier categories/products, POs, goods receipts, product-to-supplier search, and purchase history. |
+| `SUPPLIER_MANAGE` | Global | Create, edit, activate, and deactivate suppliers, categories, and product links (setting `agreedUnitCost` also requires money visibility). |
+| `PO_CREATE` | Global | Create and edit draft POs, mark approved POs as sent, cancel drafts, run quick purchases (with `PO_APPROVE` + `PO_RECEIVE`), and view restock suggestions (also requires `INVENTORY_VIEW` at the location). |
+| `PO_APPROVE` | Global | Approve drafts (respecting `procurement.require_po_approval` and `SELF_APPROVAL_NOT_ALLOWED`), cancel approved/sent POs, close short, and override receipt unit costs. |
+| `PO_RECEIVE` | Location | Receive goods at the PO destination location. A user holding only `PO_RECEIVE` at a location may list and open receivable POs (`APPROVED`, `SENT`, `PARTIALLY_RECEIVED`) destined there even without `SUPPLIER_VIEW`, with zero money fields. |
+| `SUPPLIER_PAYMENT_RECORD` | Global | View supplier balances, ledger entries, payables aging, and record supplier payments and debit/credit adjustments. Opening balances remain **Owner only**. |
+
+### Money Visibility Rules (`ProcurementVisibility`)
+
+- **`canSeePurchaseMoney`**: true for `OWNER`, or holders of `PO_CREATE`, `PO_APPROVE`, or `SUPPLIER_PAYMENT_RECORD`. When false, every `unitCost`, `agreedUnitCost`, `lineValue`, `totalValue`, `totalAmount`, `minUnitCost`, `maxUnitCost`, `weightedAverageCost`, `lastUnitCost`, `lastPriceChangePercent`, `priceRiseFlag`, and price history trend is **absent** (not zero) from JSON responses.
+- **`canSeeLedger`**: true for `OWNER`, or holders of `SUPPLIER_PAYMENT_RECORD`. Balances, ledger entries, payments, adjustments, and payables aging require `canSeeLedger` (`403 FORBIDDEN` otherwise). Deactivation checks never leak non-zero balance details to callers without `canSeeLedger`.

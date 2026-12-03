@@ -20,7 +20,7 @@ Branch: `main`
 - [x] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
 - [x] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
 - [x] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
-- [ ] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
+- [x] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
 - [ ] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
 - [ ] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
 - [ ] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
@@ -37,7 +37,7 @@ Branch: `main`
 - [x] Purchase money is invisible to users without money visibility; ledger endpoints need the ledger permission; scope and tampering tests pass.
 - [x] Four append-only tables with triggers and no update or delete path; derived values are not stored.
 - [x] Concurrency tests and invariants pass.
-- [ ] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
+- [x] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
 - [ ] Frontend screens exist, tests green, lint and build clean.
 - [ ] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
 - [ ] Full suite green from a clean database, Spotless clean, docs updated, migration Supabase-compatible, pushed and live-checked (or the exact failure recorded).
@@ -114,4 +114,13 @@ Branch: `main`
   - `ProcurementConcurrencyAndInvariantsIntegrationTest` (10 tests): 9 `ExecutorService` + `CountDownLatch` concurrency tests (last-qty receipt race, duplicate idempotency-key receipt, receipt vs cancel race, draft approval race, duplicate supplier name race, duplicate idempotency-key payment, duplicate payment reference race, simultaneous set-preferred supplier, simultaneous receipt + Phase 3 POS sale) and the 5-formula mathematical invariants test (`supplier_balance`, `received <= ordered + tolerance`, `PURCHASE_RECEIPT` movement sum, `quantity_delta` vs `on_hand`, and aging buckets vs balance).
 - **Full Suite Verification (`scripts\run-tests.bat` from clean `merqo_test`)**: **662** backend tests (0 failures, 0 errors), **99** frontend tests (21 test files), ESLint clean.
 
-**NEXT STEP:** Slice H — Demo data (`DemoProcurementContributor` ordered after `DemoShipmentsContributor`, seeded through real services with internal back-dating, idempotent, skipped when `DEMO_MODE=false`) and integration tests; run `scripts\run-tests.bat`.
+### Slice H — Demo procurement data (`DemoProcurementContributor`)
+
+- **Demo Seeder (`com.merqo.demo.DemoProcurementContributor`, `order() = 80`, `@ConditionalOnProperty(name = "merqo.demo-mode", havingValue = "true")`)**:
+  - `PurchaseOrderService.createDraftInternal(AccessContext, SavePoInput, Instant)` added for back-dated demo seeding.
+  - Seeded 6 suppliers (`Dhaka Knitwear Ltd`, `Narayanganj Denim Mill`, `Old Dhaka Jewels`, `Gazipur Footwear Works`, `Babu Bazar Wholesale Mart`, inactive `Legacy Garment Traders`) with categories, clearly fake Bangladeshi phone/WhatsApp numbers, and 15 preferred/secondary variant links.
+  - Seeded 15 purchase orders across all 7 statuses (`DRAFT`, `APPROVED`, `SENT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CLOSED_SHORT`, `CANCELLED`) and all 4 locations (`WH`, `DM`, `MP`, `UT`) over the past 90 days; back-dated receipts for 5+ variants with price changes (including `TE-100-BLK` >10% rise, `HD-200-M` fall, `JN-300-32` across 2 suppliers, price-variance notes) strictly preceding Phase 2 `IMPORT` cost rows so current costs remain intact (`400.00`, `1200.00`, `1500.00`, `1900.00`, `3100.00`).
+  - Seeded opening balances for 2 suppliers, payments, and 1 credit adjustment producing multi-bucket overdue payables (`OVERDUE_1_30`, `OVERDUE_31_60`, `OVERDUE_61_PLUS`) and 1 supplier advance (`Gazipur Footwear Works`).
+- **Tests**: `DemoProcurementIntegrationTest` (1 test) + `DemoModeOffIntegrationTest` (6 tests), plus full `scripts\run-tests.bat` from clean `merqo_test`: **663** backend tests (0 failures), **99** frontend tests (21 test files), ESLint clean.
+
+**NEXT STEP:** Slice I — Frontend part 1: read backend DTOs and existing frontend routing/API/permission patterns once, then implement Suppliers list & detail tabs, "Who supplies this?" search & SVG price trend, Products page search & purchase history panel, Payables page, error mappings, and Vitest tests.

@@ -264,6 +264,12 @@ public class PurchaseOrderService {
         return createDraftInternal(context, input, null, null, null);
     }
 
+    /** Internal seeding entry point allowing explicit back-dated timestamp. */
+    public Map<String, Object> createDraftInternal(
+            AccessContext context, SavePoInput input, Instant explicitNow) {
+        return createDraftInternal(context, input, explicitNow, null, null);
+    }
+
     Map<String, Object> createDraftInternal(
             AccessContext context,
             SavePoInput input,

@@ -261,6 +261,15 @@ public class PurchaseOrderService {
     /** Creates a new draft purchase order. */
     @Transactional
     public Map<String, Object> createDraft(AccessContext context, SavePoInput input) {
+        return createDraftInternal(context, input, null, null, null);
+    }
+
+    Map<String, Object> createDraftInternal(
+            AccessContext context,
+            SavePoInput input,
+            Instant explicitNow,
+            String quickIdempotencyKey,
+            String quickRequestHash) {
         context.requireGlobal(Permission.PO_CREATE);
         SupplierPaymentRules.rejectCardNumberInText(input.note());
 
@@ -279,7 +288,7 @@ public class PurchaseOrderService {
         ResolvedLines resolved =
                 resolveAndValidateLines(supplier, destination, input.lines(), canSeeMoney);
 
-        Instant now = Instant.now(clock);
+        Instant now = explicitNow != null ? explicitNow : Instant.now(clock);
         String poNumber =
                 ProcurementFormatting.humanNumber("PO", purchaseOrderRepository.nextPoSequence());
         PurchaseOrder.Source source =
@@ -295,6 +304,9 @@ public class PurchaseOrderService {
                         source,
                         context.getUserId(),
                         now);
+        if (quickIdempotencyKey != null) {
+            po.setQuickIdempotency(quickIdempotencyKey, quickRequestHash);
+        }
         if (input.demoKey() != null && !input.demoKey().isBlank()) {
             po.setDemoKey(input.demoKey().trim());
         }
@@ -391,13 +403,27 @@ public class PurchaseOrderService {
     /** Approves a draft purchase order according to {@link PoApprovalPolicy}. */
     @Transactional
     public Map<String, Object> approve(AccessContext context, UUID id, Instant explicitNow) {
+        return approveInternal(context, id, explicitNow, false);
+    }
+
+    Map<String, Object> approveInternal(
+            AccessContext context,
+            UUID id,
+            Instant explicitNow,
+            boolean quickPurchaseBypassSelfApproval) {
         PurchaseOrder po = requirePoForUpdate(id);
         PurchaseOrderStatus from = po.getStatus();
         PurchaseOrderTransitions.require(from, PurchaseOrderStatus.APPROVED);
 
-        boolean requirePoApproval =
-                settingService.get(SettingKey.PROCUREMENT_REQUIRE_PO_APPROVAL, Boolean.class);
-        PoApprovalPolicy.assertCanApprove(context, po.getCreatedBy(), requirePoApproval);
+        if (quickPurchaseBypassSelfApproval) {
+            if (!context.isOwner()) {
+                context.requireGlobal(Permission.PO_APPROVE);
+            }
+        } else {
+            boolean requirePoApproval =
+                    settingService.get(SettingKey.PROCUREMENT_REQUIRE_PO_APPROVAL, Boolean.class);
+            PoApprovalPolicy.assertCanApprove(context, po.getCreatedBy(), requirePoApproval);
+        }
 
         // Ensure supplier, destination, and all variants remain active at approval time.
         Supplier supplier = supplierService.requireSupplier(po.getSupplierId());
@@ -563,6 +589,53 @@ public class PurchaseOrderService {
                         .changed("status", from.name(), PurchaseOrderStatus.CANCELLED.name())
                         .added("reason", trimmedReason)
                         .added("poNumber", po.getPoNumber())
+                        .build());
+
+        return buildDetailDto(po, ProcurementVisibility.canSeePurchaseMoney(context), List.of());
+    }
+
+    /** Closes a partially received purchase order short with a required note. */
+    @Transactional
+    public Map<String, Object> closeShort(
+            AccessContext context, UUID id, String note, Instant explicitNow) {
+        context.requireGlobal(Permission.PO_APPROVE);
+
+        PurchaseOrder po = requirePoForUpdate(id);
+        PurchaseOrderStatus from = po.getStatus();
+        PurchaseOrderTransitions.require(from, PurchaseOrderStatus.CLOSED_SHORT);
+
+        String trimmedNote = ProcurementFormatting.trimToNull(note);
+        if (trimmedNote == null) {
+            throw new ProcurementRuleException(
+                    ErrorCodes.REASON_REQUIRED,
+                    422,
+                    "A note is required when closing a purchase order short.");
+        }
+        SupplierPaymentRules.rejectCardNumberInText(trimmedNote);
+
+        Instant now = explicitNow != null ? explicitNow : Instant.now(clock);
+        po.markClosedShort(trimmedNote, now);
+        purchaseOrderRepository.save(po);
+
+        historyRepository.save(
+                new PurchaseOrderStatusHistory(
+                        UUID.randomUUID(),
+                        po.getId(),
+                        from,
+                        PurchaseOrderStatus.CLOSED_SHORT,
+                        context.getUserId(),
+                        "CLOSED_SHORT",
+                        trimmedNote,
+                        now));
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.PO_CLOSED_SHORT, "purchase_orders")
+                        .entityId(po.getId())
+                        .locationId(po.getDestinationLocationId())
+                        .actor(context.getUserId(), context.getUsername())
+                        .changed("status", from.name(), PurchaseOrderStatus.CLOSED_SHORT.name())
+                        .added("poNumber", po.getPoNumber())
+                        .added("note", trimmedNote)
                         .build());
 
         return buildDetailDto(po, ProcurementVisibility.canSeePurchaseMoney(context), List.of());

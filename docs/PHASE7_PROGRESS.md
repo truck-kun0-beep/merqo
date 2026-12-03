@@ -16,7 +16,7 @@ Branch: `main`
 - [x] **A2.** Migration `V12__procurement.sql` (next free Flyway version after Phase 6 `V10`/`V11`; all tables, indexes, triggers, sequences, Supabase-compatible only), JPA entities and repositories, `AuditAction` constants, `PERMISSIONS.md` notes, and repository integration smoke test.
 - [x] **B.** Suppliers: CRUD, categories, product links with preferred rule, contact links, deactivation and variant/location guards, list and detail.
 - [x] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
-- [ ] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
+- [x] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
 - [ ] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
 - [ ] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
 - [ ] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
@@ -30,7 +30,7 @@ Branch: `main`
 - [x] Step 0 done (including the smoke race fix), spec saved, progress file created.
 - [x] Suppliers have profiles, categories, product links, preferred rule, and working call and WhatsApp links.
 - [x] Purchase orders follow one transition table; approval policy works; messages generate correct WhatsApp URLs within the length cap.
-- [ ] Receiving increases stock only at the PO destination through the inventory hooks, supports partial deliveries, tolerance and price variance notes, writes cost history only on a price change, and is idempotent and race-safe.
+- [x] Receiving increases stock only at the PO destination through the inventory hooks, supports partial deliveries, tolerance and price variance notes, writes cost history only on a price change, and is idempotent and race-safe.
 - [ ] The ledger is append-only; balances and aging are derived and correct; advances, adjustments and owner-only opening balances work.
 - [ ] Searching a product code, name, SKU or barcode shows every supplier that supplied it with last, min, max, weighted average price, quantities, dates and price-rise flags; per-product and per-supplier purchase history and trend work.
 - [ ] Restock suggestions are deterministic, account for on-order quantity, and group by supplier.
@@ -88,4 +88,10 @@ Branch: `main`
   - `PurchaseOrderService` & `PurchaseOrderController`: `GET /purchase-orders` (status/supplier/destination/search/Dhaka-date filters, `SUPPLIER_VIEW` vs `PO_RECEIVE`-only location & receivable filtering), `GET /purchase-orders/{id}`, `POST /purchase-orders` (draft creation, unit cost prefill cascade with 0+warning fallback, money-writer enforcement), `PUT /purchase-orders/{id}` (locked with `PO_NOT_EDITABLE` once non-draft), `POST /purchase-orders/{id}/approve` (`PoApprovalPolicy`), `POST /purchase-orders/{id}/mark-sent`, `POST /purchase-orders/{id}/cancel` (`REASON_REQUIRED`, `INVALID_TRANSITION` once partially received), `GET /purchase-orders/{id}/message` (`PurchaseMessageBuilder` & `ContactLinks`).
 - **Tests**: `PurchaseOrderIntegrationTest` (**3 tests, 0 failures**).
 
-**NEXT STEP:** Slice D — Receiving (`ReceivingService`, `GoodsReceiptController`, `POST /purchase-orders/{id}/receipts`, `GET /purchase-orders/{id}/receipts`, `POST /purchase-orders/{id}/close-short`, `GET /goods-receipts`, `GET /goods-receipts/{id}`, `POST /purchase-orders/quick`, idempotency, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry) and integration tests.
+### Slice D — Receiving, cost history, close short, and quick purchase
+
+- **Procurement Services & Controllers (`com.merqo.procurement`)**:
+  - `ReceivingService` & `GoodsReceiptController` + `PurchaseOrderController` / `PurchaseOrderService`: `POST /purchase-orders/{id}/receipts` (`PO_RECEIVE` at destination, `Idempotency-Key` + `409 IDEMPOTENCY_CONFLICT`, `409 DUPLICATE_SUPPLIER_INVOICE` on duplicate challan, `PO_APPROVE`-gated cost override, `ReceivingRules` tolerance/variance notes, `InventoryService.receive` in deterministic `variantId` order, `VariantCostHistory` `PURCHASE` row written only when cost differs, `PURCHASE` ledger entry, status transition + history, `GOODS_RECEIVED` audit), `GET /purchase-orders/{id}/receipts`, `POST /purchase-orders/{id}/close-short`, `POST /purchase-orders/quick` (atomic PO + approve + full receive in one transaction composing existing services, `QUICK_PURCHASE_RECORDED` audit), `GET /goods-receipts`, `GET /goods-receipts/{id}` (all money-gated via `ProcurementVisibility`).
+- **Tests**: `ReceivingAndQuickPurchaseIntegrationTest` (3 tests) + `PurchaseOrderIntegrationTest` (3 tests) + `PublicEndpointPolicyTest` (5 tests) — **11 tests, 0 failures**.
+
+**NEXT STEP:** Slice E — Supplier ledger (`SupplierLedgerService`, `SupplierLedgerController` or `SupplierController` endpoints: `POST /suppliers/{id}/payments`, `POST /suppliers/{id}/adjustments`, `POST /suppliers/{id}/opening-balance`, `GET /suppliers/{id}/ledger`, `GET /suppliers/payables` with `PayableAging`, `SupplierBalance`, `SupplierPaymentRules`, `OpeningBalanceRules`, idempotency, and integration tests).

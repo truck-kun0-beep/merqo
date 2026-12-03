@@ -13,12 +13,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,11 +40,15 @@ import com.merqo.user.CurrentUserService;
 public class PurchaseOrderController {
 
     private final PurchaseOrderService purchaseOrderService;
+    private final ReceivingService receivingService;
     private final CurrentUserService currentUserService;
 
     public PurchaseOrderController(
-            PurchaseOrderService purchaseOrderService, CurrentUserService currentUserService) {
+            PurchaseOrderService purchaseOrderService,
+            ReceivingService receivingService,
+            CurrentUserService currentUserService) {
         this.purchaseOrderService = purchaseOrderService;
+        this.receivingService = receivingService;
         this.currentUserService = currentUserService;
     }
 
@@ -127,6 +133,82 @@ public class PurchaseOrderController {
         return purchaseOrderService.buildMessage(context, id, includePrices);
     }
 
+    @PostMapping("/{id}/close-short")
+    @Operation(summary = "Close a partially received purchase order short")
+    public Map<String, Object> closeShort(
+            @PathVariable UUID id, @RequestBody(required = false) CloseShortRequest request) {
+        AccessContext context = currentUserService.requireAccessContext();
+        String note = request == null ? null : request.note();
+        return purchaseOrderService.closeShort(context, id, note, null);
+    }
+
+    @PostMapping("/{id}/receipts")
+    @Operation(summary = "Receive goods against a purchase order")
+    public ResponseEntity<Map<String, Object>> receive(
+            @PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody ReceiveRequest request) {
+        AccessContext context = currentUserService.requireAccessContext();
+        List<ReceivingService.ReceiveLineInput> lines =
+                request.lines() == null
+                        ? List.of()
+                        : request.lines().stream()
+                                .map(
+                                        l ->
+                                                new ReceivingService.ReceiveLineInput(
+                                                        l.poLineId(),
+                                                        l.quantity(),
+                                                        l.unitCost(),
+                                                        l.note()))
+                                .toList();
+        ReceivingService.ReceiveOutcome outcome =
+                receivingService.receive(
+                        context,
+                        id,
+                        new ReceivingService.ReceiveInput(
+                                lines, request.challanNumber(), request.note()),
+                        idempotencyKey);
+        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(outcome.body());
+    }
+
+    @GetMapping("/{id}/receipts")
+    @Operation(summary = "List goods receipts for a purchase order")
+    public List<Map<String, Object>> listReceipts(@PathVariable UUID id) {
+        AccessContext context = currentUserService.requireAccessContext();
+        return receivingService.listReceiptsForPo(context, id);
+    }
+
+    @PostMapping("/quick")
+    @Operation(summary = "Create, approve, and receive a quick purchase in one transaction")
+    public ResponseEntity<Map<String, Object>> quickPurchase(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody QuickPurchaseRequest request) {
+        AccessContext context = currentUserService.requireAccessContext();
+        List<ReceivingService.QuickPurchaseLineInput> lines =
+                request.lines() == null
+                        ? List.of()
+                        : request.lines().stream()
+                                .map(
+                                        l ->
+                                                new ReceivingService.QuickPurchaseLineInput(
+                                                        l.variantId(), l.quantity(), l.unitCost()))
+                                .toList();
+        ReceivingService.QuickPurchaseOutcome outcome =
+                receivingService.quickPurchase(
+                        context,
+                        new ReceivingService.QuickPurchaseInput(
+                                request.supplierId(),
+                                request.destinationLocationId(),
+                                request.expectedDate(),
+                                request.challanNumber(),
+                                request.note(),
+                                lines),
+                        idempotencyKey);
+        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(outcome.body());
+    }
+
     private PurchaseOrderService.SavePoInput toServiceInput(SavePoRequest request) {
         List<PurchaseOrderService.PoLineInput> lines =
                 request.lines() == null
@@ -160,4 +242,23 @@ public class PurchaseOrderController {
     public record MarkSentRequest(PurchaseOrder.SentVia via, String note) {}
 
     public record CancelPoRequest(String reason, String note) {}
+
+    public record CloseShortRequest(String note) {}
+
+    public record ReceiveLineRequest(
+            @NotNull UUID poLineId, int quantity, BigDecimal unitCost, String note) {}
+
+    public record ReceiveRequest(
+            List<@Valid ReceiveLineRequest> lines, String challanNumber, String note) {}
+
+    public record QuickPurchaseLineRequest(
+            @NotNull UUID variantId, int quantity, BigDecimal unitCost) {}
+
+    public record QuickPurchaseRequest(
+            @NotNull UUID supplierId,
+            @NotNull UUID destinationLocationId,
+            LocalDate expectedDate,
+            String challanNumber,
+            String note,
+            List<@Valid QuickPurchaseLineRequest> lines) {}
 }

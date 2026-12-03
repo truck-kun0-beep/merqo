@@ -321,4 +321,23 @@ describe('UserDetailPage', () => {
       expect(screen.getByText('You may not change this account.')).toBeInTheDocument()
     })
   })
+
+  it('prevents adding duplicate permission overrides in the picker', async () => {
+    const base = routes()
+    const fetchMock = createFetchMock({
+      ...base,
+      [`/users/${accountId}/overrides`]: { body: [] },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderUserDetailPage()
+
+    const picker = await screen.findByLabelText('Add an override')
+    await userEvent.selectOptions(picker, 'POS_SELL')
+
+    // Selecting POS_SELL adds it once and disables the option in the picker so it cannot be added again
+    const sellOption = picker.querySelector('option[value="POS_SELL"]') as HTMLOptionElement
+    expect(sellOption).toBeDisabled()
+    expect(screen.getAllByText('POS_SELL')).toHaveLength(2) // once in Overrides list, once in Effective Permissions
+  })
 })

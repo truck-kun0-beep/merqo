@@ -12,7 +12,7 @@ Branch: `main`
 ## Slice Checklist
 
 - [x] **A1.** Fix form vs Zod string/number mismatches (`Record payment`, `Record COD collection`, and full audit across all forms + tests — **116** frontend tests / **24** files green, ESLint & `tsc -b` + Vite build clean).
-- [ ] **A2.** Prevent duplicate permission overrides (UI picker guard, `PUT /users/{id}/overrides` validation + conflict check, DB migration cleaning duplicates + unique index, tests).
+- [x] **A2.** Prevent duplicate permission overrides (UI picker guard, `PUT /users/{id}/overrides` validation + conflict check, DB migration `V13` cleaning duplicates + unique index — `UserOverridesIntegrationTest` **2/2**, `UserDetailPage.test.tsx` **5/5**, ESLint, `tsc -b`, Spotless clean).
 - [ ] **A3.** Fix People location assignment (`PRIMARY_MANAGER_EXISTS`, role dropdown options, replace confirmation dialog, error mapping, HTTP + UI tests).
 - [ ] **A4.** Fix shared button green-highlight state across sections (root cause fix in shared UI component + sibling button test).
 - [ ] **B.** Brands and Categories screens (sidebar links, category tree up to depth 2, brands CRUD, inline `+ New category` / `+ New brand` in product forms, tests).
@@ -25,9 +25,9 @@ Branch: `main`
 ## Bug Root Causes (A to C)
 
 - **A1:** Backend Jackson serialized `BigDecimal` fields (`claimedAmount`, `shortfall`, `refundable`, `codUncollected`, `payment.amount`, `codWithCourier`, `taxRatePercent`, `sellingPrice`) as JSON numbers; prefilling those raw values into string state caused Zod `z.string()` validation to fail with `"Invalid input: expected string, received number"`, while `InventoryPage`, `TransfersPage`, and `ManualOrderPage` coerced empty strings with `Number(...)` before `safeParse`. Normalized all form state to `string` via `toFormString(...)`, updated all Zod schemas to validate strings and convert to numbers strictly on submit, and verified with `Phase7BSliceA1.test.tsx`.
-- **A2:** _TBD_
+- **A2:** UI `OverridesSection` appended overrides without checking existing `(permission, locationId)` keys, `UserService.replaceOverrides` skipped uniqueness checks across `(permission, locationId)`, and `ux_user_permission_overrides` in `V2` included `effect`, allowing conflicting `ALLOW`+`DENY` rows and throwing a 500 `DataIntegrityViolationException` on duplicates. Added `V13__dedupe_user_permission_overrides.sql`, service-level duplicate/conflict `VALIDATION_FAILED` rejection, and UI picker disable/dedupe guards.
 - **A3:** _TBD (reproduce first)_
 - **A4:** _TBD_
 - **C:** _TBD (reproduce first)_
 
-**NEXT STEP:** Slice A2 — reproduce duplicate permission overrides on `UserDetailPage` and `PUT /users/{id}/overrides`, add migration `V13` to deduplicate `user_permission_overrides` keeping latest and enforce unique `(user_id, permission, COALESCE(location_id, zero-uuid))`, and fix UI picker + `UserService.replaceOverrides`.
+**NEXT STEP:** Slice A3 — reproduce People location assignment bugs (`PRIMARY_MANAGER_EXISTS` on staff assignments, role dropdown showing MANAGER on warehouse/staff, missing replace confirmation dialog, backend error mapping) via backend + UI tests, then fix `AssignmentRules`, `AssignmentService`, `posErrors.ts`, and `UserDetailPage`.

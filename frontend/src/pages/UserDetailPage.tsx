@@ -359,9 +359,14 @@ function OverridesSection({
     queryFn: fetchPermissionCatalogue,
   })
 
-  const [draft, setDraft] = useState<UserOverride[]>(() =>
-    account.overrides.map((override) => ({ ...override })),
-  )
+  const [draft, setDraft] = useState<UserOverride[]>(() => {
+    const seen = new Map<string, UserOverride>()
+    for (const override of account.overrides) {
+      const key = `${override.permission}::${override.locationId ?? '*'}`
+      seen.set(key, { ...override })
+    }
+    return Array.from(seen.values())
+  })
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -392,11 +397,27 @@ function OverridesSection({
     [catalogueQuery.data],
   )
 
+  const existingGlobalCodes = useMemo(
+    () =>
+      new Set(
+        draft
+          .filter((override) => (override.locationId ?? null) === null)
+          .map((override) => override.permission),
+      ),
+    [draft],
+  )
+
   function addOverride(code: string) {
-    setDraft((previous) => [
-      ...previous,
-      { id: `new-${code}`, permission: code, effect: 'ALLOW', locationId: null },
-    ])
+    setDraft((previous) => {
+      if (
+        previous.some(
+          (override) => override.permission === code && (override.locationId ?? null) === null,
+        )
+      ) {
+        return previous
+      }
+      return [...previous, { id: `new-${code}`, permission: code, effect: 'ALLOW', locationId: null }]
+    })
   }
 
   function removeOverride(index: number) {
@@ -472,11 +493,15 @@ function OverridesSection({
               }}
             >
               <option value="">Choose a permission</option>
-              {grantable.map((permission) => (
-                <option key={permission.code} value={permission.code}>
-                  {permission.code} - {permission.description}
-                </option>
-              ))}
+              {grantable.map((permission) => {
+                const alreadyAdded = existingGlobalCodes.has(permission.code)
+                return (
+                  <option key={permission.code} value={permission.code} disabled={alreadyAdded}>
+                    {permission.code} - {permission.description}
+                    {alreadyAdded ? ' (already added)' : ''}
+                  </option>
+                )
+              })}
             </Select>
           </FormField>
         ) : null}

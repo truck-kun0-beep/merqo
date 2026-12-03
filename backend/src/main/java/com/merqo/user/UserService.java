@@ -484,6 +484,8 @@ public class UserService {
         Map<String, Object> oldValues = describeOverrides(old);
 
         // Every value is checked before anything is written, so a refused request changes nothing.
+        record OverrideKey(Permission permission, UUID locationId) {}
+        Map<OverrideKey, PermissionResolver.OverrideEffect> seen = new LinkedHashMap<>();
         List<PermissionOverridePlan> plan = new ArrayList<>();
         for (OverrideRequest request : overrides) {
             Permission permission = request.permission();
@@ -499,11 +501,32 @@ public class UserService {
             if (!context.isOwner()) {
                 requireDelegatable(context, user, permission, request.locationId());
             }
+            OverrideKey key = new OverrideKey(permission, request.locationId());
+            PermissionResolver.OverrideEffect previousEffect =
+                    seen.putIfAbsent(key, request.effect());
+            if (previousEffect != null) {
+                String scopeSuffix =
+                        request.locationId() == null
+                                ? " (global scope)"
+                                : " at location " + request.locationId();
+                String message =
+                        previousEffect != request.effect()
+                                ? "Conflicting ALLOW and DENY overrides for permission "
+                                        + permission.name()
+                                        + scopeSuffix
+                                        + "."
+                                : "Duplicate override for permission "
+                                        + permission.name()
+                                        + scopeSuffix
+                                        + ".";
+                throw new ValidationException("VALIDATION_FAILED", message);
+            }
             plan.add(
                     new PermissionOverridePlan(permission, request.effect(), request.locationId()));
         }
 
         overrideRepository.deleteByUserId(user.getId());
+        overrideRepository.flush();
         Instant now = Instant.now(clock);
         List<UserPermissionOverride> stored = new ArrayList<>();
         for (PermissionOverridePlan item : plan) {

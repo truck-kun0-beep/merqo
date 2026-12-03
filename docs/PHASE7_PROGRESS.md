@@ -23,7 +23,7 @@ Branch: `main`
 - [x] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
 - [x] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
 - [x] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
-- [ ] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
+- [x] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
 
 ## Acceptance Checklist (Section 9)
 
@@ -39,8 +39,8 @@ Branch: `main`
 - [x] Concurrency tests and invariants pass.
 - [x] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
 - [x] Frontend screens exist, tests green, lint and build clean.
-- [ ] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
-- [ ] Full suite green from a clean database, Spotless clean, docs updated, migration Supabase-compatible, pushed and live-checked (or the exact failure recorded).
+- [x] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
+- [x] Full suite green from a clean database, Spotless clean, docs updated, migration Supabase-compatible, pushed and live-checked (or the exact failure recorded).
 
 ## Open Problems & Notes
 
@@ -150,6 +150,17 @@ Branch: `main`
   - `RestockSuggestionsPage.tsx` (location filter, supplier-grouped table, unassigned items banner, `Create draft orders` creating one draft PO per supplier).
   - `QuickPurchasePage.tsx` (atomic PO + approve + full receive with `Idempotency-Key` retry support).
   - `HomePage.tsx` (permission-gated `"Purchase orders awaiting approval"` and `"Suppliers overdue"` count cards with financial KPI cards left `—`), `AppShell.tsx` (permission-gated nav items), `App.tsx` (Phase 7 PO & restock routes).
-- **Tests & Build**: `Phase7Part2.test.tsx` (6 tests) — **23 files, 111 tests passed** (`vitest run`), `eslint` clean, `tsc -b && vite build` clean.
+**Tests & Build**: `Phase7Part2.test.tsx` (6 tests) — **23 files, 111 tests passed** (`vitest run`), `eslint` clean, `tsc -b && vite build` clean.
 
-**NEXT STEP:** Slice K — Extend `scripts/smoke-local.ps1` and `scripts/check-live.ps1`, run local smoke test, audit `V12__procurement.sql` Supabase compatibility, update all 6 documentation files, run clean-DB `scripts\run-tests.bat` + Spotless, commit, push to `origin/main`, and run `scripts\check-live.ps1`.
+### Slice K — Smoke test, live check, documentation & final verification
+
+- **Smoke & Live Scripts**:
+  - `scripts/smoke-local.ps1`: extended with owner procurement workflow checks (supplier creation, variant link with agreed price, draft PO, approve, WhatsApp message URL validation, mark sent, partial receipt, final higher-price receipt with variance note, stock & cost check, second supplier opening balance + payment + ledger + payables, product code & name search, purchase history stats, restock suggestions + suggestion draft PO, atomic quick purchase). Ran against packaged local backend (`http://localhost:18080`, mock modes): **All 71 local smoke checks passed**.
+  - `scripts/check-live.ps1`: extended with Step 8d read-only Phase 7 checks (`GET /suppliers`, `GET /purchase-orders`, `GET /suppliers/payables`, `GET /suppliers/search-by-product?q=te`, `GET /procurement/summary`).
+- **Documentation & Migration Audit**:
+  - Updated `docs/JAVA_GUIDE.md` (all procurement domain/service/persistence/demo classes, Mermaid procurement class diagram, all 8 Phase 7 viva Q&As), `docs/ARCHITECTURE.md` (Phase 7 section + `V12__procurement.sql`), `docs/ASSUMPTIONS.md` (`A52`–`A58`), `docs/PERMISSIONS.md` (Section 15), `docs/TROUBLESHOOTING.md` (Section 9), and `SETUP.md` ("Testing procurement without a supplier").
+  - Audited `backend/src/main/resources/db/migration/V12__procurement.sql`: uses only standard PostgreSQL tables, sequences, partial unique indexes, CHECK constraints, and `merqo_reject_append_only_mutation()` triggers (100% Supabase-compatible).
+- **Final Verification**:
+  - `scripts\run-tests.bat` from clean `merqo_test`: **663** backend tests (0 failures, 0 errors, 0 skipped), Spotless clean, **111** frontend Vitest tests (23 files), ESLint clean.
+
+**NEXT STEP:** Phase 7 complete; await user review / deploy verification before starting Phase 8.

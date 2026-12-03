@@ -355,3 +355,14 @@ Then follow [DEPLOY.md](DEPLOY.md) to put Merqo online.
 - Local shipping tests and `smoke-local.ps1` default to `COURIER_MODE=mock` where `MockCourierAdapter` simulates both Pathao and Steadfast via `mock_courier_state`.
 - Demo Console (Owner, `DEMO_MODE=true`) provides `Simulate courier parcel status` (`POST /api/v1/demo/simulate-courier-status`) with one-click `Advance next step`.
 - To verify a sandbox/live courier account safely without creating a parcel, populate `PATHAO_*` or `STEADFAST_*` in your environment and run `scripts\courier-probe.bat`.
+
+---
+
+## Testing procurement without a supplier
+
+No live supplier accounts, WhatsApp Business API credentials, or physical scanners are needed to verify Phase 7 workflows:
+
+1. **Seeded suppliers & 90-day PO history (`DEMO_MODE=true`)**: `DemoProcurementContributor` seeds 6 suppliers (5 active Bangladeshi fabric/footwear/jewellery/wholesale suppliers with clearly fake numbers plus 1 inactive landline supplier), 15 variant links, 15 POs across all 7 statuses (`DRAFT`, `APPROVED`, `SENT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CLOSED_SHORT`, `CANCELLED`) at `WH`, `DM`, `MP`, and `UT`, multi-bucket overdue payables, and one advance balance.
+2. **Supplier message dialog (no outgoing WhatsApp needed)**: open any non-cancelled PO, click **Message supplier**, toggle **Include unit prices in message**, inspect the generated `https://wa.me/880...?text=...` preview URL under **Open WhatsApp** or click **Copy message** (`tel:` **Call supplier** is shown for landline suppliers without WhatsApp).
+3. **Receiving by typing a barcode (`ScanInput`)**: open any `APPROVED`, `SENT`, or `PARTIALLY_RECEIVED` PO, click **Receive goods**, type a line's barcode or SKU (e.g. `890TE100BLK01` or `TE-100-BLK`) into the scan box, and press `Enter` to increment that line's received quantity by 1; or test `warehouse` login (`PO_RECEIVE`) to verify prices are completely hidden during receiving.
+4. **End-to-end automated verification**: run `scripts\smoke-local.ps1` to verify supplier creation, draft/approve/WhatsApp link/mark-sent/partial+higher-price receiving/cost update, ledger opening balance + payment + payables aging, product code & name search, restock suggestions -> draft PO, and quick purchase against a local backend.

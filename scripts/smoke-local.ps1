@@ -150,16 +150,18 @@ try {
                         $lastSeedReason = "Demo owner login not ready yet (HTTP $($lg.Status))"
                     } else {
                         $shp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipments?page=0&size=1" -Session $probeSession
+                        $sups = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/suppliers" -Session $probeSession
                         $logDone = $true
                         if (-not $UseRunningServer -and $outLog -and (Test-Path $outLog)) {
                             $logText = Get-Content $outLog -Raw -ErrorAction SilentlyContinue
                             $logDone = [bool]($logText -and $logText.Contains("The demo data is ready."))
                         }
-                        if ($shp.Status -eq 200 -and [int]$shp.Body.totalItems -ge 1 -and $logDone) {
+                        if ($shp.Status -eq 200 -and [int]$shp.Body.totalItems -ge 1 -and $sups.Status -eq 200 -and @($sups.Body).Count -ge 1 -and $logDone) {
+                            $lastSeedReason = "owner and demo data ready"
                             $seedReady = $true
                             break
                         }
-                        $lastSeedReason = "Demo data seed incomplete (shipments=$($shp.Status), totalItems=$($shp.Body.totalItems))"
+                        $lastSeedReason = "Demo data seed incomplete (shipments=$($shp.Status), totalItems=$($shp.Body.totalItems), suppliers=$($sups.Status))"
                     }
                 }
             }
@@ -471,6 +473,183 @@ try {
     $shipSum = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipping/summary" -Session $ownerSession
     $shipExc = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/shipping/exceptions" -Session $ownerSession
     Assert-Step "Shipping summary & exceptions endpoints return 200" ($shipSum.Status -eq 200 -and $shipExc.Status -eq 200)
+
+    # 13. Phase 7: Suppliers, PO lifecycle, WhatsApp message, partial & higher-price receive, ledger, search, history, restock suggestions & quick purchase
+    $smkSuffix = ([guid]::NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant())
+    $sup1Name = "Smoke Knitwear $smkSuffix"
+    $sup1Resp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/suppliers" -Session $ownerSession -Body (@{
+        name             = $sup1Name
+        businessName     = "$sup1Name Ltd"
+        contactName      = "Karim Ahmed"
+        phone            = "01711223344"
+        paymentTermsDays = 30
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Create first smoke supplier (201)" ($sup1Resp.Status -eq 201 -and $sup1Resp.Body.hasWhatsapp -eq $true)
+    $sup1Id = $sup1Resp.Body.id
+
+    $locsResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/locations" -Session $ownerSession
+    $whLoc = @($locsResp.Body) | Where-Object { $_.code -eq "WH" } | Select-Object -First 1
+    $dmLoc = @($locsResp.Body) | Where-Object { $_.code -eq "DM" } | Select-Object -First 1
+    Assert-Step "Resolve WH and DM locations" ($null -ne $whLoc -and $null -ne $dmLoc)
+    $whId = $whLoc.id
+    $dmId = $dmLoc.id
+
+    $teSearch = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=TE-100-BLK&activeOnly=true&size=5" -Session $ownerSession
+    $teVar = @($teSearch.Body.items) | Where-Object { $_.sku -eq "TE-100-BLK" } | Select-Object -First 1
+    $qpSearch = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=HD-200-M&activeOnly=true&size=5" -Session $ownerSession
+    $qpVar = @($qpSearch.Body.items) | Where-Object { $_.sku -eq "HD-200-M" } | Select-Object -First 1
+    $rstSearch = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=TE-100-WHT&activeOnly=true&size=5" -Session $ownerSession
+    $restockVar = @($rstSearch.Body.items) | Where-Object { $_.sku -eq "TE-100-WHT" } | Select-Object -First 1
+    Assert-Step "Resolve catalog variants for smoke PO" ($null -ne $teVar -and $null -ne $restockVar)
+    $teVarId = $teVar.id
+    $teCostBefore = if ($null -ne $teVar.costPrice) { [decimal]$teVar.costPrice } else { [decimal]400.00 }
+    $agreedCost = [decimal]::Round($teCostBefore + 10.00, 2)
+    $higherCost = [decimal]::Round($teCostBefore + 55.00, 2)
+
+    $whStockBeforeResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/inventory/stock?locationId=$whId&q=TE-100-BLK" -Session $ownerSession
+    $whStockRowBefore = @($whStockBeforeResp.Body) | Where-Object { $_.variantId -eq $teVarId } | Select-Object -First 1
+    $whOnHandBefore = if ($whStockRowBefore) { [int]$whStockRowBefore.onHand } else { 0 }
+
+    $linkResp = Invoke-ApiJson -Method "Put" -Url "$base/api/v1/suppliers/$sup1Id/products/$teVarId" -Session $ownerSession -Body (@{
+        supplierSku    = "SMK-TEE-$smkSuffix"
+        agreedUnitCost = $agreedCost
+        leadTimeDays   = 3
+        preferred      = $false
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Link variant TE-100-BLK to supplier with agreed price" ($linkResp.Status -eq 200 -and [decimal]$linkResp.Body.agreedUnitCost -eq $agreedCost)
+
+    $poCreate = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders" -Session $ownerSession -Body (@{
+        supplierId            = $sup1Id
+        destinationLocationId = $whId
+        note                  = "Smoke PO $smkSuffix"
+        lines                 = @(@{ variantId = $teVarId; quantity = 5; unitCost = $agreedCost })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Create draft purchase order (201)" ($poCreate.Status -eq 201 -and $poCreate.Body.status -eq "DRAFT")
+    $poId = $poCreate.Body.id
+    $poLineId = $poCreate.Body.lines[0].id
+
+    $poApprove = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/$poId/approve" -Session $ownerSession -Body '{}'
+    Assert-Step "Approve purchase order" ($poApprove.Status -eq 200 -and $poApprove.Body.status -eq "APPROVED")
+
+    $poMsg = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/purchase-orders/$poId/message?includePrices=true" -Session $ownerSession
+    $waValid = ($poMsg.Status -eq 200) -and ($poMsg.Body.hasWhatsapp -eq $true) -and ($poMsg.Body.whatsappUrl -match '^https://wa\.me/8801711223344\?text=.+')
+    Assert-Step "Fetch PO WhatsApp message link" $waValid
+
+    $poSent = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/$poId/mark-sent" -Session $ownerSession -Body '{"via":"WHATSAPP","note":"Sent smoke WhatsApp message"}'
+    Assert-Step "Mark PO as SENT" ($poSent.Status -eq 200 -and $poSent.Body.status -eq "SENT")
+
+    $rec1Key = "smk-rec1-$smkSuffix"
+    $rec1 = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/$poId/receipts" -Session $ownerSession -Headers @{ "Idempotency-Key" = $rec1Key } -Body (@{
+        challanNumber = "CH-1-$smkSuffix"
+        note          = "Partial smoke receipt"
+        lines         = @(@{ poLineId = $poLineId; quantity = 2 })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Receive partial PO delivery (2 of 5)" ($rec1.Status -eq 201 -and $rec1.Body.poStatus -eq "PARTIALLY_RECEIVED")
+
+    $rec2Key = "smk-rec2-$smkSuffix"
+    $rec2 = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/$poId/receipts" -Session $ownerSession -Headers @{ "Idempotency-Key" = $rec2Key } -Body (@{
+        challanNumber = "CH-2-$smkSuffix"
+        note          = "Final smoke receipt"
+        lines         = @(@{ poLineId = $poLineId; quantity = 3; unitCost = $higherCost; note = "Higher yarn cost on balance batch" })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Receive remaining 3 units at higher cost with variance note" ($rec2.Status -eq 201 -and $rec2.Body.poStatus -eq "RECEIVED")
+
+    $whStockAfterResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/inventory/stock?locationId=$whId&q=TE-100-BLK" -Session $ownerSession
+    $whStockRowAfter = @($whStockAfterResp.Body) | Where-Object { $_.variantId -eq $teVarId } | Select-Object -First 1
+    $teSearchAfter = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=TE-100-BLK&size=5" -Session $ownerSession
+    $teVarAfter = @($teSearchAfter.Body.items) | Where-Object { $_.sku -eq "TE-100-BLK" } | Select-Object -First 1
+    Assert-Step "Verify WH stock +5 and variant current cost updated" (([int]$whStockRowAfter.onHand -eq ($whOnHandBefore + 5)) -and ([decimal]$teVarAfter.costPrice -eq $higherCost))
+
+    $sup2Name = "Smoke Textiles $smkSuffix"
+    $sup2Resp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/suppliers" -Session $ownerSession -Body (@{
+        name             = $sup2Name
+        contactName      = "Farhana Islam"
+        phone            = "01811223355"
+        paymentTermsDays = 15
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Create second smoke supplier (201)" ($sup2Resp.Status -eq 201)
+    $sup2Id = $sup2Resp.Body.id
+
+    $openBal = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/suppliers/$sup2Id/opening-balance" -Session $ownerSession -Body '{"type":"OPENING_PAYABLE","amount":1200.00,"note":"Smoke opening payable"}'
+    Assert-Step "Record opening balance on second supplier" ($openBal.Status -eq 201)
+
+    $payKey = "smk-pay-$smkSuffix"
+    $supPay = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/suppliers/$sup2Id/payments" -Session $ownerSession -Headers @{ "Idempotency-Key" = $payKey } -Body '{"method":"CASH","amount":450.00,"note":"Smoke partial cash payment"}'
+    Assert-Step "Record supplier payment" ($supPay.Status -eq 201)
+
+    $sup2Ledger = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/suppliers/$sup2Id/ledger" -Session $ownerSession
+    $payablesResp = Invoke-ApiJson -Method "Get" -Url ("$base/api/v1/suppliers/payables?q=" + [uri]::EscapeDataString($sup2Name)) -Session $ownerSession
+    $sup2PayRow = @($payablesResp.Body.suppliers) | Where-Object { $_.supplierId -eq $sup2Id } | Select-Object -First 1
+    Assert-Step "Check derived ledger balance (750.00) and payables aging" ($sup2Ledger.Status -eq 200 -and [decimal]$sup2Ledger.Body.currentBalance -eq 750.00 -and $null -ne $sup2PayRow -and [decimal]$sup2PayRow.payable -eq 750.00)
+
+    # Search by product code and name showing both our new supplier and a second supplier
+    $searchCode = if ($teVar.productCode) { [string]$teVar.productCode } else { "TE-100" }
+    $searchName = if ($teVar.productName) { [string]$teVar.productName } else { "Everyday Tee" }
+    $searchByCode = Invoke-ApiJson -Method "Get" -Url ("$base/api/v1/suppliers/search-by-product?q=" + [uri]::EscapeDataString($searchCode)) -Session $ownerSession
+    $searchByName = Invoke-ApiJson -Method "Get" -Url ("$base/api/v1/suppliers/search-by-product?q=" + [uri]::EscapeDataString($searchName)) -Session $ownerSession
+    $codeVar = @($searchByCode.Body.variants) | Where-Object { $_.variantId -eq $teVarId } | Select-Object -First 1
+    $nameVar = @($searchByName.Body.variants) | Where-Object { $_.variantId -eq $teVarId } | Select-Object -First 1
+    $sup1InCode = if ($codeVar) { @($codeVar.suppliers) | Where-Object { $_.supplierId -eq $sup1Id } | Select-Object -First 1 } else { $null }
+    $demoInCode = if ($codeVar) { @($codeVar.suppliers) | Where-Object { $_.supplierName -eq "Dhaka Knitwear Ltd" } | Select-Object -First 1 } else { $null }
+    $sup1InName = if ($nameVar) { @($nameVar.suppliers) | Where-Object { $_.supplierId -eq $sup1Id } | Select-Object -First 1 } else { $null }
+    $demoInName = if ($nameVar) { @($nameVar.suppliers) | Where-Object { $_.supplierName -eq "Dhaka Knitwear Ltd" } | Select-Object -First 1 } else { $null }
+    Assert-Step "Search by product code and name returns both suppliers with right last price" (
+        $null -ne $sup1InCode -and $null -ne $demoInCode -and
+        $null -ne $sup1InName -and $null -ne $demoInName -and
+        [decimal]$sup1InCode.lastUnitCost -eq $higherCost -and
+        [decimal]$sup1InName.lastUnitCost -eq $higherCost
+    )
+
+    $histResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants/$teVarId/purchase-history?page=0&size=10" -Session $ownerSession
+    Assert-Step "Fetch variant purchase history and statistics" ($histResp.Status -eq 200 -and $histResp.Body.items.Count -ge 2 -and [decimal]$histResp.Body.stats.lastUnitCost -eq $higherCost)
+
+    # Restock suggestions & create a SUGGESTION draft PO from them
+    $restockVarId = $restockVar.id
+    $null = Invoke-ApiJson -Method "Put" -Url "$base/api/v1/suppliers/$sup1Id/products/$restockVarId" -Session $ownerSession -Body '{"supplierSku":"SMK-RST","agreedUnitCost":300.00,"preferred":false}'
+    $dmStockResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/inventory/stock?locationId=$dmId&q=$($restockVar.sku)" -Session $ownerSession
+    $dmRow = @($dmStockResp.Body) | Where-Object { $_.variantId -eq $restockVarId } | Select-Object -First 1
+    $dmAvail = if ($dmRow) { [int]$dmRow.available } else { 0 }
+    $polResp = Invoke-ApiJson -Method "Put" -Url "$base/api/v1/inventory/policies" -Session $ownerSession -Body (@{
+        locationId        = $dmId
+        variantId         = $restockVarId
+        reorderPoint      = ($dmAvail + 100)
+        targetStock       = ($dmAvail + 150)
+        onlineSafetyStock = 0
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Ensure reorder policy triggers restock suggestion" ($polResp.Status -eq 200)
+
+    $suggResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/procurement/restock-suggestions?locationId=$dmId" -Session $ownerSession
+    $suggItem = $null
+    $suggSupId = $null
+    foreach ($g in @($suggResp.Body.groups)) {
+        $match = @($g.items) | Where-Object { $_.variantId -eq $restockVarId } | Select-Object -First 1
+        if ($match) {
+            $suggItem = $match
+            $suggSupId = $g.supplierId
+            break
+        }
+    }
+    Assert-Step "Fetch grouped restock suggestions at DM" ($suggResp.Status -eq 200 -and $null -ne $suggItem -and $suggItem.suggestedQuantity -ge 1)
+
+    $suggDraft = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders" -Session $ownerSession -Body (@{
+        supplierId            = $suggSupId
+        destinationLocationId = $dmId
+        source                = "SUGGESTION"
+        note                  = "Smoke suggestion draft $smkSuffix"
+        lines                 = @(@{ variantId = $restockVarId; quantity = [int]$suggItem.suggestedQuantity })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Create draft PO from restock suggestion" ($suggDraft.Status -eq 201 -and $suggDraft.Body.source -eq "SUGGESTION" -and $suggDraft.Body.status -eq "DRAFT")
+
+    $qpVarFinal = if ($qpVar) { $qpVar } else { $restockVar }
+    $qpKey = "smk-qp-$smkSuffix"
+    $qpResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/quick" -Session $ownerSession -Headers @{ "Idempotency-Key" = $qpKey } -Body (@{
+        supplierId            = $sup2Id
+        destinationLocationId = $whId
+        challanNumber         = "QP-CH-$smkSuffix"
+        note                  = "Smoke quick purchase"
+        lines                 = @(@{ variantId = $qpVarFinal.id; quantity = 2; unitCost = 1200.00 })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Run atomic quick purchase (201)" ($qpResp.Status -eq 201 -and $qpResp.Body.purchaseOrder.source -eq "QUICK" -and $qpResp.Body.purchaseOrder.status -eq "RECEIVED")
 
     Write-Host ""
     Write-Host ("All {0} local smoke checks passed." -f $passed) -ForegroundColor Cyan

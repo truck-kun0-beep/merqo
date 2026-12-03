@@ -669,6 +669,55 @@ if (-not $script:SignedIn) {
 }
 
 # ---------------------------------------------------------------------------
+# Step 8d - Read-only Phase 7 suppliers, POs, payables, search, and summary
+# ---------------------------------------------------------------------------
+Write-Head 'Step 8d - Phase 7 procurement endpoints (read-only)'
+
+if (-not $script:SignedIn) {
+    Write-Fail 'cannot check Phase 7 procurement endpoints because login did not succeed'
+} else {
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/suppliers') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /suppliers worked (200)'
+    } else {
+        Write-Fail ('GET /suppliers answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/purchase-orders') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /purchase-orders worked (200)'
+    } else {
+        Write-Fail ('GET /purchase-orders answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/suppliers/payables') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /suppliers/payables worked (200)'
+    } else {
+        Write-Fail ('GET /suppliers/payables answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/suppliers/search-by-product?q=te') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /suppliers/search-by-product?q=te worked (200)'
+    } else {
+        Write-Fail ('GET /suppliers/search-by-product?q=te answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+
+    Invoke-Check -Uri ($FrontendUrl + '/api/v1/procurement/summary') -Session $script:StrictSession
+    if ($script:Status -eq 200) {
+        Write-Pass 'GET /procurement/summary worked (200)'
+    } else {
+        Write-Fail ('GET /procurement/summary answered ' + $script:Status)
+        Write-Info $script:Body
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Step 9 - the sign out works. This is the third POST.
 # ---------------------------------------------------------------------------
 Write-Head 'Step 9 - the sign out works'

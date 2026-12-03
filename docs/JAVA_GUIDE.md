@@ -1203,3 +1203,140 @@ classDiagram
    **A:** Routing every status transition through `applyStatus` guarantees identical locking (`Shipment` then `Order`), `ShipmentStatusProgression` monotonic rules (ignoring duplicates, rejecting regressions), `OrderShipmentSync` order transitions, warehouse stock fulfillment (`ONLINE_SHIPMENT`) on `SHIPPED`, and idempotent `AUTO_DELIVERY` `CodCollection` creation on `DELIVERED`.
 4. **Q: What pattern decouples shipping domain logic from Pathao and Steadfast API formats?**  
    **A:** **Strategy + Registry**: `CourierProvider` (`MockCourierAdapter`, `PathaoAdapter`, `SteadfastAdapter`) and `CourierStatusMapper` (`PathaoStatusMapper`, `SteadfastStatusMapper`, `MockStatusMapper`) plug into `CourierProviderRegistry`, while domain policies (`AddressMatcher`, `DeliveryCollectionPolicy`, `ShipmentStatusProgression`, `ShipmentReturnRules`, `StaleShipmentPolicy`) are pure framework-free Java.
+
+---
+
+## 13. Phase 7 Procurement, Receiving & Supplier Ledger (`com.merqo.procurement`)
+
+Phase 7 cleanly separates stateless procurement, receiving, ledger, aging, and search rules (`com.merqo.procurement.domain`) from JPA entities/repositories (`com.merqo.procurement.persistence`) and transactional Spring orchestration (`com.merqo.procurement`).
+
+### 13.1 Procurement Domain Classes (`com.merqo.procurement.domain` — framework-free)
+
+| Class | Responsibility in one line | The OOP concept it shows |
+| --- | --- | --- |
+| `ContactLinks` | Builds `callUrl` (`tel:...`) and `whatsappUrl` (`https://wa.me/880...`) from raw phone and optional WhatsApp field, falling back to phone only if mobile-valid. | **Encapsulation & Pure Function**: phone cleanup and fallback rules live in one deterministic value builder (`ContactLinks.Links`). |
+| `PurchaseMessageBuilder` | Formats supplier WhatsApp/call order text grouped deterministically with optional prices and truncates items (`+N more items, see PO ...`) to keep encoded URLs under 1,800 chars. | **Builder / Immutable Output Record** (`MessageOutput`) & **Pure Function**. |
+| `PurchaseOrderStatus` | Closed 7-state lifecycle (`DRAFT`, `APPROVED`, `SENT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CLOSED_SHORT`, `CANCELLED`) answering `isOnOrder()`, `isEditable()`, `isReceivable()`, `isCancellable()`, `isTerminal()`. | **Enums with Behaviour**: eliminates duplicated status-set checks across services and repositories. |
+| `PurchaseOrderTransitions` | Defines the single PO transition matrix (`APPROVED`/`SENT`/`PARTIALLY_RECEIVED` receivable; cancel blocked once received) and throws `INVALID_TRANSITION`. | **State Pattern as a Table & Fail Fast**. |
+| `PoApprovalPolicy` | Enforces `OWNER` or `PO_APPROVE` authority and blocks non-owner creator self-approval (`SELF_APPROVAL_NOT_ALLOWED`) unless `procurement.require_po_approval=false` for `PO_CREATE`. | **Policy Pattern & Pure Function**. |
+| `PurchaseOrderValidator` | Validates draft PO headers & lines: active supplier/location/variants, 1–100 lines, no duplicate variants (`PO_LINE_INVALID`), positive integer quantities, non-negative costs. | **Single Responsibility & Fail Fast**. |
+| `ReceivingRules` | Enforces positive qty up to `outstanding + floor(ordered * tolerance%)` (`RECEIPT_EXCEEDS_ORDERED`), mandatory line notes for over-receipt and price variance (`PRICE_VARIANCE_NOTE_REQUIRED`), and next PO status (`PARTIALLY_RECEIVED` vs `RECEIVED`). | **Policy Pattern & Pure Function**. |
+| `ReceiptValuation` | Computes line value (`Money(unitCost) * quantity`) and total receipt value strictly through `Money` (`BigDecimal` scale 2, `HALF_UP`, never `double`). | **Value Object Arithmetic Delegation**. |
+| `LedgerEntryType` | 6 immutable ledger types (`PURCHASE`, `PAYMENT`, `ADJUSTMENT_DEBIT`, `ADJUSTMENT_CREDIT`, `OPENING_PAYABLE`, `OPENING_ADVANCE`) each carrying its arithmetic sign (`+1` or `-1`). | **Enums with Behaviour**. |
+| `SupplierPaymentMethod` | Payment instruments (`CASH`, `BANK`, `BKASH`, `NAGAD`, `OTHER`) specifying whether an uppercased 4–30 char reference is required. | **Enums with Behaviour**. |
+| `SupplierBalance` | Derives net balance from signed positive ledger rows and exposes `payable()` (positive balance) and `advance()` (credit balance). | **Immutable Value Object & Derived State**. |
+| `SupplierPaymentRules` | Validates positive payment amount, instrument reference rules, `CardNumberGuard` PAN rejection (`CARD_NUMBER_REJECTED`), and mandatory note when payment exceeds current payable (`PAYMENT_NOTE_REQUIRED`). | **Policy Pattern & Pure Function**. |
+| `OpeningBalanceRules` | Restricts opening balance creation strictly to the owner, once per supplier, only when ledger has zero prior entries, with a required non-blank note (`OPENING_BALANCE_NOT_ALLOWED`). | **Policy Pattern & Fail Fast**. |
+| `PayableAging` | Assigns due dates (`entryDate + paymentTermsDays`), applies all credits FIFO against oldest-due bills first, and buckets unpaid amounts at a Dhaka `Clock` date into `NOT_DUE`, `OVERDUE_1_30`, `OVERDUE_31_60`, `OVERDUE_61_PLUS`, plus leftover advance. | **Algorithm Strategy & Pure Function**. |
+| `PurchaseHistoryStats` | Computes last purchase, min, max, quantity-weighted average (`sum(qty * cost) / sum(qty)` rounded via `Money`), total qty, and purchase count; handles empty lists safely. | **Static Factory & Immutable Statistics Record**. |
+| `PriceChange` & `SupplierPriceRisePolicy` | Computes percentage price change against previous receipt of same variant+supplier (`null` if none/zero previous) and flags rises exceeding `threshold.supplier_price_rise_percent`. | **Policy Pattern & Pure Function**. |
+| `RestockSuggester` | Computes deterministic low-stock replenishment (`available + onOrder <= reorderPoint`) using explicit policy or Phase 2 default setting and target fallback `2 * reorderPoint`. | **Strategy / Deterministic Calculation & Pure Function**. |
+| `ProcurementVisibility` | Encapsulates `canSeePurchaseMoney` (`OWNER` or `PO_CREATE`/`PO_APPROVE`/`SUPPLIER_PAYMENT_RECORD`) and `canSeeLedger` (`OWNER` or `SUPPLIER_PAYMENT_RECORD`). | **Encapsulation & Single Responsibility**. |
+| `ProcurementRuleException` | Domain exception wrapping `HttpStatus`, stable `ErrorCodes` string, and message without framework coupling inside domain classes. | **Inheritance (`BusinessException` integration) & Abstraction**. |
+
+### 13.2 Procurement Services, Guards & Persistence (`com.merqo.procurement`, `com.merqo.demo`)
+
+| Class | Responsibility in one line | The OOP concept it shows |
+| --- | --- | --- |
+| `SupplierController` & `SupplierService` | Manage suppliers, categories, variant product links (partial unique preferred replacement), contact URLs, and ledger-safe deactivation checks (`SUPPLIER_HAS_BALANCE`, `SUPPLIER_HAS_OPEN_ORDERS`). | **Thin Controller, Fail Fast & Encapsulation**. |
+| `OpenPurchaseOrderVariantGuard` & `OpenPurchaseOrderLocationGuard` | Implement Phase 1/2 `VariantDeactivationGuard` and `LocationDeactivationGuard` to block deactivating variants or destination locations tied to open POs (`APPROVED`, `SENT`, `PARTIALLY_RECEIVED`). | **Strategy & Open/Closed Principle** (Spring-discovered plugins). |
+| `PurchaseOrderController` & `PurchaseOrderService` | Draft PO creation/editing (`DRAFT`-only), cost prefill precedence, approval (`PoApprovalPolicy`), mark-sent, cancel, close-short, WhatsApp message link generation, receive-only PO visibility, and quick-purchase composition (`createDraftInternal` for demo seeding). | **Orchestration, Delegation & Visibility Filtering**. |
+| `GoodsReceiptController` & `ReceivingService` | Locks PO row, validates `ReceivingRules`, enforces `Idempotency-Key` & `DUPLICATE_SUPPLIER_INVOICE`, calls `InventoryService.receive` (`PURCHASE_RECEIPT`) in `variantId` order, writes `VariantCostHistory` (`PURCHASE`) only on cost changes, posts `PURCHASE` ledger row, and advances PO status. | **Facade, Transaction Boundary & Pessimistic Locking**. |
+| `SupplierLedgerController` & `SupplierLedgerService` | Records idempotent payments, adjustments (`DEBIT`/`CREDIT`), and owner-only opening balances; returns newest-first running ledger balances and company FIFO payables aging (`PayableAging`). | **Append-Only Ledger & Derived Query Computation**. |
+| `ProcurementController` & `ProcurementSearchService` | Exposes `search-by-product`, per-variant & per-supplier `purchase-history` + 50-point trend, location-scoped `restock-suggestions`, and `/procurement/summary`. | **Aggregation Service & Visibility Gating**. |
+| `ProcurementFormatting` | Shared server formatting and `Asia/Dhaka` date-window helpers across procurement services. | **Single Responsibility Helper**. |
+| `Supplier`, `SupplierCategory`, `SupplierVariant`, `PurchaseOrder`, `PurchaseOrderLine`, `PurchaseOrderStatusHistory`, `GoodsReceipt`, `GoodsReceiptLine`, `SupplierLedgerEntry` + repositories | JPA persistence layer backing `V12__procurement.sql`; append-only repositories omit update/delete methods alongside DB triggers. | **Interface as Guard, Snapshots & Entity Composition**. |
+| `DemoProcurementContributor` | Seeds 6 suppliers (1 inactive), 15 product links, 15 multi-location POs across 90 days in all 7 statuses, back-dated receipts with price changes strictly older than Phase 2 costs, opening balances, payments, and adjustment (`DEMO_MODE=true`). | **Strategy (`DemoDataContributor`) & Idempotent Seeder**. |
+
+### 13.3 Procurement Class Diagram
+
+```mermaid
+classDiagram
+    class SupplierController
+    class PurchaseOrderController
+    class GoodsReceiptController
+    class SupplierLedgerController
+    class ProcurementController
+
+    class SupplierService
+    class PurchaseOrderService
+    class ReceivingService
+    class SupplierLedgerService
+    class ProcurementSearchService
+
+    class ProcurementVisibility
+    class ContactLinks
+    class PurchaseMessageBuilder
+    class PurchaseOrderTransitions
+    class PoApprovalPolicy
+    class PurchaseOrderValidator
+    class ReceivingRules
+    class ReceiptValuation
+    class SupplierPaymentRules
+    class OpeningBalanceRules
+    class PayableAging
+    class PurchaseHistoryStats
+    class RestockSuggester
+
+    class InventoryService {
+        <<interface>>
+        +receive(InventoryCommand) StockMovement
+    }
+    class VariantDeactivationGuard {
+        <<interface>>
+    }
+    class OpenPurchaseOrderVariantGuard
+    class AuditService
+
+    SupplierController --> SupplierService
+    PurchaseOrderController --> PurchaseOrderService
+    GoodsReceiptController --> ReceivingService
+    SupplierLedgerController --> SupplierLedgerService
+    ProcurementController --> ProcurementSearchService
+
+    SupplierService --> ContactLinks
+    SupplierService --> ProcurementVisibility
+    SupplierService --> AuditService
+
+    PurchaseOrderService --> PurchaseOrderTransitions
+    PurchaseOrderService --> PoApprovalPolicy
+    PurchaseOrderService --> PurchaseOrderValidator
+    PurchaseOrderService --> PurchaseMessageBuilder
+    PurchaseOrderService --> ReceivingService : quickPurchase
+    PurchaseOrderService --> ProcurementVisibility
+
+    ReceivingService --> ReceivingRules
+    ReceivingService --> ReceiptValuation
+    ReceivingService --> InventoryService
+    ReceivingService --> AuditService
+
+    SupplierLedgerService --> SupplierPaymentRules
+    SupplierLedgerService --> OpeningBalanceRules
+    SupplierLedgerService --> PayableAging
+    SupplierLedgerService --> ProcurementVisibility
+
+    ProcurementSearchService --> PurchaseHistoryStats
+    ProcurementSearchService --> RestockSuggester
+    ProcurementSearchService --> ProcurementVisibility
+
+    VariantDeactivationGuard <|.. OpenPurchaseOrderVariantGuard
+```
+
+### 13.4 Phase 7 Viva Questions & Answers
+
+1. **Q: Why is the supplier balance derived from a ledger instead of stored?**  
+   **A:** A stored `balance` column on `suppliers` can drift out of sync whenever a concurrent receipt, payment, credit adjustment, or opening entry runs or fails mid-way. `supplier_ledger_entries` is append-only under a PostgreSQL trigger, so `SupplierBalance` derives `balance = sum(signedAmount)` deterministically from immutable rows — the balance and running history can never disagree.
+2. **Q: How do you stop the same delivery being received twice?**  
+   **A:** Three coordinated layers work together: (a) an explicit `Idempotency-Key` header checked together with a SHA-256 `request_hash` (`ux_goods_receipts_po_idempotency`) so retries return the original receipt and modified bodies return `409 IDEMPOTENCY_CONFLICT`; (b) a per-supplier unique partial index `ux_goods_receipts_supplier_challan` rejecting duplicate challan numbers with `409 DUPLICATE_SUPPLIER_INVOICE`; and (c) pessimistic `SELECT ... FOR UPDATE` locking on the PO header during receive so two racing requests with different keys serialize cleanly and the second fails `RECEIPT_EXCEEDS_ORDERED`.
+3. **Q: Why does receiving write cost history only when the price changed?**  
+   **A:** `variant_cost_history` is an append-only history of effective unit-cost transitions, whose newest row defines current cost under Merqo's latest-cost method. Appending duplicate `PURCHASE` rows whenever repeated receipts match the existing cost creates noisy logs without new pricing information, whereas writing only on difference records meaningful cost shifts while `goods_receipt_lines` preserves every receipt's exact snapshot.
+4. **Q: How does `PayableAging` apply payments?**  
+   **A:** `PayableAging` treats `PURCHASE`, `ADJUSTMENT_DEBIT`, and `OPENING_PAYABLE` rows as bills sorted oldest-due first (`dueDate = entryDate + supplier.paymentTermsDays`), pools all `PAYMENT`, `ADJUSTMENT_CREDIT`, and `OPENING_ADVANCE` amounts chronologically as credits, and allocates credits **FIFO** to extinguish the oldest bills first. Any unpaid remainder per bill is bucketed as `NOT_DUE`, `OVERDUE_1_30`, `OVERDUE_31_60`, or `OVERDUE_61_PLUS` relative to `BusinessTime.today(clock)` (`Asia/Dhaka`), and surplus credit becomes `advance`.
+5. **Q: What is the Strategy or State in `PurchaseOrderTransitions`?**  
+   **A:** `PurchaseOrderTransitions` implements the **State pattern as an immutable transition table**: an explicit map from each `PurchaseOrderStatus` to its allowed successor states (`DRAFT -> APPROVED/CANCELLED`, `APPROVED -> SENT/PARTIALLY_RECEIVED/RECEIVED/CANCELLED`, `SENT -> PARTIALLY_RECEIVED/RECEIVED/CANCELLED`, `PARTIALLY_RECEIVED -> RECEIVED/CLOSED_SHORT`), paired with cohesive status predicates (`isOnOrder()`, `isEditable()`, `isReceivable()`, `isCancellable()`, `isTerminal()`). Services never scatter `if/switch` state checks; invalid jumps fail fast with `409 INVALID_TRANSITION`.
+6. **Q: Why can a warehouse user receive goods but not see prices?**  
+   **A:** Warehouse receiving requires verifying physical piece counts (`PO_RECEIVE` at destination), whereas supplier pricing is sensitive margin/cost data (`ProcurementVisibility.canSeePurchaseMoney`). Separating `PO_RECEIVE` from `PO_CREATE`/`PO_APPROVE`/`SUPPLIER_PAYMENT_RECORD` lets warehouse staff list receivable POs at their assigned location, scan barcodes, and increase stock at the PO's recorded price without ever receiving `unitCost`, `lineTotal`, or `totalAmount` JSON keys.
+7. **Q: How is the weighted average cost computed and why is it not stored?**  
+   **A:** `PurchaseHistoryStats` computes `sum(quantity * unitCost) / sum(quantity)` in exact `BigDecimal` (`Money` HALF_UP rounding on final result) over immutable `goods_receipt_lines`. Storing a cached average on the variant would duplicate derived math across deliveries; computing it from receipt history keeps current latest cost (`variant_cost_history`) separate from multi-supplier historical comparison.
+8. **Q: Why is a restock suggestion deterministic and not AI?**  
+   **A:** Storekeepers must audit why an order quantity was proposed. `RestockSuggester` evaluates a transparent arithmetic rule — `available + onOrder <= reorderPoint`, suggesting `max(1, target - (available + onOrder))` (falling back to `2 * reorderPoint` when target is unset) — using live database stock, approved open PO quantities (`onOrder`), and `inventory.default_reorder_point`, so identical inputs always yield the identical suggestion with zero black-box variance.

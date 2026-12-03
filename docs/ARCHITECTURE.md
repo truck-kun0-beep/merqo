@@ -491,8 +491,10 @@ backend/src/main/resources/db/migration/
 ├── V2__access_control_and_auth.sql
 ├── V3__seed_permission_templates.sql
 ├── V4__catalog_inventory_and_transfers.sql
-├── V5__stock_movement_sequence.sql
-└── V6__pos_sales_sessions_and_returns.sql
+├── V9__shipping_and_returns.sql
+├── V10__pos_idempotency_and_hardening.sql
+├── V11__partial_delivery_returns.sql
+└── V12__procurement.sql
 ```
 
 Every later prompt adds `V5__...` and so on. A migration is never
@@ -673,3 +675,13 @@ the prompts that need them arrive.
 - **No DB locks across courier HTTP calls:** `ShipmentBookingService.book` executes three explicit `TransactionTemplate` boundaries: validate & insert `courier_booking_attempts` (`REQUESTED`), release DB connection for the courier HTTP call, then save `shipments` + `shipment_events` (`SUCCEEDED`) or `FAILED` / `UNKNOWN`.
 - **Single tracking path (`ShipmentTrackingService.applyStatus`):** Shared by `ShipmentStatusPoller` (PostgreSQL `pg_try_advisory_lock(600001)` honoring `shipping.status_poll_minutes`), rate-limited manual `/refresh` (30s cooldown), and audited manual status overrides: enforces `ShipmentStatusProgression`, transitions orders (`READY_TO_SHIP -> SHIPPED -> DELIVERED / REFUSED`), fulfills reserved stock (`MovementType.ONLINE_SHIPMENT`) on `SHIPPED`, and writes `AUTO_DELIVERY` `cod_collections` on `DELIVERED`.
 - **Append-only shipping & return ledgers (`V9`, `V11`):** `shipments`, `shipment_events`, `shipment_return_receipts`, `shipment_return_closures`, and `shipment_partial_returns` all enforce immutability via `merqo_reject_append_only_mutation()`. Operational state (`courier_booking_attempts`, `courier_locations`, `mock_courier_state`) is documented mutable state.
+
+---
+
+## 14. Phase 7 Suppliers, Purchase Orders, Receiving & Supplier Ledger (`com.merqo.procurement`)
+
+- **Modular packaging:** All Phase 7 domain policies (`com.merqo.procurement.domain`), persistence (`com.merqo.procurement.persistence`), controllers (`SupplierController`, `PurchaseOrderController`, `GoodsReceiptController`, `SupplierLedgerController`, `ProcurementController`), and services (`SupplierService`, `PurchaseOrderService`, `ReceivingService`, `SupplierLedgerService`, `ProcurementSearchService`) live cleanly in the `procurement` package without direct cross-module repository calls.
+- **Single stock mutation door:** Receiving increases stock exclusively via `InventoryService.receive` (`MovementType.PURCHASE_RECEIPT`, reference type `GOODS_RECEIPT`) in deterministic `variantId` lock order (`OpenPurchaseOrderVariantGuard` and `OpenPurchaseOrderLocationGuard` also plug into Phase 1/2 deactivation checks).
+- **Four append-only tables (`V12`):** `purchase_order_status_history`, `goods_receipts`, `goods_receipt_lines`, and `supplier_ledger_entries` all reuse `merqo_reject_append_only_mutation()` and expose zero repository mutation/delete methods.
+- **Derived state & strict money visibility:** Supplier balances, FIFO payables aging, received/outstanding PO quantities, on-order counts, weighted average purchase prices, price-change percentages, and restock suggestions are always derived, never stored. `ProcurementVisibility` ensures unit costs, totals, price statistics, and agreed prices are absent (not zero) unless `canSeePurchaseMoney` holds, while ledger/aging operations require `canSeeLedger`.
+- **Server clocks & frontend integration:** HTTP endpoints stamp server `Clock` / `Asia/Dhaka` business dates (never accepting client back-dating; internal demo hook reserved for `DemoProcurementContributor`), reuse `Idempotency-Key` headers on retryable writes, and surface Suppliers, "Who supplies this?" + SVG price trends, Payables aging, Purchase Orders, Scan-to-receive, Restock Suggestions, Quick Purchase, and Overview count cards behind Vite/Pages same-origin routing.

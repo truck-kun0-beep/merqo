@@ -376,3 +376,29 @@ Manual parcel refresh is rate-limited to once every 30 seconds per shipment to p
 ### `409 COURIER_NOT_CONFIGURED` in `COURIER_MODE=live`
 
 Environment variables for the chosen courier (`PATHAO_*` or `STEADFAST_*`) are missing or incomplete. Run `scripts\courier-probe.bat` to verify variable presence without printing secrets, or record the consignment manually with **Enter manual consignment**.
+
+---
+
+## 9. Procurement, Receiving & Supplier Ledger Errors
+
+### `409 SUPPLIER_HAS_BALANCE` or `409 SUPPLIER_HAS_OPEN_ORDERS` when deactivating a supplier
+
+A supplier cannot be deactivated while holding a non-zero ledger balance or any open PO (`APPROVED`, `SENT`, `PARTIALLY_RECEIVED`). Receive or cancel/close short any open POs and record a payment or credit adjustment so the balance reaches `0.00` before deactivating.
+
+### `403 SELF_APPROVAL_NOT_ALLOWED` on `POST /purchase-orders/{id}/approve`
+
+Non-owners cannot approve a draft PO they created when `procurement.require_po_approval=true`. Ask another `PO_APPROVE` holder or the owner to approve it, or disable the setting under **Settings → Procurement** if self-approval is intended for `PO_CREATE` holders.
+
+### `422 PRICE_VARIANCE_NOTE_REQUIRED` or `409 RECEIPT_EXCEEDS_ORDERED` on receiving
+
+- When a `PO_APPROVE` / owner user overrides a line unit cost by more than `procurement.price_variance_percent` (default `5%`), enter an explanatory **Line note**.
+- Quantities above `outstanding` require a line note and are capped at `ordered + floor(ordered * procurement.over_receipt_tolerance_percent / 100)` (default `10%`). Non-approvers always receive at the PO price without overriding cost.
+
+### `409 DUPLICATE_SUPPLIER_INVOICE` or `422 PAYMENT_NOTE_REQUIRED`
+
+- Supplier challan/invoice numbers must be unique per supplier (`ux_goods_receipts_supplier_challan`). Check existing receipts on the PO or supplier before submitting.
+- Overpaying a supplier (creating/increasing an advance) requires an explanatory note (`PAYMENT_NOTE_REQUIRED`), and card PAN patterns are rejected in challans/notes/references (`CARD_NUMBER_REJECTED`).
+
+### No WhatsApp button appears on a supplier or PO message dialog
+
+WhatsApp `wa.me` links only appear when a valid mobile number (or explicit WhatsApp number) is normalized to international `8801...` digits (`ContactLinks`). Landline numbers get a `tel:` **Call supplier** link only, and the user can click **Copy message** to paste the generated text manually.

@@ -689,3 +689,59 @@ scripts now report the same thing about the same deployment.
 **Decision:** Return-to-origin inspection (`ShipmentReturnService`) handles `REFUSED` (failed delivery returning to sender) and unresolved `PARTIAL_DELIVERED` parcels resolved at delivery. Completed `DELIVERED` online orders do not accept post-delivery customer return requests in Phase 6.
 
 **Reason:** scoped out of Phase 6 alongside supplier purchasing and cost/delivery-charge accounting.
+
+---
+
+## A52 - Latest-Cost Method Retained; Weighted Average Derived for Comparison
+
+**Decision:** Merqo continues to determine current variant cost (`InventoryService`, `CatalogService`, Phase 3 POS cost snapshot) from the newest `variant_cost_history` row (latest-cost method). Phase 7 appends a `PURCHASE` cost-history row **only** when a goods receipt unit cost differs from the variant's current cost, while `PurchaseHistoryStats` derives quantity-weighted average unit cost across historical receipts for display in supplier search and purchase history.
+
+**Reason:** keeps one authoritative cost valuation model across POS and inventory while giving buyers full historical weighted-average comparison without storing derived numbers.
+
+---
+
+## A53 - No API Back-Dating; Demo History Strictly Internal
+
+**Decision:** Goods receipt timestamps (`received_at`) and supplier ledger business dates (`entry_date`) are always stamped from the server `Clock` (`BusinessTime.today` in `Asia/Dhaka` for ledger dates). No HTTP controller accepts a client-supplied date/timestamp for receipts or ledger entries. Only internal helper methods (`PurchaseOrderService.createDraftInternal`, `ReceivingService`, `SupplierLedgerService` package/demo hooks) accept explicit `Instant` values for `DemoProcurementContributor` (`DEMO_MODE=true`).
+
+**Reason:** prevents back-dated tampering with aging buckets, cost timelines, or financial periods while enabling realistic 90-day demo data.
+
+---
+
+## A54 - Supplier Returns Handled via Adjustment Credit + Stock Adjustment
+
+**Decision:** Returning defective or excess stock to a supplier is not a dedicated stock document in Phase 7. Operators record an `ADJUSTMENT_CREDIT` on the supplier ledger alongside a Phase 2 stock adjustment (`StockService.createAdjustment`).
+
+**Reason:** explicitly scoped out of Phase 7 (`PHASE7_SPEC.md` section 2).
+
+---
+
+## A55 - Supplier Advance Overpayments Allowed with Mandatory Note
+
+**Decision:** Paying a supplier more than the current payable balance is permitted and moves the derived supplier balance negative (an **advance**). `SupplierPaymentRules` requires a non-blank explanatory `note` (`422 PAYMENT_NOTE_REQUIRED`) whenever the payment creates or increases an advance.
+
+**Reason:** advance deposits to garment factories and mills are routine in Bangladesh, but require a written audit reason to prevent accidental overpayments.
+
+---
+
+## A56 - Receipt Pricing, Cost Override Authority & Variance Tolerance
+
+**Decision:** Goods receipts default to each PO line's unit cost. Only the owner or a `PO_APPROVE` holder may override a line `unitCost` during receiving (others' unit-cost overrides are ignored or rejected). When an override differs from the PO line price by more than `procurement.price_variance_percent` (default `5%`), an explanatory line note is mandatory (`422 PRICE_VARIANCE_NOTE_REQUIRED`).
+
+**Reason:** warehouse receivers count physical stock without altering financial pricing or seeing purchase money (`ProcurementVisibility`), while approvers can record urgent supplier price changes with an audit trail.
+
+---
+
+## A57 - Over-Receipt Tolerance, Unique Supplier Challans & Opening Balance Rules
+
+**Decision:** Receiving accepts up to `ordered + floor(ordered * procurement.over_receipt_tolerance_percent / 100)` (default `10%`, `409 RECEIPT_EXCEEDS_ORDERED` above), requiring an explanatory line note for any quantity above `outstanding`. Each non-null supplier `challan_number` is unique per supplier (`ux_goods_receipts_supplier_challan`, `409 DUPLICATE_SUPPLIER_INVOICE`). Opening balances (`OPENING_PAYABLE` / `OPENING_ADVANCE`) may be recorded **only by the owner**, once per supplier, only on an empty ledger, with a required note (`OPENING_BALANCE_NOT_ALLOWED`).
+
+**Reason:** stops duplicate supplier invoice billing and enforces clean initial ledger cutover.
+
+---
+
+## A58 - Single-Level PO Approval, Links-Only WhatsApp, Quick Purchase Composition & FIFO Aging
+
+**Decision:** Purchase orders use at most a single approval step (`DRAFT -> APPROVED`), controlled by `PoApprovalPolicy` (`procurement.require_po_approval`, blocking non-owner self-approval with `403 SELF_APPROVAL_NOT_ALLOWED`). Supplier notifications generate `tel:` and `https://wa.me/...` links (URL length kept under 1,800 characters via deterministic item truncation) with zero automated WhatsApp/SMS/email dispatch. `POST /api/v1/purchase-orders/quick` atomically composes `PurchaseOrderService` and `ReceivingService` in one transaction without duplicating logic. `PayableAging` assigns due dates using `entry_date + payment_terms_days` (`0` if unset) and applies all credits (`PAYMENT`, `ADJUSTMENT_CREDIT`, `OPENING_ADVANCE`) FIFO to the oldest-due bills first.
+
+**Reason:** satisfies every Phase 7 workflow rule cleanly while remaining explainable in viva and free of external messaging infrastructure.

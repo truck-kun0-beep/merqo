@@ -231,6 +231,23 @@ export default function AppShell() {
           label: 'Payables',
           visible: user?.accountType === 'OWNER' || can('SUPPLIER_PAYMENT_RECORD'),
         },
+        {
+          to: '/purchase-orders',
+          label: 'Purchase orders',
+          visible: can('SUPPLIER_VIEW') || can('PO_RECEIVE'),
+        },
+        {
+          to: '/procurement/restock-suggestions',
+          label: 'Restock suggestions',
+          visible: can('PO_CREATE') && can('INVENTORY_VIEW'),
+        },
+        {
+          to: '/purchase-orders/quick',
+          label: 'Quick purchase',
+          visible:
+            user?.accountType === 'OWNER' ||
+            (can('PO_CREATE') && can('PO_APPROVE') && can('PO_RECEIVE')),
+        },
       ],
     },
     {

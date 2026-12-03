@@ -22,7 +22,7 @@ Branch: `main`
 - [x] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
 - [x] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
 - [x] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
-- [ ] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
+- [x] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
 - [ ] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
 
 ## Acceptance Checklist (Section 9)
@@ -38,7 +38,7 @@ Branch: `main`
 - [x] Four append-only tables with triggers and no update or delete path; derived values are not stored.
 - [x] Concurrency tests and invariants pass.
 - [x] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
-- [ ] Frontend screens exist, tests green, lint and build clean.
+- [x] Frontend screens exist, tests green, lint and build clean.
 - [ ] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
 - [ ] Full suite green from a clean database, Spotless clean, docs updated, migration Supabase-compatible, pushed and live-checked (or the exact failure recorded).
 
@@ -136,4 +136,20 @@ Branch: `main`
   - `SuppliersPage.tsx`, `SupplierDetailPage.tsx` (Profile, Products with `ScanInput`, Purchase history, Purchase orders, permission-gated Ledger), `SupplierSearchPage.tsx` + `SupplierSearchPanel.tsx`, `PayablesPage.tsx`, plus `ProductsPage.tsx` search panel and `ProductDetailPage.tsx` (`VariantPurchaseHistoryPanel.tsx`).
 - **Tests & Build**: `Phase7Part1.test.tsx` (6 tests) — **22 files, 105 tests passed** (`vitest run`), `eslint` clean, `tsc -b && vite build` clean.
 
-**NEXT STEP:** Slice J — Frontend part 2: Purchase orders list, PO editor, PO detail + message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, sidebar gating, and `Phase7Part2.test.tsx`.
+### Slice J — Frontend part 2 (POs, Receiving, Restock Suggestions, Quick Purchase & Overview)
+
+- **Helpers & Shared UI**:
+  - `frontend/src/lib/poMath.ts`: integer minor-unit arithmetic (`computePoLineTotalMinor`, `computePoOrderTotalMinor`, `formatMinorAsDecimal`), `maxReceivableForLine`, and `exceedsPriceVarianceThreshold`.
+  - `frontend/src/components/ui/StatusPill.tsx`: status badges for `DRAFT`, `SENT`, and `CLOSED_SHORT`.
+  - `frontend/src/api/procurement.ts`: Purchase order, message builder, goods receiving, quick purchase, restock suggestions, and procurement summary types and API calls.
+- **Screens & Wiring**:
+  - `PurchaseOrdersPage.tsx` (status tabs, supplier/destination/date/search filters, receive-only no-money layout).
+  - `PurchaseOrderEditorPage.tsx` (`ScanInput` barcode line addition, variant search, prefilled costs when allowed, live minor-unit totals, draft editing).
+  - `PurchaseOrderDetailPage.tsx` (status timeline, approve, message dialog with `includePrices` toggle / `Open WhatsApp` / `Copy message` / `Call supplier`, mark sent, cancel with reason, close short, goods receipts list).
+  - `PurchaseOrderReceivePage.tsx` (barcode `ScanInput` scan-to-line increment by 1, tolerance max validation, over-outstanding note requirement, `PO_APPROVE`-gated cost override with variance note prompt, retry-safe `Idempotency-Key`, receipt confirmation).
+  - `RestockSuggestionsPage.tsx` (location filter, supplier-grouped table, unassigned items banner, `Create draft orders` creating one draft PO per supplier).
+  - `QuickPurchasePage.tsx` (atomic PO + approve + full receive with `Idempotency-Key` retry support).
+  - `HomePage.tsx` (permission-gated `"Purchase orders awaiting approval"` and `"Suppliers overdue"` count cards with financial KPI cards left `—`), `AppShell.tsx` (permission-gated nav items), `App.tsx` (Phase 7 PO & restock routes).
+- **Tests & Build**: `Phase7Part2.test.tsx` (6 tests) — **23 files, 111 tests passed** (`vitest run`), `eslint` clean, `tsc -b && vite build` clean.
+
+**NEXT STEP:** Slice K — Extend `scripts/smoke-local.ps1` and `scripts/check-live.ps1`, run local smoke test, audit `V12__procurement.sql` Supabase compatibility, update all 6 documentation files, run clean-DB `scripts\run-tests.bat` + Spotless, commit, push to `origin/main`, and run `scripts\check-live.ps1`.

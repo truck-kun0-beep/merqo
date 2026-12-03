@@ -33,6 +33,12 @@ import SuppliersPage from './pages/SuppliersPage'
 import SupplierDetailPage from './pages/SupplierDetailPage'
 import SupplierSearchPage from './pages/SupplierSearchPage'
 import PayablesPage from './pages/PayablesPage'
+import PurchaseOrdersPage from './pages/PurchaseOrdersPage'
+import PurchaseOrderEditorPage from './pages/PurchaseOrderEditorPage'
+import PurchaseOrderDetailPage from './pages/PurchaseOrderDetailPage'
+import PurchaseOrderReceivePage from './pages/PurchaseOrderReceivePage'
+import RestockSuggestionsPage from './pages/RestockSuggestionsPage'
+import QuickPurchasePage from './pages/QuickPurchasePage'
 import DevReceiptPreviewPage from './pages/DevReceiptPreviewPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RequireSession, { RequireSignedOut } from './session/RequireSession'
@@ -177,6 +183,62 @@ export default function App() {
           element={
             <RequireSession permission="SUPPLIER_VIEW">
               <SupplierDetailPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders"
+          element={
+            <RequireSession anyPermission={['SUPPLIER_VIEW', 'PO_RECEIVE']}>
+              <PurchaseOrdersPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders/new"
+          element={
+            <RequireSession permission="PO_CREATE">
+              <PurchaseOrderEditorPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders/quick"
+          element={
+            <RequireSession permission="PO_CREATE">
+              <QuickPurchasePage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders/:id"
+          element={
+            <RequireSession anyPermission={['SUPPLIER_VIEW', 'PO_RECEIVE']}>
+              <PurchaseOrderDetailPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders/:id/edit"
+          element={
+            <RequireSession permission="PO_CREATE">
+              <PurchaseOrderEditorPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="purchase-orders/:id/receive"
+          element={
+            <RequireSession permission="PO_RECEIVE">
+              <PurchaseOrderReceivePage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="procurement/restock-suggestions"
+          element={
+            <RequireSession permission="PO_CREATE">
+              <RestockSuggestionsPage />
             </RequireSession>
           }
         />

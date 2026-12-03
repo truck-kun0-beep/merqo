@@ -50,6 +50,9 @@ const STATUS_MAP: Record<string, { label: string; tone: BadgeTone }> = {
   SHORT: { label: 'Short', tone: 'danger' },
   UP: { label: 'Up', tone: 'success' },
   DOWN: { label: 'Down', tone: 'danger' },
+  DRAFT: { label: 'Draft', tone: 'neutral' },
+  SENT: { label: 'Sent', tone: 'info' },
+  CLOSED_SHORT: { label: 'Closed short', tone: 'danger' },
 }
 
 export interface StatusPillProps {

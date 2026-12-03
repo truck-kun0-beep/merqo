@@ -5,6 +5,7 @@ import { fetchLocations } from '../api/business'
 import { fetchOrderCounts } from '../api/orders'
 import { fetchPendingPayments } from '../api/payments'
 import { fetchCurrentCashSession, fetchSales } from '../api/pos'
+import { fetchProcurementSummary } from '../api/procurement'
 import { fetchShippingSummary } from '../api/shipping'
 import HealthPanel from '../components/HealthPanel'
 import ServerWakingUp from '../components/ServerWakingUp'
@@ -141,6 +142,22 @@ export default function HomePage() {
     enabled: Boolean(user && can('SHIPMENT_VIEW')),
   })
 
+  const canFetchProcurementSummary = Boolean(
+    user &&
+      (user.accountType === 'OWNER' ||
+        can('SUPPLIER_VIEW') ||
+        can('PO_CREATE') ||
+        can('PO_APPROVE') ||
+        can('PO_RECEIVE') ||
+        can('SUPPLIER_PAYMENT_RECORD')),
+  )
+
+  const procurementSummaryQuery = useQuery({
+    queryKey: ['procurement', 'summary', 'overview'],
+    queryFn: fetchProcurementSummary,
+    enabled: canFetchProcurementSummary,
+  })
+
   const activeSession = branchSessionQuery.data?.session ?? null
   const lastSale = lastBranchSaleQuery.data?.items?.[0] ?? null
 
@@ -245,6 +262,46 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {procurementSummaryQuery.data &&
+      (procurementSummaryQuery.data.drafts !== undefined ||
+        procurementSummaryQuery.data.suppliersOverdue !== undefined) ? (
+        <section aria-labelledby="procurement-counts-heading" className="space-y-3">
+          <h2 id="procurement-counts-heading" className="text-sm font-semibold text-slate-700">
+            Procurement
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {procurementSummaryQuery.data.drafts !== undefined ? (
+              <Link
+                to="/purchase-orders?status=DRAFT"
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-merqo-300"
+              >
+                <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  Purchase orders awaiting approval
+                </p>
+                <p className="mt-2 text-xl font-semibold text-slate-900 tabular-nums">
+                  {procurementSummaryQuery.data.drafts}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Draft POs waiting for approval</p>
+              </Link>
+            ) : null}
+            {procurementSummaryQuery.data.suppliersOverdue !== undefined ? (
+              <Link
+                to="/suppliers/payables"
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-merqo-300"
+              >
+                <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  Suppliers overdue
+                </p>
+                <p className="mt-2 text-xl font-semibold text-slate-900 tabular-nums">
+                  {procurementSummaryQuery.data.suppliersOverdue}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Suppliers with balances older than 30 days</p>
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section aria-labelledby="branch-comparison-heading" className="min-w-0 space-y-3">

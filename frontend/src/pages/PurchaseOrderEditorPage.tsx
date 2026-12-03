@@ -153,13 +153,13 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
     },
   })
 
-  function resolvePrefillCost(variantId: string, fallbackCost?: string): string {
+  function resolvePrefillCost(variantId: string, fallbackCost?: string | number | null): string {
     if (!showMoney) return ''
     const link = supplierProductsQuery.data?.find((l) => l.variantId === variantId)
     if (link?.agreedUnitCost !== null && link?.agreedUnitCost !== undefined) {
       return String(link.agreedUnitCost)
     }
-    return fallbackCost ?? ''
+    return fallbackCost !== null && fallbackCost !== undefined ? String(fallbackCost) : ''
   }
 
   function addOrIncrementVariant(variantId: string, sku: string, label: string, fallbackCost?: string) {

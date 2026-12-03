@@ -26,7 +26,7 @@ import { useSession } from '../session/sessionContext'
 
 interface DraftLine {
   variantId: string
-  quantity: number
+  quantity: string
 }
 
 export default function ManualOrderPage() {
@@ -44,7 +44,7 @@ export default function ManualOrderPage() {
   const [address, setAddress] = useState('')
   const [district, setDistrict] = useState('Dhaka')
   const [note, setNote] = useState('')
-  const [lines, setLines] = useState<DraftLine[]>([{ variantId: '', quantity: 1 }])
+  const [lines, setLines] = useState<DraftLine[]>([{ variantId: '', quantity: '1' }])
   const [shippingFee, setShippingFee] = useState('60.00')
   const [discountTotal, setDiscountTotal] = useState('0.00')
   const [paymentMode, setPaymentMode] = useState<OrderPaymentMode>('COD')
@@ -72,7 +72,10 @@ export default function ManualOrderPage() {
         address: address.trim(),
         district: district.trim() || null,
         note: note.trim() || null,
-        lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+        lines: lines.map((l) => ({
+          variantId: l.variantId,
+          quantity: Number.parseInt(l.quantity, 10),
+        })),
         shippingFee: shippingFee.trim() || '0.00',
         discountTotal: discountTotal.trim() || '0.00',
         paymentMode,
@@ -186,7 +189,7 @@ export default function ManualOrderPage() {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setLines([...lines, { variantId: '', quantity: 1 }])}
+                onClick={() => setLines([...lines, { variantId: '', quantity: '1' }])}
               >
                 + Add item
               </Button>
@@ -220,11 +223,12 @@ export default function ManualOrderPage() {
                     <Input
                       type="number"
                       min="1"
+                      step="1"
                       value={line.quantity}
                       onChange={(e) =>
                         setLines(
                           lines.map((item, idx) =>
-                            idx === index ? { ...item, quantity: Number(e.target.value) || 1 } : item,
+                            idx === index ? { ...item, quantity: e.target.value } : item,
                           ),
                         )
                       }

@@ -100,7 +100,12 @@ export default function QuickPurchasePage() {
     },
   })
 
-  function addOrIncrementVariant(variantId: string, sku: string, label: string, cost?: string) {
+  function addOrIncrementVariant(
+    variantId: string,
+    sku: string,
+    label: string,
+    cost?: string | number | null,
+  ) {
     setValidationError(null)
     setIdempotencyKey(crypto.randomUUID())
     setLines((prev) => {
@@ -112,7 +117,13 @@ export default function QuickPurchasePage() {
       }
       return [
         ...prev,
-        { variantId, sku, label, quantity: 1, unitCost: cost ?? '0' },
+        {
+          variantId,
+          sku,
+          label,
+          quantity: 1,
+          unitCost: cost !== undefined && cost !== null ? String(cost) : '0',
+        },
       ]
     })
   }

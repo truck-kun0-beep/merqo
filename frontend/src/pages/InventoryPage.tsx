@@ -419,7 +419,7 @@ function AdjustStockModal({
       note,
       lines: lines.map((l) => ({
         variantId: l.variantId,
-        quantityDelta: Number(l.quantityDelta),
+        quantityDelta: l.quantityDelta,
       })),
     })
     if (!parsed.success) {
@@ -601,9 +601,9 @@ function PolicyModal({
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     const parsed = policyFormSchema.safeParse({
-      reorderPoint: Number(reorderPoint),
-      targetStock: Number(targetStock),
-      onlineSafetyStock: Number(onlineSafetyStock),
+      reorderPoint,
+      targetStock,
+      onlineSafetyStock,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Invalid policy values.')

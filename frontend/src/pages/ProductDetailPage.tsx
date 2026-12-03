@@ -18,7 +18,7 @@ import {
 import type { VariantDetail, VariantSummary } from '../api/models'
 import { ApiError } from '../api/types'
 import { canSeeCosts } from '../lib/scopes'
-import { validateBarcodeText, variantFormSchema } from '../lib/validation'
+import { toFormString, validateBarcodeText, variantFormSchema } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
 import { VariantPurchaseHistoryPanel } from '../components/VariantPurchaseHistoryPanel'
 import {
@@ -551,7 +551,7 @@ function VariantFormModal({
   const [color, setColor] = useState(variant?.color ?? '')
   const [size, setSize] = useState(variant?.size ?? '')
   const [otherAttribute, setOtherAttribute] = useState(variant?.otherAttribute ?? '')
-  const [sellingPrice, setSellingPrice] = useState(variant?.sellingPrice ?? '')
+  const [sellingPrice, setSellingPrice] = useState(toFormString(variant?.sellingPrice))
   const [barcode, setBarcode] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -586,7 +586,7 @@ function VariantFormModal({
       color,
       size,
       otherAttribute,
-      sellingPrice: variant ? variant.sellingPrice : sellingPrice,
+      sellingPrice: variant ? toFormString(variant.sellingPrice) : sellingPrice,
       barcode: variant ? '' : barcode,
     })
     if (!parsed.success) {

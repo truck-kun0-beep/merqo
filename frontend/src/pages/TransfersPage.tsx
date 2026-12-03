@@ -222,7 +222,7 @@ function RequestTransferModal({
       sourceLocationId,
       destinationLocationId,
       note,
-      lines: lines.map((l) => ({ variantId: l.variantId, quantity: Number(l.quantity) })),
+      lines,
     })
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Invalid transfer request.')

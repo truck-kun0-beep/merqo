@@ -40,6 +40,7 @@ import {
   recordOrderPaymentSchema,
   refundPayFormSchema,
   refundRequestFormSchema,
+  toFormString,
   verifyPaymentFormSchema,
 } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
@@ -270,11 +271,11 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
         const prefill = await fetchClaimPrefill(orderId)
         if (prefill.hasClaim && Number(prefill.remainingAllowed) > 0) {
           setRecMethod((prefill.method as OnlinePaymentMethod) || 'BKASH')
-          setRecAmount(prefill.claimedAmount)
-          setRecReference(prefill.reference ?? '')
+          setRecAmount(toFormString(prefill.claimedAmount))
+          setRecReference(toFormString(prefill.reference))
           setRecFromClaim(true)
         } else {
-          setRecAmount(Number(pos.shortfall) > 0 ? pos.shortfall : '')
+          setRecAmount(Number(pos.shortfall) > 0 ? toFormString(pos.shortfall) : '')
           setRecReference('')
         }
       } catch {
@@ -288,7 +289,7 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
   function openVerifyModal(payment: OrderPaymentView) {
     setVerifyTarget(payment)
     setVerifyDecision('VERIFIED')
-    setVerifyConfirmedAmount(payment.amount)
+    setVerifyConfirmedAmount(toFormString(payment.amount))
     setVerifyEvidence('')
     setVerifyError(null)
     verifyMutation.reset()
@@ -403,7 +404,7 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
               size="sm"
               variant="outline"
               onClick={() => {
-                setRefundAmount(pos.refundable)
+                setRefundAmount(toFormString(pos.refundable))
                 setRefundReason(
                   data.orderStatus === 'DECLINED' ? 'ORDER_DECLINED' : 'ORDER_CANCELLED',
                 )
@@ -421,7 +422,7 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
               size="sm"
               variant="outline"
               onClick={() => {
-                setCodAmount(pos.codUncollected)
+                setCodAmount(toFormString(pos.codUncollected))
                 setCodNote('')
                 setCodError(null)
                 codMutation.reset()

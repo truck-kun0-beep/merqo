@@ -58,6 +58,7 @@ import { filterLocationsByPermission } from '../lib/scopes'
 import {
   refundPayFormSchema,
   refundRequestFormSchema,
+  toFormString,
   verifyPaymentFormSchema,
 } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
@@ -593,7 +594,7 @@ function PendingVerifyTab() {
                         onClick={() => {
                           setTarget(p)
                           setDecision('VERIFIED')
-                          setConfirmedAmount(p.amount)
+                          setConfirmedAmount(toFormString(p.amount))
                           setEvidence('')
                           setFormError(null)
                           verifyMutation.reset()
@@ -820,7 +821,7 @@ function RefundsTab() {
                     size="sm"
                     onClick={() => {
                       setReqTarget(d)
-                      setReqAmount(d.refundable)
+                      setReqAmount(toFormString(d.refundable))
                       setReqReason(
                         d.orderStatus === 'DECLINED' ? 'ORDER_DECLINED' : 'ORDER_CANCELLED',
                       )
@@ -1110,7 +1111,7 @@ function CodTab() {
       }
       let totalPaisa = 0
       for (const s of suggestions) {
-        const amt = s.codWithCourier
+        const amt = toFormString(s.codWithCourier)
         nextLines[s.orderId] = {
           selected: Number(amt) > 0,
           gross: amt,
@@ -1179,12 +1180,13 @@ function CodTab() {
     const initial: Record<string, { selected: boolean; gross: string; fee: string }> = {}
     if (preselectOrder) {
       setCourier(preselectOrder.courier ?? 'STEADFAST')
+      const gross = toFormString(preselectOrder.withCourier)
       initial[preselectOrder.orderId] = {
         selected: true,
-        gross: preselectOrder.withCourier,
+        gross,
         fee: '0.00',
       }
-      setAmountReceived(preselectOrder.withCourier)
+      setAmountReceived(gross)
     } else {
       setAmountReceived('')
     }

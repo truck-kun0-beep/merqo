@@ -5,13 +5,13 @@ Branch: `main`
 
 ## Step 0: Housekeeping
 
-- [ ] `git status` and `git log --oneline -5` verified.
-- [ ] PostgreSQL verified running on `5432` (`G:\pgdata`).
-- [ ] Baseline `scripts\run-tests.bat` run green before any code changes.
+- [x] `git status` and `git log --oneline -5` verified (`5d90c4c` pushed; `71216c3` saved `PHASE7B_SPEC.md` and `PHASE7B_PROGRESS.md`).
+- [x] PostgreSQL verified running on `5432` (`G:\pgdata`).
+- [x] Baseline `scripts\run-tests.bat` run green before any code changes (**663** backend tests, **111** frontend tests / **23** files, ESLint & Spotless clean).
 
 ## Slice Checklist
 
-- [ ] **A1.** Fix form vs Zod string/number mismatches (`Record payment`, `Record COD collection`, and full audit across all forms + tests).
+- [x] **A1.** Fix form vs Zod string/number mismatches (`Record payment`, `Record COD collection`, and full audit across all forms + tests — **116** frontend tests / **24** files green, ESLint & `tsc -b` + Vite build clean).
 - [ ] **A2.** Prevent duplicate permission overrides (UI picker guard, `PUT /users/{id}/overrides` validation + conflict check, DB migration cleaning duplicates + unique index, tests).
 - [ ] **A3.** Fix People location assignment (`PRIMARY_MANAGER_EXISTS`, role dropdown options, replace confirmation dialog, error mapping, HTTP + UI tests).
 - [ ] **A4.** Fix shared button green-highlight state across sections (root cause fix in shared UI component + sibling button test).
@@ -24,10 +24,10 @@ Branch: `main`
 
 ## Bug Root Causes (A to C)
 
-- **A1:** _TBD (reproduce first)_
+- **A1:** Backend Jackson serialized `BigDecimal` fields (`claimedAmount`, `shortfall`, `refundable`, `codUncollected`, `payment.amount`, `codWithCourier`, `taxRatePercent`, `sellingPrice`) as JSON numbers; prefilling those raw values into string state caused Zod `z.string()` validation to fail with `"Invalid input: expected string, received number"`, while `InventoryPage`, `TransfersPage`, and `ManualOrderPage` coerced empty strings with `Number(...)` before `safeParse`. Normalized all form state to `string` via `toFormString(...)`, updated all Zod schemas to validate strings and convert to numbers strictly on submit, and verified with `Phase7BSliceA1.test.tsx`.
 - **A2:** _TBD_
 - **A3:** _TBD (reproduce first)_
 - **A4:** _TBD_
 - **C:** _TBD (reproduce first)_
 
-**NEXT STEP:** Commit `docs/PHASE7B_SPEC.md` and `docs/PHASE7B_PROGRESS.md`, verify `git status`/`git log`/`5432`, and run baseline `scripts\run-tests.bat`.
+**NEXT STEP:** Slice A2 — reproduce duplicate permission overrides on `UserDetailPage` and `PUT /users/{id}/overrides`, add migration `V13` to deduplicate `user_permission_overrides` keeping latest and enforce unique `(user_id, permission, COALESCE(location_id, zero-uuid))`, and fix UI picker + `UserService.replaceOverrides`.

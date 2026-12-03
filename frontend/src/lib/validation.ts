@@ -74,6 +74,24 @@ export const variantFormSchema = z.object({
   barcode: optionalBarcodeSchema,
 })
 
+export function toFormString(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return ''
+  return String(value)
+}
+
+const wholeIntString = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required.`)
+    .refine((v) => /^-?\d+$/.test(v), `${label} must be a whole number.`)
+
+const nonNegIntString = (label: string) =>
+  wholeIntString(label).refine((v) => Number.parseInt(v, 10) >= 0, `${label} must be 0 or more.`)
+
+const positiveIntString = (label: string) =>
+  wholeIntString(label).refine((v) => Number.parseInt(v, 10) >= 1, `${label} must be at least 1.`)
+
 export const adjustmentFormSchema = z
   .object({
     locationId: z.string().min(1, 'Location is required.'),
@@ -83,10 +101,10 @@ export const adjustmentFormSchema = z
       .array(
         z.object({
           variantId: z.string().min(1, 'Variant is required.'),
-          quantityDelta: z
-            .number()
-            .int('Quantity must be a whole number.')
-            .refine((n) => n !== 0, 'Quantity change cannot be 0.'),
+          quantityDelta: wholeIntString('Quantity').refine(
+            (v) => Number.parseInt(v, 10) !== 0,
+            'Quantity change cannot be 0.',
+          ),
         }),
       )
       .min(1, 'At least one adjustment line is required.'),
@@ -97,9 +115,9 @@ export const adjustmentFormSchema = z
   })
 
 export const policyFormSchema = z.object({
-  reorderPoint: z.number().int('Must be a whole number.').min(0, 'Must be 0 or more.'),
-  targetStock: z.number().int('Must be a whole number.').min(0, 'Must be 0 or more.'),
-  onlineSafetyStock: z.number().int('Must be a whole number.').min(0, 'Must be 0 or more.'),
+  reorderPoint: nonNegIntString('Reorder point'),
+  targetStock: nonNegIntString('Target stock'),
+  onlineSafetyStock: nonNegIntString('Online safety stock'),
 })
 
 export const promotionFormSchema = z
@@ -146,10 +164,7 @@ export const transferRequestSchema = z
       .array(
         z.object({
           variantId: z.string().min(1, 'Variant is required.'),
-          quantity: z
-            .number()
-            .int('Must be a whole number.')
-            .min(1, 'Quantity must be at least 1.'),
+          quantity: positiveIntString('Quantity'),
         }),
       )
       .min(1, 'At least one line is required.'),
@@ -250,7 +265,7 @@ export const manualOrderFormSchema = z.object({
     .array(
       z.object({
         variantId: z.string().min(1, 'Select a variant.'),
-        quantity: z.number().int().min(1, 'Quantity must be at least 1.'),
+        quantity: positiveIntString('Quantity'),
       }),
     )
     .min(1, 'Add at least one item.')

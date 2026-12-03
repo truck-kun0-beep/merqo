@@ -20,7 +20,7 @@ import {
   updateProduct,
 } from '../api/catalog'
 import type { BrandSummary, CategorySummary, LookupResult, ProductSummary } from '../api/models'
-import { productFormSchema } from '../lib/validation'
+import { productFormSchema, toFormString } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
 import { ScanInput } from '../components/ScanInput'
 import { SupplierSearchPanel } from '../components/SupplierSearchPanel'
@@ -442,7 +442,7 @@ function ProductFormModal({
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? '')
   const [brandId, setBrandId] = useState(product?.brandId ?? '')
   const [description, setDescription] = useState(product?.description ?? '')
-  const [taxRatePercent, setTaxRatePercent] = useState(product?.taxRatePercent ?? '')
+  const [taxRatePercent, setTaxRatePercent] = useState(toFormString(product?.taxRatePercent))
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const mutation = useMutation({

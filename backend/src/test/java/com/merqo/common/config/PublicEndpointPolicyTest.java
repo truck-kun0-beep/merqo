@@ -60,6 +60,7 @@ class PublicEndpointPolicyTest {
                     "/api/v1/purchase-orders",
                     "/api/v1/goods-receipts",
                     "/api/v1/procurement",
+                    "/api/v1/catalog",
                     "/integration/v1");
 
     @Autowired

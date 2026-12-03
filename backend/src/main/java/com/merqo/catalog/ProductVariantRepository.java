@@ -161,4 +161,30 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
      * @return the variants
      */
     List<ProductVariant> findByIdIn(List<UUID> ids);
+
+    /**
+     * Searches variants by product code, product name, variant SKU (contains, case-insensitive), or
+     * exact barcode match, ordered deterministically for supplier lookup.
+     */
+    @Query(
+            """
+            select distinct v, p.name, v.sku from ProductVariant v, Product p
+            where v.productId = p.id
+              and (lower(p.productCode) like lower(concat('%', :q, '%'))
+                or lower(p.name) like lower(concat('%', :q, '%'))
+                or lower(v.sku) like lower(concat('%', :q, '%'))
+                or exists (select b from VariantBarcode b where b.variantId = v.id and b.barcode = :exactQ))
+            order by p.name asc, v.sku asc
+            """)
+    List<ProductVariant> searchForSupplierLookup(
+            @Param("q") String q, @Param("exactQ") String exactQ, Pageable pageable);
+
+    /** All active variants whose parent product is also active, ordered for restock evaluation. */
+    @Query(
+            """
+            select v from ProductVariant v, Product p
+            where v.productId = p.id and v.active = true and p.active = true
+            order by p.name asc, v.sku asc
+            """)
+    List<ProductVariant> findAllActiveWithActiveProduct();
 }

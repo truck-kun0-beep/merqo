@@ -28,6 +28,8 @@ public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, UUID
 
     List<GoodsReceipt> findByPurchaseOrderIdOrderByReceivedAtDesc(UUID purchaseOrderId);
 
+    List<GoodsReceipt> findBySupplierIdOrderByReceivedAtDesc(UUID supplierId);
+
     List<GoodsReceipt> findByLocationIdOrderByReceivedAtDesc(UUID locationId);
 
     List<GoodsReceipt> findAllByOrderByReceivedAtDesc();

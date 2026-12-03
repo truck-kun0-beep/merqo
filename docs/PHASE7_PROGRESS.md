@@ -18,7 +18,7 @@ Branch: `main`
 - [x] **C.** Purchase orders: create, edit, approve, mark sent, cancel, message endpoint, list and detail with receive-only visibility rule, status history.
 - [x] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
 - [x] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
-- [ ] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
+- [x] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
 - [ ] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
 - [ ] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
 - [ ] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
@@ -32,8 +32,8 @@ Branch: `main`
 - [x] Purchase orders follow one transition table; approval policy works; messages generate correct WhatsApp URLs within the length cap.
 - [x] Receiving increases stock only at the PO destination through the inventory hooks, supports partial deliveries, tolerance and price variance notes, writes cost history only on a price change, and is idempotent and race-safe.
 - [x] The ledger is append-only; balances and aging are derived and correct; advances, adjustments and owner-only opening balances work.
-- [ ] Searching a product code, name, SKU or barcode shows every supplier that supplied it with last, min, max, weighted average price, quantities, dates and price-rise flags; per-product and per-supplier purchase history and trend work.
-- [ ] Restock suggestions are deterministic, account for on-order quantity, and group by supplier.
+- [x] Searching a product code, name, SKU or barcode shows every supplier that supplied it with last, min, max, weighted average price, quantities, dates and price-rise flags; per-product and per-supplier purchase history and trend work.
+- [x] Restock suggestions are deterministic, account for on-order quantity, and group by supplier.
 - [ ] Purchase money is invisible to users without money visibility; ledger endpoints need the ledger permission; scope and tampering tests pass.
 - [ ] Four append-only tables with triggers and no update or delete path; derived values are not stored.
 - [ ] Concurrency tests and invariants pass.
@@ -100,4 +100,11 @@ Branch: `main`
   - `SupplierLedgerService` & `SupplierLedgerController`: `POST /suppliers/{id}/payments` (`SupplierPaymentRules`, reference normalization & uniqueness, advance requires note, `Idempotency-Key`), `POST /suppliers/{id}/adjustments` (`DEBIT`/`CREDIT`, required note, `Idempotency-Key`), `POST /suppliers/{id}/opening-balance` (owner only via `OpeningBalanceRules`, once on empty ledger), `GET /suppliers/{id}/ledger` (newest-first entries with chronological running balance and current balance/payable/advance), `GET /suppliers/payables` (`PayableAging` 4-bucket FIFO aging with company totals, `overdueOnly` and `q` filters).
 - **Tests**: `SupplierLedgerIntegrationTest` (2 tests) + `PublicEndpointPolicyTest` (5 tests) — **7 tests, 0 failures**.
 
-**NEXT STEP:** Slice F — Search, price history, trend, supplier history, restock suggestions, and summary (`ProcurementSearchService` / `ProcurementController`, `GET /suppliers/search-by-product`, `GET /catalog/variants/{id}/purchase-history`, `GET /suppliers/{id}/purchase-history`, `GET /procurement/restock-suggestions`, `GET /procurement/summary`) and integration tests.
+### Slice F — Search, price history, trend, supplier history, restock suggestions, and summary
+
+- **Procurement Search & Suggestions (`com.merqo.procurement`)**:
+  - `ProcurementSearchService` & `ProcurementController`: `GET /api/v1/suppliers/search-by-product` (min 2 chars, matches product code/name/SKU/exact barcode up to 20 variants, ranks purchased suppliers newest-first and linked-never-purchased last as `"listed, not yet purchased"`, money-gated stats & price-rise flag), `GET /api/v1/catalog/variants/{id}/purchase-history` & `GET /api/v1/suppliers/{id}/purchase-history` (paginated newest-first Dhaka dates, supplier/product/date filters, money-gated `PurchaseHistoryStats` & oldest-to-newest 50-point trend), `GET /api/v1/procurement/restock-suggestions` (location-scoped `PO_CREATE` + `INVENTORY_VIEW`, accounts for on-order quantities, grouped by suggested supplier), `GET /api/v1/procurement/summary` (permission-scoped counts).
+  - Repository updates: `ProductVariantRepository.searchForSupplierLookup` & `findAllActiveWithActiveProduct`, `GoodsReceiptRepository.findBySupplierIdOrderByReceivedAtDesc`.
+- **Tests**: `ProcurementSearchAndSuggestionsIntegrationTest` (2 tests) + `PublicEndpointPolicyTest` (5 tests) — **7 tests, 0 failures**.
+
+**NEXT STEP:** Slice G — Hardening: scope, privacy (Jackson key-absence across every Phase 7 endpoint family), append-only triggers, audit rows for all 17 actions, invariants, and concurrency tests; then run `scripts\run-tests.bat`.

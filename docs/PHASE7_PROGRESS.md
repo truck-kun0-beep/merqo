@@ -19,7 +19,7 @@ Branch: `main`
 - [x] **D.** Receiving: receipts, stock via `InventoryService.receive`, cost history on change only, ledger `PURCHASE` entry, close short, idempotency, quick purchase.
 - [x] **E.** Ledger: payments, adjustments, opening balance (owner only), derived balances, `GET /suppliers/{id}/ledger`, payables with aging.
 - [x] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
-- [ ] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
+- [x] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
 - [ ] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
 - [ ] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
 - [ ] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
@@ -34,9 +34,9 @@ Branch: `main`
 - [x] The ledger is append-only; balances and aging are derived and correct; advances, adjustments and owner-only opening balances work.
 - [x] Searching a product code, name, SKU or barcode shows every supplier that supplied it with last, min, max, weighted average price, quantities, dates and price-rise flags; per-product and per-supplier purchase history and trend work.
 - [x] Restock suggestions are deterministic, account for on-order quantity, and group by supplier.
-- [ ] Purchase money is invisible to users without money visibility; ledger endpoints need the ledger permission; scope and tampering tests pass.
-- [ ] Four append-only tables with triggers and no update or delete path; derived values are not stored.
-- [ ] Concurrency tests and invariants pass.
+- [x] Purchase money is invisible to users without money visibility; ledger endpoints need the ledger permission; scope and tampering tests pass.
+- [x] Four append-only tables with triggers and no update or delete path; derived values are not stored.
+- [x] Concurrency tests and invariants pass.
 - [ ] Demo data seeded through services with price history over time, idempotent, absent when `DEMO_MODE=false`.
 - [ ] Frontend screens exist, tests green, lint and build clean.
 - [ ] `smoke-local.ps1` ran green with procurement steps; `check-live.ps1` has read-only procurement steps.
@@ -107,4 +107,11 @@ Branch: `main`
   - Repository updates: `ProductVariantRepository.searchForSupplierLookup` & `findAllActiveWithActiveProduct`, `GoodsReceiptRepository.findBySupplierIdOrderByReceivedAtDesc`.
 - **Tests**: `ProcurementSearchAndSuggestionsIntegrationTest` (2 tests) + `PublicEndpointPolicyTest` (5 tests) — **7 tests, 0 failures**.
 
-**NEXT STEP:** Slice G — Hardening: scope, privacy (Jackson key-absence across every Phase 7 endpoint family), append-only triggers, audit rows for all 17 actions, invariants, and concurrency tests; then run `scripts\run-tests.bat`.
+### Slice G — Hardening: scope, privacy, triggers, audit, invariants, and concurrency
+
+- **Hardening & Concurrency Integration Tests (`com.merqo.procurement`)**:
+  - `ProcurementHardeningIntegrationTest` (3 tests): session-less `401`, Dhanmondi cashier/manager `403`/`404`, `PO_RECEIVE`-only WH user visibility/scope, permission gates (`SUPPLIER_VIEW`, `PO_CREATE`, `PO_APPROVE`, `SUPPLIER_PAYMENT_RECORD`, owner-only opening balance), swapped UUIDs `404`; Logback capture verifying phone/WhatsApp/address never logged; `CARD_NUMBER_REJECTED` across notes/references/challans; recursive Jackson key-absence across every Phase 7 endpoint family; append-only DB triggers (`UPDATE`/`DELETE` refused on all 4 tables) + repository immutability; all 17 Phase 7 `AuditAction` entries verified without phone/address leakage.
+  - `ProcurementConcurrencyAndInvariantsIntegrationTest` (10 tests): 9 `ExecutorService` + `CountDownLatch` concurrency tests (last-qty receipt race, duplicate idempotency-key receipt, receipt vs cancel race, draft approval race, duplicate supplier name race, duplicate idempotency-key payment, duplicate payment reference race, simultaneous set-preferred supplier, simultaneous receipt + Phase 3 POS sale) and the 5-formula mathematical invariants test (`supplier_balance`, `received <= ordered + tolerance`, `PURCHASE_RECEIPT` movement sum, `quantity_delta` vs `on_hand`, and aging buckets vs balance).
+- **Full Suite Verification (`scripts\run-tests.bat` from clean `merqo_test`)**: **662** backend tests (0 failures, 0 errors), **99** frontend tests (21 test files), ESLint clean.
+
+**NEXT STEP:** Slice H — Demo data (`DemoProcurementContributor` ordered after `DemoShipmentsContributor`, seeded through real services with internal back-dating, idempotent, skipped when `DEMO_MODE=false`) and integration tests; run `scripts\run-tests.bat`.

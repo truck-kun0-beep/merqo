@@ -23,6 +23,7 @@ import type { BrandSummary, CategorySummary, LookupResult, ProductSummary } from
 import { productFormSchema } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
 import { ScanInput } from '../components/ScanInput'
+import { SupplierSearchPanel } from '../components/SupplierSearchPanel'
 import {
   Badge,
   Button,
@@ -249,6 +250,8 @@ export default function ProductsPage() {
                     </Button>
                   </form>
                 </div>
+
+                {can('SUPPLIER_VIEW') ? <SupplierSearchPanel compact /> : null}
 
                 {lookupHit ? (
                   <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-merqo-200 bg-merqo-50/70 p-4">

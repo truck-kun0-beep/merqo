@@ -428,3 +428,143 @@ export const codCollectionFormSchema = z.object({
   collectedOn: z.string().trim().min(1, 'Collection date is required.'),
   note: z.string().trim().optional(),
 })
+
+export const supplierFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Supplier name is required.')
+      .max(160, 'Supplier name must be at most 160 characters.'),
+    businessName: z.string().trim().optional(),
+    contactName: z.string().trim().optional(),
+    phone: z.string().trim().optional(),
+    whatsappNumber: z.string().trim().optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+        message: 'Enter a valid email address.',
+      }),
+    address: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
+    paymentTermsDays: z
+      .string()
+      .trim()
+      .refine(
+        (v) =>
+          v === '' ||
+          (/^\d+$/.test(v) && Number.parseInt(v, 10) >= 0 && Number.parseInt(v, 10) <= 365),
+        { message: 'Payment terms must be a whole number between 0 and 365 days.' },
+      ),
+  })
+  .refine((d) => !d.notes || !containsCardNumberLikeText(d.notes), {
+    path: ['notes'],
+    message: 'Do not enter a full card number in notes.',
+  })
+
+export const supplierLinkSchema = z
+  .object({
+    variantId: z.string().min(1, 'Select a variant.'),
+    supplierSku: z.string().trim().optional(),
+    agreedUnitCost: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || (!Number.isNaN(Number(v)) && Number(v) >= 0), {
+        message: 'Agreed cost must not be negative.',
+      }),
+    leadTimeDays: z
+      .string()
+      .trim()
+      .refine(
+        (v) =>
+          v === '' ||
+          (/^\d+$/.test(v) && Number.parseInt(v, 10) >= 0 && Number.parseInt(v, 10) <= 365),
+        { message: 'Lead time must be between 0 and 365 days.' },
+      ),
+    preferred: z.boolean(),
+  })
+  .refine((d) => !d.supplierSku || !containsCardNumberLikeText(d.supplierSku), {
+    path: ['supplierSku'],
+    message: 'Do not enter a full card number in supplier SKU.',
+  })
+
+export function buildSupplierPaymentSchema(currentPayable: number) {
+  return z
+    .object({
+      method: z.enum(['CASH', 'BANK', 'BKASH', 'NAGAD', 'OTHER']),
+      amount: z
+        .string()
+        .trim()
+        .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, {
+          message: 'Payment amount must be greater than zero.',
+        }),
+      reference: z.string().trim(),
+      note: z.string().trim(),
+    })
+    .superRefine((data, ctx) => {
+      if (data.reference && containsCardNumberLikeText(data.reference)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['reference'],
+          message: 'Do not enter a full card number in references.',
+        })
+      } else if (data.method !== 'CASH') {
+        const normalized = data.reference.trim().toUpperCase()
+        if (!/^(?=.*[A-Z0-9])[A-Z0-9-]{4,30}$/.test(normalized)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['reference'],
+            message: 'Reference is required (4 to 30 letters, digits, or dashes).',
+          })
+        }
+      }
+      if (data.note && containsCardNumberLikeText(data.note)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['note'],
+          message: 'Do not enter a full card number in notes.',
+        })
+      }
+      const amt = Number(data.amount)
+      if (!Number.isNaN(amt) && amt > currentPayable && !data.note.trim()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['note'],
+          message: 'Enter a note because payment exceeds the current payable (creates an advance).',
+        })
+      }
+    })
+}
+
+export const supplierAdjustmentSchema = z
+  .object({
+    direction: z.enum(['DEBIT', 'CREDIT']),
+    amount: z
+      .string()
+      .trim()
+      .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, {
+        message: 'Adjustment amount must be greater than zero.',
+      }),
+    note: z.string().trim().min(1, 'Adjustment note is required.'),
+  })
+  .refine((d) => !containsCardNumberLikeText(d.note), {
+    path: ['note'],
+    message: 'Do not enter a full card number in notes.',
+  })
+
+export const supplierOpeningBalanceSchema = z
+  .object({
+    type: z.enum(['OPENING_PAYABLE', 'OPENING_ADVANCE']),
+    amount: z
+      .string()
+      .trim()
+      .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, {
+        message: 'Opening balance amount must be greater than zero.',
+      }),
+    note: z.string().trim().min(1, 'Opening balance note is required.'),
+  })
+  .refine((d) => !containsCardNumberLikeText(d.note), {
+    path: ['note'],
+    message: 'Do not enter a full card number in notes.',
+  })

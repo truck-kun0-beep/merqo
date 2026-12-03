@@ -29,6 +29,10 @@ import WarehouseAvailabilityPage from './pages/WarehouseAvailabilityPage'
 import IntegrationClientsPage from './pages/IntegrationClientsPage'
 import DemoConsolePage from './pages/DemoConsolePage'
 import PaymentsPage from './pages/PaymentsPage'
+import SuppliersPage from './pages/SuppliersPage'
+import SupplierDetailPage from './pages/SupplierDetailPage'
+import SupplierSearchPage from './pages/SupplierSearchPage'
+import PayablesPage from './pages/PayablesPage'
 import DevReceiptPreviewPage from './pages/DevReceiptPreviewPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RequireSession, { RequireSignedOut } from './session/RequireSession'
@@ -141,6 +145,38 @@ export default function App() {
           element={
             <RequireSession permission="TRANSFER_VIEW">
               <TransferDetailPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="suppliers"
+          element={
+            <RequireSession permission="SUPPLIER_VIEW">
+              <SuppliersPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="suppliers/search"
+          element={
+            <RequireSession permission="SUPPLIER_VIEW">
+              <SupplierSearchPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="suppliers/payables"
+          element={
+            <RequireSession permission="SUPPLIER_PAYMENT_RECORD">
+              <PayablesPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="suppliers/:id"
+          element={
+            <RequireSession permission="SUPPLIER_VIEW">
+              <SupplierDetailPage />
             </RequireSession>
           }
         />

@@ -217,6 +217,23 @@ export default function AppShell() {
       items: [{ to: '/transfers', label: 'Stock transfers', visible: can('TRANSFER_VIEW') }],
     },
     {
+      id: 'suppliers',
+      label: 'Suppliers',
+      items: [
+        { to: '/suppliers', label: 'Suppliers', end: true, visible: can('SUPPLIER_VIEW') },
+        {
+          to: '/suppliers/search',
+          label: 'Who supplies this?',
+          visible: can('SUPPLIER_VIEW'),
+        },
+        {
+          to: '/suppliers/payables',
+          label: 'Payables',
+          visible: user?.accountType === 'OWNER' || can('SUPPLIER_PAYMENT_RECORD'),
+        },
+      ],
+    },
+    {
       id: 'operations',
       label: 'Organization',
       items: [

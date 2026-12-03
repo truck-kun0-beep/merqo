@@ -20,6 +20,7 @@ import { ApiError } from '../api/types'
 import { canSeeCosts } from '../lib/scopes'
 import { validateBarcodeText, variantFormSchema } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
+import { VariantPurchaseHistoryPanel } from '../components/VariantPurchaseHistoryPanel'
 import {
   Badge,
   Button,
@@ -275,6 +276,13 @@ export default function ProductDetailPage() {
         emptyTitle="No variants yet"
         emptyDescription="Add a variant with SKU, selling price, and primary barcode."
       />
+
+      {can('SUPPLIER_VIEW') && variants.length > 0 ? (
+        <VariantPurchaseHistoryPanel
+          variants={variants}
+          initialVariantId={highlightedVariantId}
+        />
+      ) : null}
 
       {createOpen ? (
         <VariantFormModal

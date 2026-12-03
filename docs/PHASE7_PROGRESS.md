@@ -21,7 +21,7 @@ Branch: `main`
 - [x] **F.** Search, price history, trend, supplier history, restock suggestions, summary.
 - [x] **G.** Hardening: scope, privacy (Jackson key-absence across every endpoint family), append-only triggers, audit, invariants, and concurrency tests. Full suite green.
 - [x] **H.** Demo data (`DemoProcurementContributor` after Phase 6, through real services, back-dated via internal method, idempotent, skipped when `DEMO_MODE=false`). Full suite green.
-- [ ] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
+- [x] **I.** Frontend part 1: Suppliers list/detail tabs, "Who supplies this?" search & SVG trend, Products page search & purchase history panel, Payables page, Vitest tests, lint, typecheck, build clean.
 - [ ] **J.** Frontend part 2: PO list/editor/detail/message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, Vitest tests, lint, typecheck, build clean.
 - [ ] **K.** Smoke test (`scripts/smoke-local.ps1`), live check (`scripts/check-live.ps1`), docs (`JAVA_GUIDE.md`, `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `TROUBLESHOOTING.md`, `SETUP.md`), full clean-DB `run-tests.bat` + Spotless, final commit, push to `origin/main`, and live check.
 
@@ -123,4 +123,17 @@ Branch: `main`
   - Seeded opening balances for 2 suppliers, payments, and 1 credit adjustment producing multi-bucket overdue payables (`OVERDUE_1_30`, `OVERDUE_31_60`, `OVERDUE_61_PLUS`) and 1 supplier advance (`Gazipur Footwear Works`).
 - **Tests**: `DemoProcurementIntegrationTest` (1 test) + `DemoModeOffIntegrationTest` (6 tests), plus full `scripts\run-tests.bat` from clean `merqo_test`: **663** backend tests (0 failures), **99** frontend tests (21 test files), ESLint clean.
 
-**NEXT STEP:** Slice I — Frontend part 1: read backend DTOs and existing frontend routing/API/permission patterns once, then implement Suppliers list & detail tabs, "Who supplies this?" search & SVG price trend, Products page search & purchase history panel, Payables page, error mappings, and Vitest tests.
+### Slice I — Frontend part 1 (Suppliers, Search & Price Trend, Product History, Payables)
+
+- **API, Visibility, Validation & Error Mapping**:
+  - `frontend/src/api/procurement.ts`: full Phase 7 TypeScript interfaces & endpoint wrappers matching backend DTOs.
+  - `frontend/src/lib/procurementVisibility.ts`: `canSeePurchaseMoney` & `canSeeLedger`.
+  - `frontend/src/lib/posErrors.ts`: mapped all Phase 7 error codes (`SUPPLIER_INACTIVE`, `SUPPLIER_HAS_BALANCE`, `SUPPLIER_HAS_OPEN_ORDERS`, `PO_EMPTY`, `PO_NOT_EDITABLE`, `PO_LINE_INVALID`, `PO_NOT_RECEIVABLE`, `RECEIPT_EXCEEDS_ORDERED`, `PRICE_VARIANCE_NOTE_REQUIRED`, `DUPLICATE_SUPPLIER_INVOICE`, `OPENING_BALANCE_NOT_ALLOWED`, `PAYMENT_NOTE_REQUIRED`, `INVALID_TRANSITION`, etc.).
+  - `frontend/src/lib/validation.ts`: Zod schemas for supplier, product link, payment (reference + overpayment advance note + card-number guard), adjustment, and owner-only opening balance.
+  - `frontend/src/lib/trendChart.ts` & `frontend/src/components/PriceTrendChart.tsx`: pure SVG price trend line chart with deterministic point mapping.
+- **Screens & Navigation**:
+  - `AppShell.tsx` & `App.tsx`: `Suppliers` sidebar section (`Suppliers`, `Who supplies this?`, `Payables`) gated by permissions.
+  - `SuppliersPage.tsx`, `SupplierDetailPage.tsx` (Profile, Products with `ScanInput`, Purchase history, Purchase orders, permission-gated Ledger), `SupplierSearchPage.tsx` + `SupplierSearchPanel.tsx`, `PayablesPage.tsx`, plus `ProductsPage.tsx` search panel and `ProductDetailPage.tsx` (`VariantPurchaseHistoryPanel.tsx`).
+- **Tests & Build**: `Phase7Part1.test.tsx` (6 tests) — **22 files, 105 tests passed** (`vitest run`), `eslint` clean, `tsc -b && vite build` clean.
+
+**NEXT STEP:** Slice J — Frontend part 2: Purchase orders list, PO editor, PO detail + message dialog, Receiving screen (scan-to-line, variance note, over-receipt, idempotency), Restock suggestions, Quick purchase, Overview count cards, sidebar gating, and `Phase7Part2.test.tsx`.

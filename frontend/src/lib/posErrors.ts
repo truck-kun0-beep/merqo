@@ -65,6 +65,26 @@ const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   STATUS_NOT_ALLOWED: 'This status override or progression transition is not allowed for the parcel.',
   REFRESH_TOO_SOON:
     'Status was refreshed just now. Wait 30 seconds before querying the courier again.',
+  SUPPLIER_INACTIVE: 'This supplier is inactive. Reactivate it before creating a purchase order.',
+  SUPPLIER_HAS_BALANCE:
+    'Cannot deactivate a supplier while it has a non-zero payable or advance balance.',
+  SUPPLIER_HAS_OPEN_ORDERS:
+    'Cannot deactivate a supplier while approved, sent, or partially received purchase orders exist.',
+  PO_EMPTY: 'Add at least one product line before saving a purchase order.',
+  PO_NOT_EDITABLE: 'Only draft purchase orders can be edited.',
+  PO_LINE_INVALID: 'Check purchase order line quantities and unit costs.',
+  PO_NOT_RECEIVABLE: 'This purchase order is not in a receivable status.',
+  RECEIPT_EXCEEDS_ORDERED:
+    'Received quantity exceeds the remaining outstanding quantity and over-receipt tolerance.',
+  PRICE_VARIANCE_NOTE_REQUIRED:
+    'Unit cost differs from the PO price beyond the allowed variance. Add an explanatory note.',
+  DUPLICATE_SUPPLIER_INVOICE:
+    'This challan / supplier invoice number was already recorded for this supplier.',
+  OPENING_BALANCE_NOT_ALLOWED:
+    'Opening balance can only be recorded by the owner once on an empty supplier ledger.',
+  PAYMENT_NOTE_REQUIRED:
+    'Enter an explanatory note when payment exceeds the current payable (recorded as an advance).',
+  INVALID_TRANSITION: 'This action is not allowed in the current purchase order status.',
 }
 
 /**
@@ -173,4 +193,25 @@ export const MAPPED_SHIPPING_ERROR_CODES = [
   'BOOKING_OUTCOME_UNKNOWN',
   'STATUS_NOT_ALLOWED',
   'REFRESH_TOO_SOON',
+] as const
+
+export const MAPPED_PROCUREMENT_ERROR_CODES = [
+  'SUPPLIER_INACTIVE',
+  'SUPPLIER_HAS_BALANCE',
+  'SUPPLIER_HAS_OPEN_ORDERS',
+  'PO_EMPTY',
+  'PO_NOT_EDITABLE',
+  'PO_LINE_INVALID',
+  'PO_NOT_RECEIVABLE',
+  'RECEIPT_EXCEEDS_ORDERED',
+  'PRICE_VARIANCE_NOTE_REQUIRED',
+  'DUPLICATE_SUPPLIER_INVOICE',
+  'OPENING_BALANCE_NOT_ALLOWED',
+  'PAYMENT_NOTE_REQUIRED',
+  'INVALID_TRANSITION',
+  'SELF_APPROVAL_NOT_ALLOWED',
+  'DUPLICATE_REFERENCE',
+  'CARD_NUMBER_REJECTED',
+  'REASON_REQUIRED',
+  'IDEMPOTENCY_CONFLICT',
 ] as const

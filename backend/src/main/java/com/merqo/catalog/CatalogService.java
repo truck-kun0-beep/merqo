@@ -120,9 +120,10 @@ public class CatalogService {
                 activeOnly
                         ? categoryRepository.findByActiveTrueOrderByNameAsc()
                         : categoryRepository.findAllByOrderByNameAsc();
+        Map<UUID, Long> counts = toCountMap(categoryRepository.countActiveProductsGrouped());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Category category : categories) {
-            result.add(toCategory(category));
+            result.add(toCategory(category, counts.getOrDefault(category.getId(), 0L)));
         }
         return result;
     }
@@ -137,7 +138,7 @@ public class CatalogService {
      */
     @Transactional
     public Category createCategory(AccessContext context, String name, UUID parentId) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty()) {
             throw new ValidationException("VALIDATION_FAILED", "The category needs a name.");
@@ -174,7 +175,27 @@ public class CatalogService {
     @Transactional
     public Category updateCategory(
             AccessContext context, Category category, String name, UUID parentId) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        return updateCategory(context, category, name, parentId, Boolean.FALSE);
+    }
+
+    /**
+     * Edits a category, optionally clearing or reassigning its parent.
+     *
+     * @param context the caller
+     * @param category the category
+     * @param name the new name
+     * @param parentId the new parent, or {@code null}
+     * @param clearParent when {@code true}, promotes the category to top level
+     * @return the changed category
+     */
+    @Transactional
+    public Category updateCategory(
+            AccessContext context,
+            Category category,
+            String name,
+            UUID parentId,
+            Boolean clearParent) {
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         String oldName = category.getName();
         UUID oldParent = category.getParentId();
 
@@ -191,7 +212,9 @@ public class CatalogService {
                             });
             category.setName(trimmed);
         }
-        if (parentId != null) {
+        if (Boolean.TRUE.equals(clearParent)) {
+            category.setParentId(null);
+        } else if (parentId != null) {
             if (parentId.equals(category.getId())) {
                 throw new ValidationException(
                         "VALIDATION_FAILED", "A category may not be its own parent.");
@@ -221,7 +244,7 @@ public class CatalogService {
      */
     @Transactional
     public Category deactivateCategory(AccessContext context, Category category) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         long activeProducts = categoryRepository.countActiveProductsInCategory(category.getId());
         if (activeProducts > 0) {
             throw new ConflictException(
@@ -252,7 +275,7 @@ public class CatalogService {
      */
     @Transactional
     public Category activateCategory(AccessContext context, Category category) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         category.setActive(true);
         category.setUpdatedAt(Instant.now(clock));
         categoryRepository.save(category);
@@ -280,9 +303,10 @@ public class CatalogService {
                 activeOnly
                         ? brandRepository.findByActiveTrueOrderByNameAsc()
                         : brandRepository.findAllByOrderByNameAsc();
+        Map<UUID, Long> counts = toCountMap(brandRepository.countActiveProductsGrouped());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Brand brand : brands) {
-            result.add(toBrand(brand));
+            result.add(toBrand(brand, counts.getOrDefault(brand.getId(), 0L)));
         }
         return result;
     }
@@ -296,7 +320,7 @@ public class CatalogService {
      */
     @Transactional
     public Brand createBrand(AccessContext context, String name) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty()) {
             throw new ValidationException("VALIDATION_FAILED", "The brand needs a name.");
@@ -327,7 +351,7 @@ public class CatalogService {
      */
     @Transactional
     public Brand updateBrand(AccessContext context, Brand brand, String name) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         String oldName = brand.getName();
         if (name != null && !name.isBlank()) {
             String trimmed = name.trim();
@@ -363,7 +387,7 @@ public class CatalogService {
      */
     @Transactional
     public Brand deactivateBrand(AccessContext context, Brand brand) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         long activeProducts = brandRepository.countActiveProductsOfBrand(brand.getId());
         if (activeProducts > 0) {
             throw new ConflictException(
@@ -394,7 +418,7 @@ public class CatalogService {
      */
     @Transactional
     public Brand activateBrand(AccessContext context, Brand brand) {
-        context.requireGlobal(Permission.PRODUCT_EDIT);
+        context.requireAnyGlobal(Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT);
         brand.setActive(true);
         brand.setUpdatedAt(Instant.now(clock));
         brandRepository.save(brand);
@@ -1338,11 +1362,17 @@ public class CatalogService {
      * @return the map
      */
     public Map<String, Object> toCategory(Category category) {
+        return toCategory(
+                category, categoryRepository.countActiveProductsInCategory(category.getId()));
+    }
+
+    private Map<String, Object> toCategory(Category category, long productCount) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", category.getId());
         body.put("name", category.getName());
         body.put("parentId", category.getParentId());
         body.put("isActive", category.isActive());
+        body.put("productCount", productCount);
         return body;
     }
 
@@ -1353,11 +1383,26 @@ public class CatalogService {
      * @return the map
      */
     public Map<String, Object> toBrand(Brand brand) {
+        return toBrand(brand, brandRepository.countActiveProductsOfBrand(brand.getId()));
+    }
+
+    private Map<String, Object> toBrand(Brand brand, long productCount) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", brand.getId());
         body.put("name", brand.getName());
         body.put("isActive", brand.isActive());
+        body.put("productCount", productCount);
         return body;
+    }
+
+    private static Map<UUID, Long> toCountMap(List<Object[]> rows) {
+        Map<UUID, Long> map = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            if (row[0] instanceof UUID id && row[1] instanceof Number count) {
+                map.put(id, count.longValue());
+            }
+        }
+        return map;
     }
 
     /**

@@ -216,6 +216,8 @@ export default function AppShell() {
       label: 'Catalog',
       items: [
         { to: '/catalog/products', label: 'Products', visible: can('PRODUCT_VIEW') },
+        { to: '/catalog/categories', label: 'Categories', visible: can('PRODUCT_VIEW') },
+        { to: '/catalog/brands', label: 'Brands', visible: can('PRODUCT_VIEW') },
         { to: '/promotions', label: 'Promotions', visible: can('DISCOUNT_MANAGE') },
         {
           to: '/catalog/import',

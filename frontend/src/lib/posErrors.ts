@@ -133,6 +133,13 @@ export function resolveApiErrorMessage(
         fallbackDetail ||
         'This location assignment is not allowed for the selected account or location type.'
       )
+    case 'CATEGORY_IN_USE':
+      return (
+        fallbackDetail ||
+        'This category or brand still has active products. Deactivate or move those products first.'
+      )
+    case 'DUPLICATE_VALUE':
+      return fallbackDetail || 'A record with that name already exists.'
     default:
       return fallbackDetail
   }

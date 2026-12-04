@@ -127,7 +127,7 @@ export function createCategory(request: {
  */
 export function updateCategory(
   id: string,
-  request: { name?: string; parentId?: string | null },
+  request: { name?: string; parentId?: string | null; clearParent?: boolean },
 ): Promise<CategorySummary> {
   return apiRequest<CategorySummary>(`/catalog/categories/${id}`, {
     method: 'PUT',

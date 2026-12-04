@@ -67,4 +67,13 @@ public interface BrandRepository extends JpaRepository<Brand, UUID> {
      */
     @Query("select count(p) from Product p where p.active = true and p.brandId = :brandId")
     long countActiveProductsOfBrand(@Param("brandId") UUID brandId);
+
+    /**
+     * Counts active products grouped by brand id.
+     *
+     * @return pairs of [brandId, activeProductCount]
+     */
+    @Query(
+            "select p.brandId, count(p) from Product p where p.active = true and p.brandId is not null group by p.brandId")
+    List<Object[]> countActiveProductsGrouped();
 }

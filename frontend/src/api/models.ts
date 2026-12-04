@@ -308,6 +308,7 @@ export interface CategorySummary {
   name: string
   parentId: string | null
   isActive: boolean
+  productCount?: number
 }
 
 /**
@@ -317,6 +318,7 @@ export interface BrandSummary {
   id: string
   name: string
   isActive: boolean
+  productCount?: number
 }
 
 /**

@@ -131,7 +131,11 @@ public class CatalogController {
         Category category = catalogService.getCategory(id);
         Category updated =
                 catalogService.updateCategory(
-                        context, category, request.name(), request.parentId());
+                        context,
+                        category,
+                        request.name(),
+                        request.parentId(),
+                        request.clearParent());
         return catalogService.toCategory(updated);
     }
 
@@ -754,7 +758,7 @@ public class CatalogController {
      * @param name the display name
      * @param parentId the parent category, may be {@code null}
      */
-    public record UpdateCategoryRequest(String name, UUID parentId) {}
+    public record UpdateCategoryRequest(String name, UUID parentId, Boolean clearParent) {}
 
     /**
      * The body of a create brand request.

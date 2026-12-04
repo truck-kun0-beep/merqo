@@ -434,9 +434,10 @@ function ProductFormModal({
   brands: BrandSummary[]
   onSaved?: (saved: ProductSummary) => void
 }) {
+  const { can } = useSession()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-
+  const canCreateTaxonomy = can('PRODUCT_CREATE') || can('PRODUCT_EDIT')
   const [productCode, setProductCode] = useState(product?.productCode ?? '')
   const [name, setName] = useState(product?.name ?? '')
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? '')
@@ -444,6 +445,45 @@ function ProductFormModal({
   const [description, setDescription] = useState(product?.description ?? '')
   const [taxRatePercent, setTaxRatePercent] = useState(toFormString(product?.taxRatePercent))
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const [newCategoryOpen, setNewCategoryOpen] = useState(false)
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [newCategoryParentId, setNewCategoryParentId] = useState('')
+  const [newBrandOpen, setNewBrandOpen] = useState(false)
+  const [newBrandName, setNewBrandName] = useState('')
+
+  const inlineCategoryMutation = useMutation({
+    mutationFn: () =>
+      createCategory({
+        name: newCategoryName.trim(),
+        parentId: newCategoryParentId || null,
+      }),
+    onSuccess: (created) => {
+      queryClient.setQueryData<CategorySummary[]>(['catalog', 'categories'], (prev) =>
+        prev ? [...prev, created] : [created],
+      )
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'categories'] })
+      setCategoryId(created.id)
+      setNewCategoryName('')
+      setNewCategoryParentId('')
+      setNewCategoryOpen(false)
+      toast({ title: `Category "${created.name}" created`, tone: 'success' })
+    },
+  })
+
+  const inlineBrandMutation = useMutation({
+    mutationFn: () => createBrand({ name: newBrandName.trim() }),
+    onSuccess: (created) => {
+      queryClient.setQueryData<BrandSummary[]>(['catalog', 'brands'], (prev) =>
+        prev ? [...prev, created] : [created],
+      )
+      queryClient.invalidateQueries({ queryKey: ['catalog', 'brands'] })
+      setBrandId(created.id)
+      setNewBrandName('')
+      setNewBrandOpen(false)
+      toast({ title: `Brand "${created.name}" created`, tone: 'success' })
+    },
+  })
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -516,7 +556,18 @@ function ProductFormModal({
             />
           </FormField>
           <FormField label="Category">
-            <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <Select
+              aria-label="Product category"
+              value={categoryId}
+              onChange={(e) => {
+                if (e.target.value === '__NEW__') {
+                  setNewCategoryOpen(true)
+                  inlineCategoryMutation.reset()
+                } else {
+                  setCategoryId(e.target.value)
+                }
+              }}
+            >
               <option value="">None</option>
               {categories
                 .filter((c) => c.isActive || c.id === categoryId)
@@ -525,10 +576,71 @@ function ProductFormModal({
                     {cat.name}
                   </option>
                 ))}
+              {canCreateTaxonomy ? <option value="__NEW__">+ New category...</option> : null}
             </Select>
+            {newCategoryOpen ? (
+              <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                <Input
+                  aria-label="Inline new category name"
+                  placeholder="New category name"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                />
+                <Select
+                  aria-label="Inline category parent"
+                  value={newCategoryParentId}
+                  onChange={(e) => setNewCategoryParentId(e.target.value)}
+                >
+                  <option value="">Top-level category</option>
+                  {categories
+                    .filter((c) => c.isActive && !c.parentId)
+                    .map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                </Select>
+                {inlineCategoryMutation.isError ? (
+                  <ErrorState
+                    title="Could not create category"
+                    error={inlineCategoryMutation.error}
+                  />
+                ) : null}
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setNewCategoryOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!newCategoryName.trim()}
+                    isLoading={inlineCategoryMutation.isPending}
+                    onClick={() => inlineCategoryMutation.mutate()}
+                  >
+                    Add category
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </FormField>
           <FormField label="Brand">
-            <Select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
+            <Select
+              aria-label="Product brand"
+              value={brandId}
+              onChange={(e) => {
+                if (e.target.value === '__NEW__') {
+                  setNewBrandOpen(true)
+                  inlineBrandMutation.reset()
+                } else {
+                  setBrandId(e.target.value)
+                }
+              }}
+            >
               <option value="">None</option>
               {brands
                 .filter((b) => b.isActive || b.id === brandId)
@@ -537,7 +649,40 @@ function ProductFormModal({
                     {b.name}
                   </option>
                 ))}
+              {canCreateTaxonomy ? <option value="__NEW__">+ New brand...</option> : null}
             </Select>
+            {newBrandOpen ? (
+              <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                <Input
+                  aria-label="Inline new brand name"
+                  placeholder="New brand name"
+                  value={newBrandName}
+                  onChange={(e) => setNewBrandName(e.target.value)}
+                />
+                {inlineBrandMutation.isError ? (
+                  <ErrorState title="Could not create brand" error={inlineBrandMutation.error} />
+                ) : null}
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setNewBrandOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!newBrandName.trim()}
+                    isLoading={inlineBrandMutation.isPending}
+                    onClick={() => inlineBrandMutation.mutate()}
+                  >
+                    Add brand
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </FormField>
         </div>
 

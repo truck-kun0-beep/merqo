@@ -158,6 +158,26 @@ public class AccessContext {
     }
 
     /**
+     * Refuses the request when the caller holds none of the allowed global permissions.
+     *
+     * @param allowed the candidate global permissions
+     * @throws ForbiddenException when none are held
+     */
+    public void requireAnyGlobal(Permission... allowed) {
+        for (Permission permission : allowed) {
+            if (permissions.can(permission)) {
+                return;
+            }
+        }
+        String joined =
+                java.util.Arrays.stream(allowed)
+                        .map(Permission::name)
+                        .collect(java.util.stream.Collectors.joining(" or "));
+        throw new ForbiddenException(
+                ErrorCodes.FORBIDDEN, "You do not have the permission " + joined + ".");
+    }
+
+    /**
      * Refuses the request when the caller does not hold a permission at a location.
      *
      * @param permission the permission

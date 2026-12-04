@@ -87,5 +87,10 @@ public final class CatalogRules {
             throw new ValidationException(
                     "VALIDATION_FAILED", "A category may only have one level of sub categories.");
         }
+        if (categoryId != null && parentRepository.countByParentId(categoryId) > 0) {
+            throw new ValidationException(
+                    "VALIDATION_FAILED",
+                    "A category that already has sub categories cannot be moved under a parent.");
+        }
     }
 }

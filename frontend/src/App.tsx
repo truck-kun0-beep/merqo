@@ -11,6 +11,8 @@ import SettingsPage from './pages/SettingsPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductDetailPage from './pages/ProductDetailPage'
+import CategoriesPage from './pages/CategoriesPage'
+import BrandsPage from './pages/BrandsPage'
 import CatalogImportPage from './pages/CatalogImportPage'
 import PromotionsPage from './pages/PromotionsPage'
 import InventoryPage from './pages/InventoryPage'
@@ -95,6 +97,22 @@ export default function App() {
           element={
             <RequireSession permission="PRODUCT_VIEW">
               <ProductDetailPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="catalog/categories"
+          element={
+            <RequireSession permission="PRODUCT_VIEW">
+              <CategoriesPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="catalog/brands"
+          element={
+            <RequireSession permission="PRODUCT_VIEW">
+              <BrandsPage />
             </RequireSession>
           }
         />

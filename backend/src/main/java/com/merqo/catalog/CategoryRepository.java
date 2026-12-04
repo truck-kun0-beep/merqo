@@ -96,6 +96,15 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     long countActiveProductsInCategory(@Param("categoryId") UUID categoryId);
 
     /**
+     * Counts active products grouped by category id.
+     *
+     * @return pairs of [categoryId, activeProductCount]
+     */
+    @Query(
+            "select p.categoryId, count(p) from Product p where p.active = true and p.categoryId is not null group by p.categoryId")
+    List<Object[]> countActiveProductsGrouped();
+
+    /**
      * The number of categories below the given one.
      *
      * @param parentId the parent

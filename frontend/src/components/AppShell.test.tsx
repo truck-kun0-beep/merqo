@@ -124,5 +124,113 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(screen.getByText(/Offline: connection lost/i)).toBeInTheDocument()
     })
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+  })
+
+  it('highlights only the clicked sidebar nav item across query-tab and nested route groups', async () => {
+    const ownerUser: CurrentUser = {
+      id: 'u-owner',
+      username: 'owner',
+      fullName: 'Demo Owner',
+      email: null,
+      accountType: 'OWNER',
+      mustChangePassword: false,
+      isDemo: true,
+      employeeCode: null,
+      maxDiscountPercent: '100.00',
+      locations: [{ id: 'loc-1' }],
+      permissions: [
+        'SHIPMENT_VIEW',
+        'PAYMENT_VIEW',
+        'PAYMENT_VERIFY',
+        'REFUND_REQUEST',
+        'COD_SETTLEMENT_MANAGE',
+        'INVENTORY_VIEW',
+        'STOCK_COUNT',
+        'INVENTORY_ADJUST',
+        'SUPPLIER_VIEW',
+        'PO_CREATE',
+        'PO_APPROVE',
+        'PO_RECEIVE',
+        'SETTINGS_VIEW',
+      ].map((code) => ({
+        code,
+        module: 'ALL',
+        description: code,
+        scope: 'ALL',
+        locationIds: [],
+      })),
+    }
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      const body = url.includes('/auth/me')
+        ? ownerUser
+        : url.includes('/auth/status')
+          ? { setupRequired: false, demoMode: false, businessName: 'Merqo' }
+          : url.includes('/health')
+            ? { status: 'UP', service: 'merqo', time: '2026-12-04T00:00:00Z', businessTime: '2026-12-04T06:00:00', database: { status: 'UP' } }
+            : {}
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: async () => JSON.stringify(body),
+        json: async () => body,
+      } as unknown as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } },
+    })
+
+    render(
+      <QueryClientProvider client={client}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route index element={<p>Home</p>} />
+                <Route path="shipping" element={<p>Shipping</p>} />
+                <Route path="payments" element={<p>Payments</p>} />
+                <Route path="inventory/*" element={<p>Inventory</p>} />
+                <Route path="purchase-orders/*" element={<p>POs</p>} />
+                <Route path="settings/*" element={<p>Settings</p>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </QueryClientProvider>,
+    )
+
+    // 1. Shipping tabs (?tab=...) highlight ONLY clicked item
+    await userEvent.click(await screen.findByRole('link', { name: 'Ready to ship' }))
+    expect(screen.getByRole('link', { name: 'Ready to ship' })).toHaveClass('bg-merqo-50')
+    for (const sibling of ['In transit', 'Delivered', 'Returns', 'Exceptions']) {
+      expect(screen.getByRole('link', { name: sibling })).not.toHaveClass('bg-merqo-50')
+    }
+
+    // 2. Payments tabs (?tab=...) highlight ONLY clicked item
+    await userEvent.click(screen.getByRole('link', { name: 'To verify' }))
+    expect(screen.getByRole('link', { name: 'To verify' })).toHaveClass('bg-merqo-50')
+    for (const sibling of ['Payments & history', 'Refunds', 'COD & settlements']) {
+      expect(screen.getByRole('link', { name: sibling })).not.toHaveClass('bg-merqo-50')
+    }
+
+    // 3. Nested path siblings highlight ONLY exact/longest matching nav item
+    await userEvent.click(screen.getByRole('link', { name: 'Stock counts' }))
+    expect(screen.getByRole('link', { name: 'Stock counts' })).toHaveClass('bg-merqo-50')
+    expect(screen.getByRole('link', { name: 'Stock' })).not.toHaveClass('bg-merqo-50')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Quick purchase' }))
+    expect(screen.getByRole('link', { name: 'Quick purchase' })).toHaveClass('bg-merqo-50')
+    expect(screen.getByRole('link', { name: 'Purchase orders' })).not.toHaveClass('bg-merqo-50')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Integration keys' }))
+    expect(screen.getByRole('link', { name: 'Integration keys' })).toHaveClass('bg-merqo-50')
+    expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveClass('bg-merqo-50')
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchAuthStatus } from '../api/auth'
 import { useBackendHealth } from '../hooks/useBackendHealth'
@@ -17,6 +17,36 @@ interface NavGroup {
   id: string
   label: string
   items: NavItem[]
+}
+
+function isNavItemActive(
+  item: NavItem,
+  allVisibleItems: NavItem[],
+  pathname: string,
+  search: string,
+): boolean {
+  const qIdx = item.to.indexOf('?')
+  if (qIdx >= 0) {
+    const targetPath = item.to.slice(0, qIdx)
+    const targetSearch = item.to.slice(qIdx + 1)
+    if (pathname !== targetPath) return false
+    const targetParams = new URLSearchParams(targetSearch)
+    const currentParams = new URLSearchParams(search)
+    for (const [key, value] of targetParams.entries()) {
+      if (currentParams.get(key) !== value) return false
+    }
+    return true
+  }
+  if (item.end || item.to === '/') {
+    return pathname === item.to
+  }
+  const matchesSelf = pathname === item.to || pathname.startsWith(`${item.to}/`)
+  if (!matchesSelf) return false
+  return !allVisibleItems.some((other) => {
+    if (other === item || other.to.includes('?')) return false
+    if (other.to.length <= item.to.length) return false
+    return pathname === other.to || pathname.startsWith(`${other.to}/`)
+  })
 }
 
 /**
@@ -274,6 +304,7 @@ export default function AppShell() {
       items: group.items.filter((item) => item.visible),
     }))
     .filter((group) => group.items.length > 0)
+  const allVisibleItems = visibleGroups.flatMap((group) => group.items)
 
   const roleLabel =
     user?.accountType === 'OWNER' ? 'Owner' : user?.accountType === 'MANAGER' ? 'Manager' : 'Staff'
@@ -286,25 +317,31 @@ export default function AppShell() {
             {group.label}
           </p>
           <ul className="mt-1.5 space-y-0.5">
-            {group.items.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    [
+            {group.items.map((item) => {
+              const active = isNavItemActive(
+                item,
+                allVisibleItems,
+                location.pathname,
+                location.search,
+              )
+              return (
+                <li key={item.to}>
+                  <Link
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    className={[
                       'flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500',
-                      isActive
+                      active
                         ? 'bg-merqo-50 text-merqo-800'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                    ].join(' ')
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              </li>
-            ))}
+                    ].join(' ')}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         </div>
       ))}

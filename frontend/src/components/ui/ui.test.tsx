@@ -224,4 +224,21 @@ describe('UI design system components', () => {
     await userEvent.tab({ shift: true })
     expect(footerBtn).toHaveFocus()
   })
+
+  it('keeps sibling button classes unchanged when another sibling button is clicked', async () => {
+    const onFirstClick = vi.fn()
+    render(
+      <div>
+        <Button onClick={onFirstClick}>First action</Button>
+        <Button variant="outline">Second action</Button>
+      </div>,
+    )
+    const first = screen.getByRole('button', { name: 'First action' })
+    const second = screen.getByRole('button', { name: 'Second action' })
+    const beforeClass = second.className
+
+    await userEvent.click(first)
+    expect(onFirstClick).toHaveBeenCalledTimes(1)
+    expect(second.className).toBe(beforeClass)
+  })
 })

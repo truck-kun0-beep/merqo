@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -34,6 +35,7 @@ class UserAssignmentIntegrationTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     @Autowired private LocationRepository locationRepository;
     @Autowired private LocationAssignmentRepository assignmentRepository;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     private Cookie signInOwner() throws Exception {
         MvcResult result =
@@ -89,14 +91,15 @@ class UserAssignmentIntegrationTest {
         var ut = locationRepository.findByCodeIgnoreCase("UT").orElseThrow();
         var wh = locationRepository.findByCodeIgnoreCase("WH").orElseThrow();
 
-        // 1. Staff assigned to a branch that already has a primary manager -> 201 Created
-        mockMvc.perform(
-                        post("/api/v1/assignments")
-                                .cookie(owner)
-                                .with(CsrfTestSupport.csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
+        try {
+            // 1. Staff assigned to a branch that already has a primary manager -> 201 Created
+            mockMvc.perform(
+                            post("/api/v1/assignments")
+                                    .cookie(owner)
+                                    .with(CsrfTestSupport.csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
                                         {
                                           "userId": "%s",
                                           "locationId": "%s",
@@ -104,18 +107,18 @@ class UserAssignmentIntegrationTest {
                                           "replaceExisting": false
                                         }
                                         """
-                                                .formatted(staffUserId, dm.getId())))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.assignmentType").value("STAFF"));
+                                                    .formatted(staffUserId, dm.getId())))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.assignmentType").value("STAFF"));
 
-        // 2. Staff assigned to warehouse -> 201 Created
-        mockMvc.perform(
-                        post("/api/v1/assignments")
-                                .cookie(owner)
-                                .with(CsrfTestSupport.csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
+            // 2. Staff assigned to warehouse -> 201 Created
+            mockMvc.perform(
+                            post("/api/v1/assignments")
+                                    .cookie(owner)
+                                    .with(CsrfTestSupport.csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
                                         {
                                           "userId": "%s",
                                           "locationId": "%s",
@@ -123,17 +126,18 @@ class UserAssignmentIntegrationTest {
                                           "replaceExisting": false
                                         }
                                         """
-                                                .formatted(staffUserId, wh.getId())))
-                .andExpect(status().isCreated());
+                                                    .formatted(staffUserId, wh.getId())))
+                    .andExpect(status().isCreated());
 
-        // 3. Manager assigned as MANAGER to warehouse -> refused with clear message (not generic)
-        mockMvc.perform(
-                        post("/api/v1/assignments")
-                                .cookie(owner)
-                                .with(CsrfTestSupport.csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
+            // 3. Manager assigned as MANAGER to warehouse -> refused with clear message (not
+            // generic)
+            mockMvc.perform(
+                            post("/api/v1/assignments")
+                                    .cookie(owner)
+                                    .with(CsrfTestSupport.csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
                                         {
                                           "userId": "%s",
                                           "locationId": "%s",
@@ -141,29 +145,30 @@ class UserAssignmentIntegrationTest {
                                           "replaceExisting": false
                                         }
                                         """
-                                                .formatted(mgrUserId, wh.getId())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("ASSIGNMENT_NOT_ALLOWED"))
-                .andExpect(
-                        jsonPath(
-                                "$.detail",
-                                not(containsString("This assignment is not allowed:"))));
+                                                    .formatted(mgrUserId, wh.getId())))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("ASSIGNMENT_NOT_ALLOWED"))
+                    .andExpect(
+                            jsonPath(
+                                    "$.detail",
+                                    not(containsString("This assignment is not allowed:"))));
 
-        // 4. Manager assigned to managed branch MP without replaceExisting -> 409
-        // PRIMARY_MANAGER_EXISTS, then replaceExisting=true succeeds (and restore demo MP manager)
-        LocationAssignment originalMpMgr =
-                assignmentRepository
-                        .findFirstByLocationIdAndAssignmentTypeAndEndedAtIsNull(
-                                mp.getId(), AssignmentType.MANAGER)
-                        .orElseThrow();
-        try {
-            mockMvc.perform(
-                            post("/api/v1/assignments")
-                                    .cookie(owner)
-                                    .with(CsrfTestSupport.csrf())
-                                    .contentType(MediaType.APPLICATION_JSON)
-                                    .content(
-                                            """
+            // 4. Manager assigned to managed branch MP without replaceExisting -> 409
+            // PRIMARY_MANAGER_EXISTS, then replaceExisting=true succeeds (and restore demo MP
+            // manager)
+            LocationAssignment originalMpMgr =
+                    assignmentRepository
+                            .findFirstByLocationIdAndAssignmentTypeAndEndedAtIsNull(
+                                    mp.getId(), AssignmentType.MANAGER)
+                            .orElseThrow();
+            try {
+                mockMvc.perform(
+                                post("/api/v1/assignments")
+                                        .cookie(owner)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
                                             {
                                               "userId": "%s",
                                               "locationId": "%s",
@@ -171,21 +176,21 @@ class UserAssignmentIntegrationTest {
                                               "replaceExisting": false
                                             }
                                             """
-                                                    .formatted(mgrUserId, mp.getId())))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.errorCode").value("PRIMARY_MANAGER_EXISTS"))
-                    .andExpect(
-                            jsonPath(
-                                    "$.detail",
-                                    not(containsString("This assignment is not allowed:"))));
+                                                        .formatted(mgrUserId, mp.getId())))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.errorCode").value("PRIMARY_MANAGER_EXISTS"))
+                        .andExpect(
+                                jsonPath(
+                                        "$.detail",
+                                        not(containsString("This assignment is not allowed:"))));
 
-            mockMvc.perform(
-                            post("/api/v1/assignments")
-                                    .cookie(owner)
-                                    .with(CsrfTestSupport.csrf())
-                                    .contentType(MediaType.APPLICATION_JSON)
-                                    .content(
-                                            """
+                mockMvc.perform(
+                                post("/api/v1/assignments")
+                                        .cookie(owner)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
                                             {
                                               "userId": "%s",
                                               "locationId": "%s",
@@ -193,17 +198,17 @@ class UserAssignmentIntegrationTest {
                                               "replaceExisting": true
                                             }
                                             """
-                                                    .formatted(mgrUserId, mp.getId())))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.assignmentType").value("MANAGER"));
-        } finally {
-            mockMvc.perform(
-                    post("/api/v1/assignments")
-                            .cookie(owner)
-                            .with(CsrfTestSupport.csrf())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(
-                                    """
+                                                        .formatted(mgrUserId, mp.getId())))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.assignmentType").value("MANAGER"));
+            } finally {
+                mockMvc.perform(
+                        post("/api/v1/assignments")
+                                .cookie(owner)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
                                     {
                                       "userId": "%s",
                                       "locationId": "%s",
@@ -211,30 +216,30 @@ class UserAssignmentIntegrationTest {
                                       "replaceExisting": true
                                     }
                                     """
-                                            .formatted(originalMpMgr.getUserId(), mp.getId())));
-        }
+                                                .formatted(originalMpMgr.getUserId(), mp.getId())));
+            }
 
-        // 5. Manager assigned to branch UT when it has no active manager -> 201 Created (and
-        // restore demo UT manager)
-        LocationAssignment originalUtMgr =
-                assignmentRepository
-                        .findFirstByLocationIdAndAssignmentTypeAndEndedAtIsNull(
-                                ut.getId(), AssignmentType.MANAGER)
-                        .orElseThrow();
-        try {
-            mockMvc.perform(
-                            post("/api/v1/assignments/{id}/end", originalUtMgr.getId())
-                                    .cookie(owner)
-                                    .with(CsrfTestSupport.csrf()))
-                    .andExpect(status().isOk());
+            // 5. Manager assigned to branch UT when it has no active manager -> 201 Created (and
+            // restore demo UT manager)
+            LocationAssignment originalUtMgr =
+                    assignmentRepository
+                            .findFirstByLocationIdAndAssignmentTypeAndEndedAtIsNull(
+                                    ut.getId(), AssignmentType.MANAGER)
+                            .orElseThrow();
+            try {
+                mockMvc.perform(
+                                post("/api/v1/assignments/{id}/end", originalUtMgr.getId())
+                                        .cookie(owner)
+                                        .with(CsrfTestSupport.csrf()))
+                        .andExpect(status().isOk());
 
-            mockMvc.perform(
-                            post("/api/v1/assignments")
-                                    .cookie(owner)
-                                    .with(CsrfTestSupport.csrf())
-                                    .contentType(MediaType.APPLICATION_JSON)
-                                    .content(
-                                            """
+                mockMvc.perform(
+                                post("/api/v1/assignments")
+                                        .cookie(owner)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
                                             {
                                               "userId": "%s",
                                               "locationId": "%s",
@@ -242,17 +247,17 @@ class UserAssignmentIntegrationTest {
                                               "replaceExisting": false
                                             }
                                             """
-                                                    .formatted(secondMgrId, ut.getId())))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.assignmentType").value("MANAGER"));
-        } finally {
-            mockMvc.perform(
-                    post("/api/v1/assignments")
-                            .cookie(owner)
-                            .with(CsrfTestSupport.csrf())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(
-                                    """
+                                                        .formatted(secondMgrId, ut.getId())))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.assignmentType").value("MANAGER"));
+            } finally {
+                mockMvc.perform(
+                        post("/api/v1/assignments")
+                                .cookie(owner)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
                                     {
                                       "userId": "%s",
                                       "locationId": "%s",
@@ -260,7 +265,14 @@ class UserAssignmentIntegrationTest {
                                       "replaceExisting": true
                                     }
                                     """
-                                            .formatted(originalUtMgr.getUserId(), ut.getId())));
+                                                .formatted(originalUtMgr.getUserId(), ut.getId())));
+            }
+        } finally {
+            jdbcTemplate.update(
+                    "DELETE FROM app_users WHERE id IN (?, ?, ?)",
+                    staffUserId,
+                    mgrUserId,
+                    secondMgrId);
         }
     }
 }

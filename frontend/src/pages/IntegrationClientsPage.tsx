@@ -122,7 +122,7 @@ export default function IntegrationClientsPage() {
           <Button
             size="sm"
             variant="outline"
-            disabled={rotateMutation.isPending}
+            isLoading={rotateMutation.isPending && rotateMutation.variables === c.id}
             onClick={() => rotateMutation.mutate(c.id)}
           >
             Rotate secret
@@ -130,7 +130,7 @@ export default function IntegrationClientsPage() {
           <Button
             size="sm"
             variant="outline"
-            disabled={toggleMutation.isPending}
+            isLoading={toggleMutation.isPending && toggleMutation.variables?.id === c.id}
             onClick={() => toggleMutation.mutate(c)}
           >
             {c.active ? 'Disable' : 'Enable'}

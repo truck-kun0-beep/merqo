@@ -266,7 +266,7 @@ function ReadyQueueTab({ canBook }: { canBook: boolean }) {
               size="sm"
               variant="outline"
               onClick={() => markReadyMutation.mutate(row.id)}
-              isLoading={markReadyMutation.isPending}
+              isLoading={markReadyMutation.isPending && markReadyMutation.variables === row.id}
             >
               Mark ready
             </Button>
@@ -478,7 +478,7 @@ function ShipmentGroupTab({
               size="sm"
               variant="outline"
               onClick={() => refreshMutation.mutate(row.shipmentId)}
-              isLoading={refreshMutation.isPending}
+              isLoading={refreshMutation.isPending && refreshMutation.variables === row.shipmentId}
             >
               Refresh
             </Button>

@@ -151,14 +151,11 @@ public class AssignmentService {
                                 existingManager.map(LocationAssignment::getUserId).orElse(null),
                                 replaceExisting));
         if (!decision.allowed()) {
-            throw new ForbiddenException(
-                    decision.reason().getErrorCode(),
-                    "This assignment is not allowed: "
-                            + decision.reason()
-                                    .name()
-                                    .toLowerCase(java.util.Locale.ROOT)
-                                    .replace('_', ' ')
-                            + ".");
+            String detail = describeRefusal(decision.reason());
+            if (decision.reason() == AssignmentRules.Reason.PRIMARY_MANAGER_EXISTS) {
+                throw new ConflictException(decision.reason().getErrorCode(), detail);
+            }
+            throw new ForbiddenException(decision.reason().getErrorCode(), detail);
         }
 
         if (assignmentType == AssignmentType.MANAGER && existingManager.isPresent()) {
@@ -249,6 +246,21 @@ public class AssignmentService {
                         .changed("endedAt", null, assignment.getEndedAt().toString())
                         .build());
         return assignment;
+    }
+
+    private static String describeRefusal(AssignmentRules.Reason reason) {
+        return switch (reason) {
+            case UNKNOWN_ACCOUNT_TYPE ->
+                    "Account type is missing or unsupported for location assignment.";
+            case ACCOUNT_TYPE_CANNOT_BE_MANAGER ->
+                    "Only manager accounts can hold a manager assignment at a branch.";
+            case UNKNOWN_LOCATION_TYPE -> "Location type is missing or unsupported for assignment.";
+            case WAREHOUSE_ACCEPTS_STAFF_ONLY -> "Warehouses accept only staff assignments.";
+            case ALREADY_THE_ACTIVE_MANAGER ->
+                    "This account is already the active manager of this location.";
+            case PRIMARY_MANAGER_EXISTS ->
+                    "This location already has a primary manager. Confirm replacement to replace them.";
+        };
     }
 
     /**

@@ -21,11 +21,13 @@ import type {
   UserDetail,
   UserOverride,
 } from '../api/models'
+import { ApiError } from '../api/types'
 import { useSession } from '../session/sessionContext'
 import {
   Badge,
   Button,
   Checkbox,
+  ConfirmDialog,
   DataTable,
   DateText,
   ErrorState,
@@ -652,20 +654,40 @@ function AssignmentsSection({
     queryFn: fetchLocations,
   })
 
+  const locations = locationsQuery.data ?? []
   const [locationId, setLocationId] = useState('')
   const [assignmentType, setAssignmentType] = useState<'MANAGER' | 'STAFF'>('STAFF')
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false)
+
+  const selectedLocation = locations.find((location) => location.id === locationId)
+  const validAssignmentTypes: Array<'MANAGER' | 'STAFF'> =
+    account.accountType === 'MANAGER' && selectedLocation?.locationType !== 'WAREHOUSE'
+      ? ['STAFF', 'MANAGER']
+      : ['STAFF']
+  const effectiveAssignmentType: 'MANAGER' | 'STAFF' = validAssignmentTypes.includes(
+    assignmentType,
+  )
+    ? assignmentType
+    : 'STAFF'
 
   const assignMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (replaceExisting: boolean) =>
       createAssignment({
         userId: account.id,
         locationId,
-        assignmentType,
+        assignmentType: effectiveAssignmentType,
+        replaceExisting,
       }),
     onSuccess: () => {
+      setConfirmReplaceOpen(false)
       setLocationId('')
       queryClient.invalidateQueries({ queryKey: ['user', account.id] })
       queryClient.invalidateQueries({ queryKey: ['user', account.id, 'effective-permissions'] })
+    },
+    onError: (caught) => {
+      if (caught instanceof ApiError && caught.errorCode === 'PRIMARY_MANAGER_EXISTS') {
+        setConfirmReplaceOpen(true)
+      }
     },
   })
 
@@ -676,8 +698,6 @@ function AssignmentsSection({
       queryClient.invalidateQueries({ queryKey: ['user', account.id, 'effective-permissions'] })
     },
   })
-
-  const locations = locationsQuery.data ?? []
 
   return (
     <section
@@ -729,7 +749,17 @@ function AssignmentsSection({
 
         <div className="flex flex-wrap items-end gap-3">
           <FormField label="Location" className="min-w-[200px]">
-            <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+            <Select
+              value={locationId}
+              onChange={(e) => {
+                const nextId = e.target.value
+                const nextLoc = locations.find((loc) => loc.id === nextId)
+                setLocationId(nextId)
+                if (account.accountType !== 'MANAGER' || nextLoc?.locationType === 'WAREHOUSE') {
+                  setAssignmentType('STAFF')
+                }
+              }}
+            >
               <option value="">Choose a location</option>
               {locations.map((location) => (
                 <option key={location.id} value={location.id}>
@@ -740,15 +770,17 @@ function AssignmentsSection({
           </FormField>
           <FormField label="Role there" className="w-36">
             <Select
-              value={assignmentType}
+              value={effectiveAssignmentType}
               onChange={(e) => setAssignmentType(e.target.value as 'MANAGER' | 'STAFF')}
             >
               <option value="STAFF">Staff</option>
-              <option value="MANAGER">Manager</option>
+              {validAssignmentTypes.includes('MANAGER') ? (
+                <option value="MANAGER">Manager</option>
+              ) : null}
             </Select>
           </FormField>
           <Button
-            onClick={() => assignMutation.mutate()}
+            onClick={() => assignMutation.mutate(false)}
             disabled={!locationId}
             isLoading={assignMutation.isPending}
             loadingText="Assigning..."
@@ -757,7 +789,21 @@ function AssignmentsSection({
           </Button>
         </div>
 
-        {assignMutation.isError ? (
+        <ConfirmDialog
+          open={confirmReplaceOpen}
+          onClose={() => setConfirmReplaceOpen(false)}
+          onConfirm={() => assignMutation.mutate(true)}
+          isConfirming={assignMutation.isPending}
+          title={`Replace the current manager of ${selectedLocation?.name ?? 'this location'}?`}
+          confirmLabel="Replace manager"
+        >
+          <p>
+            This branch already has an active primary manager. Confirming will end their manager
+            assignment and make {account.fullName} the primary manager.
+          </p>
+        </ConfirmDialog>
+
+        {assignMutation.isError && !confirmReplaceOpen ? (
           <div className="mt-4">
             <ErrorState title="Could not assign location" error={assignMutation.error} />
           </div>

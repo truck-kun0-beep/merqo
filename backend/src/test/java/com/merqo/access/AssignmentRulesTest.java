@@ -180,6 +180,32 @@ class AssignmentRulesTest {
     }
 
     @Test
+    @DisplayName("a staff assignment at a branch that already has a primary manager is allowed")
+    void aStaffAssignmentAtManagedBranchIsAllowed() {
+        AssignmentRules.Decision staffDecision =
+                rules.check(
+                        request(
+                                AccountType.STAFF,
+                                AssignmentType.STAFF,
+                                LocationType.BRANCH,
+                                OtherUserId,
+                                false));
+
+        assertTrue(staffDecision.allowed());
+
+        AssignmentRules.Decision managerAsStaffDecision =
+                rules.check(
+                        request(
+                                AccountType.MANAGER,
+                                AssignmentType.STAFF,
+                                LocationType.BRANCH,
+                                OtherUserId,
+                                false));
+
+        assertTrue(managerAsStaffDecision.allowed());
+    }
+
+    @Test
     @DisplayName("the scope tells whether a location is inside it")
     void theScopeTellsWhetherALocationIsInsideIt() {
         AssignmentRules.Scope scope = new AssignmentRules.Scope(java.util.Set.of(LocationId));

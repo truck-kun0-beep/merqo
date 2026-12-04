@@ -85,6 +85,8 @@ const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   PAYMENT_NOTE_REQUIRED:
     'Enter an explanatory note when payment exceeds the current payable (recorded as an advance).',
   INVALID_TRANSITION: 'This action is not allowed in the current purchase order status.',
+  PRIMARY_MANAGER_EXISTS:
+    'This location already has a primary manager. Confirm replacement to assign this manager.',
 }
 
 /**
@@ -126,6 +128,11 @@ export function resolveApiErrorMessage(
       return fallbackDetail || 'Refund amount exceeds the remaining refundable verified payment balance.'
     case 'COD_EXCEEDS_EXPECTED':
       return fallbackDetail || 'Amount exceeds remaining expected COD or unsettled courier balance.'
+    case 'ASSIGNMENT_NOT_ALLOWED':
+      return (
+        fallbackDetail ||
+        'This location assignment is not allowed for the selected account or location type.'
+      )
     default:
       return fallbackDetail
   }

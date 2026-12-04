@@ -42,12 +42,15 @@ public class AssignmentRules {
         if (!request.assignmentType().isAllowedAt(request.locationType())) {
             return Decision.refused(Reason.WAREHOUSE_ACCEPTS_STAFF_ONLY);
         }
-        if (request.existingActiveManagerUserId() != null
+        if (request.assignmentType() == AssignmentType.MANAGER
+                && request.existingActiveManagerUserId() != null
                 && request.existingActiveManagerUserId().equals(request.userId())) {
             // The same person is already the active manager of this location.
             return Decision.refused(Reason.ALREADY_THE_ACTIVE_MANAGER);
         }
-        if (request.existingActiveManagerUserId() != null && !request.replaceExisting()) {
+        if (request.assignmentType() == AssignmentType.MANAGER
+                && request.existingActiveManagerUserId() != null
+                && !request.replaceExisting()) {
             return Decision.refused(Reason.PRIMARY_MANAGER_EXISTS);
         }
         return Decision.permitted();

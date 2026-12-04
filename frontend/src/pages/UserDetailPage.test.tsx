@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -215,6 +215,16 @@ function routes(): Record<string, { status?: number; body: unknown }> {
           isActive: true,
           isOnlineFulfillment: true,
         },
+        {
+          id: 'loc-dm',
+          code: 'DM',
+          name: 'Dhanmondi Branch',
+          locationType: 'BRANCH',
+          address: null,
+          phone: null,
+          isActive: true,
+          isOnlineFulfillment: false,
+        },
       ],
     },
     '/auth/me': { body: owner },
@@ -339,5 +349,148 @@ describe('UserDetailPage', () => {
     const sellOption = picker.querySelector('option[value="POS_SELL"]') as HTMLOptionElement
     expect(sellOption).toBeDisabled()
     expect(screen.getAllByText('POS_SELL')).toHaveLength(2) // once in Overrides list, once in Effective Permissions
+  })
+
+  it('restricts Role dropdown options by accountType & locationType and confirms PRIMARY_MANAGER_EXISTS replacement', async () => {
+    // 1. Staff account -> only Staff role is offered for Branch or Warehouse; assigns as STAFF cleanly
+    const staffCalls: Array<{ body: Record<string, unknown> }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/assignments') && init?.method === 'POST') {
+          staffCalls.push({ body: JSON.parse(String(init.body)) })
+          return {
+            ok: true,
+            status: 201,
+            headers: new Headers(),
+            text: async () => '{}',
+            json: async () => ({}),
+          } as unknown as Response
+        }
+        const match = Object.keys(routes()).find((candidate) => url.includes(candidate))
+        const entry = match ? routes()[match] : { status: 200, body: {} }
+        return {
+          ok: true,
+          status: entry.status ?? 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify(entry.body),
+          json: async () => entry.body,
+        } as unknown as Response
+      }),
+    )
+
+    const staffRender = renderUserDetailPage()
+    const locSelect = await screen.findByLabelText('Location')
+    const roleSelect = screen.getByLabelText('Role there')
+
+    await userEvent.selectOptions(locSelect, 'loc-dm')
+    expect(roleSelect.querySelector('option[value="MANAGER"]')).toBeNull()
+    expect(roleSelect.querySelector('option[value="STAFF"]')).not.toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(staffCalls).toHaveLength(1))
+    expect(staffCalls[0].body).toEqual({
+      userId: accountId,
+      locationId: 'loc-dm',
+      assignmentType: 'STAFF',
+      replaceExisting: false,
+    })
+    staffRender.unmount()
+
+    // 2. Manager account -> warehouse only offers Staff; branch offers Manager+Staff; PRIMARY_MANAGER_EXISTS triggers confirmation modal retry
+    const managerAccount = { ...account, accountType: 'MANAGER', locations: [] }
+    const mgrCalls: Array<{ body: Record<string, unknown> }> = []
+    let mgrCallCount = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/assignments') && init?.method === 'POST') {
+          const parsed = JSON.parse(String(init.body))
+          mgrCalls.push({ body: parsed })
+          mgrCallCount++
+          if (mgrCallCount === 1 && !parsed.replaceExisting) {
+            const errBody = {
+              type: 'about:blank',
+              title: 'Conflict',
+              status: 409,
+              detail: 'This location already has a primary manager. Confirm replacement to replace them.',
+              errorCode: 'PRIMARY_MANAGER_EXISTS',
+              correlationId: 'corr-mgr',
+            }
+            return {
+              ok: false,
+              status: 409,
+              headers: new Headers(),
+              text: async () => JSON.stringify(errBody),
+              json: async () => errBody,
+            } as unknown as Response
+          }
+          const okBody = { id: 'asg-new', locationId: 'loc-dm', assignmentType: 'MANAGER' }
+          return {
+            ok: true,
+            status: 201,
+            headers: new Headers(),
+            text: async () => JSON.stringify(okBody),
+            json: async () => okBody,
+          } as unknown as Response
+        }
+        if (url.includes(`/users/${accountId}/effective-permissions`)) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => JSON.stringify(routes()['/effective-permissions'].body),
+            json: async () => routes()['/effective-permissions'].body,
+          } as unknown as Response
+        }
+        if (url.includes(`/users/${accountId}`)) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            text: async () => JSON.stringify(managerAccount),
+            json: async () => managerAccount,
+          } as unknown as Response
+        }
+        const match = Object.keys(routes()).find((candidate) => url.includes(candidate))
+        const entry = match ? routes()[match] : { status: 200, body: {} }
+        return {
+          ok: true,
+          status: entry.status ?? 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify(entry.body),
+          json: async () => entry.body,
+        } as unknown as Response
+      }),
+    )
+
+    renderUserDetailPage()
+    const mgrLoc = await screen.findByLabelText('Location')
+    const mgrRole = screen.getByLabelText('Role there')
+
+    // Warehouse -> only Staff offered
+    await userEvent.selectOptions(mgrLoc, 'loc-wh')
+    expect(mgrRole.querySelector('option[value="MANAGER"]')).toBeNull()
+    expect(mgrRole.querySelector('option[value="STAFF"]')).not.toBeNull()
+
+    // Branch -> Manager & Staff offered; pick Manager -> 409 PRIMARY_MANAGER_EXISTS -> confirmation dialog retries with replaceExisting: true
+    await userEvent.selectOptions(mgrLoc, 'loc-dm')
+    expect(mgrRole.querySelector('option[value="MANAGER"]')).not.toBeNull()
+    await userEvent.selectOptions(mgrRole, 'MANAGER')
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }))
+
+    const confirmDialog = await screen.findByRole('dialog')
+    expect(within(confirmDialog).getByText(/Replace the current manager of Dhanmondi Branch/i)).toBeInTheDocument()
+    await userEvent.click(within(confirmDialog).getByRole('button', { name: /Replace manager/i }))
+
+    await waitFor(() => expect(mgrCalls).toHaveLength(2))
+    expect(mgrCalls[1].body).toEqual({
+      userId: accountId,
+      locationId: 'loc-dm',
+      assignmentType: 'MANAGER',
+      replaceExisting: true,
+    })
   })
 })

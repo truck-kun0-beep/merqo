@@ -1,5 +1,6 @@
 package com.merqo.catalog;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,7 +49,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     boolean existsBySkuIgnoreCase(String sku);
 
     /**
-     * The variants of a page, searched by name, SKU or barcode.
+     * The variants of a page, searched by name, product code, SKU or barcode.
      *
      * @param q the search text, may be {@code null}
      * @param activeOnly whether only the active variants are wanted
@@ -63,12 +64,37 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
               and (coalesce(:q, '') = ''
                    or lower(v.sku) like lower(concat('%', :q, '%'))
                    or lower(p.name) like lower(concat('%', :q, '%'))
+                   or lower(p.productCode) like lower(concat('%', :q, '%'))
                    or exists (select b from VariantBarcode b
                               where b.variantId = v.id
                                 and lower(b.barcode) like lower(concat('%', :q, '%'))))
             """)
     Page<ProductVariant> search(
             @Param("q") String q, @Param("activeOnly") boolean activeOnly, Pageable pageable);
+
+    /**
+     * Active variants within a caller-supplied variant id subset, searched by name, product code,
+     * SKU, or barcode (partial, case-insensitive).
+     */
+    @Query(
+            """
+            select distinct v from ProductVariant v, Product p
+            where v.productId = p.id
+              and v.active = true
+              and p.active = true
+              and v.id in :variantIds
+              and (coalesce(:q, '') = ''
+                   or lower(v.sku) like lower(concat('%', :q, '%'))
+                   or lower(p.name) like lower(concat('%', :q, '%'))
+                   or lower(p.productCode) like lower(concat('%', :q, '%'))
+                   or exists (select b from VariantBarcode b
+                              where b.variantId = v.id
+                                and lower(b.barcode) like lower(concat('%', :q, '%'))))
+            """)
+    Page<ProductVariant> searchOrderableSubset(
+            @Param("variantIds") Collection<UUID> variantIds,
+            @Param("q") String q,
+            Pageable pageable);
 
     /**
      * The variants of the demo rows.

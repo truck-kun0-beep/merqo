@@ -266,7 +266,8 @@ export default function AppShell() {
         {
           to: '/purchase-orders',
           label: 'Purchase orders',
-          visible: can('SUPPLIER_VIEW') || can('PO_RECEIVE'),
+          visible:
+            can('SUPPLIER_VIEW') || can('PO_CREATE') || can('PO_APPROVE') || can('PO_RECEIVE'),
         },
         {
           to: '/procurement/restock-suggestions',

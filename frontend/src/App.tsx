@@ -223,7 +223,7 @@ export default function App() {
         <Route
           path="purchase-orders/quick"
           element={
-            <RequireSession permission="PO_CREATE">
+            <RequireSession allPermissions={['PO_CREATE', 'PO_APPROVE', 'PO_RECEIVE']}>
               <QuickPurchasePage />
             </RequireSession>
           }
@@ -231,7 +231,9 @@ export default function App() {
         <Route
           path="purchase-orders/:id"
           element={
-            <RequireSession anyPermission={['SUPPLIER_VIEW', 'PO_RECEIVE']}>
+            <RequireSession
+              anyPermission={['SUPPLIER_VIEW', 'PO_CREATE', 'PO_APPROVE', 'PO_RECEIVE']}
+            >
               <PurchaseOrderDetailPage />
             </RequireSession>
           }

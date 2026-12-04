@@ -330,6 +330,9 @@ export interface BrandSummary {
 export interface VariantSummary {
   id: string
   productId: string
+  productName?: string
+  productCode?: string
+  primaryBarcode?: string | null
   sku: string
   color: string | null
   size: string | null

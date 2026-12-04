@@ -15,6 +15,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +32,8 @@ import com.merqo.catalog.Product;
 import com.merqo.catalog.ProductRepository;
 import com.merqo.catalog.ProductVariant;
 import com.merqo.catalog.ProductVariantRepository;
+import com.merqo.catalog.VariantBarcode;
+import com.merqo.catalog.VariantBarcodeRepository;
 import com.merqo.catalog.VariantCostHistory;
 import com.merqo.catalog.VariantCostHistoryRepository;
 import com.merqo.common.error.ConflictException;
@@ -37,6 +42,7 @@ import com.merqo.common.error.ForbiddenException;
 import com.merqo.common.error.NotFoundException;
 import com.merqo.common.error.ValidationException;
 import com.merqo.common.money.Money;
+import com.merqo.common.web.PageResponse;
 import com.merqo.procurement.domain.ContactLinks;
 import com.merqo.procurement.domain.ProcurementRuleException;
 import com.merqo.procurement.domain.ProcurementVisibility;
@@ -88,6 +94,7 @@ public class SupplierService {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
+    private final VariantBarcodeRepository barcodeRepository;
     private final VariantCostHistoryRepository costHistoryRepository;
     private final SettingService settingService;
     private final AuditService auditService;
@@ -103,6 +110,7 @@ public class SupplierService {
             CategoryRepository categoryRepository,
             ProductRepository productRepository,
             ProductVariantRepository variantRepository,
+            VariantBarcodeRepository barcodeRepository,
             VariantCostHistoryRepository costHistoryRepository,
             SettingService settingService,
             AuditService auditService,
@@ -116,6 +124,7 @@ public class SupplierService {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
+        this.barcodeRepository = barcodeRepository;
         this.costHistoryRepository = costHistoryRepository;
         this.settingService = settingService;
         this.auditService = auditService;
@@ -126,7 +135,8 @@ public class SupplierService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listSuppliers(
             AccessContext context, String q, UUID categoryId, Boolean active) {
-        context.requireGlobal(Permission.SUPPLIER_VIEW);
+        context.requireAnyGlobal(
+                Permission.SUPPLIER_VIEW, Permission.PO_CREATE, Permission.PO_APPROVE);
 
         List<Supplier> all = supplierRepository.findAllOrderedByName();
         if (all.isEmpty()) {
@@ -408,7 +418,8 @@ public class SupplierService {
     /** Lists all product-variant links for one supplier. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listSupplierProducts(AccessContext context, UUID supplierId) {
-        context.requireGlobal(Permission.SUPPLIER_VIEW);
+        context.requireAnyGlobal(
+                Permission.SUPPLIER_VIEW, Permission.PO_CREATE, Permission.PO_APPROVE);
         requireSupplier(supplierId);
         List<SupplierVariant> links =
                 supplierVariantRepository.findBySupplierIdOrderByUpdatedAtDesc(supplierId);
@@ -437,6 +448,115 @@ public class SupplierService {
             rows.add(toSupplierVariantDto(link, variant, product, canSeeMoney));
         }
         return rows;
+    }
+
+    /**
+     * Searches active variants orderable from a supplier (linked variants plus variants previously
+     * received from that supplier, or the entire active catalog when {@code includeAll} is true),
+     * respecting procurement money visibility.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<Map<String, Object>> listOrderableVariants(
+            AccessContext context,
+            UUID supplierId,
+            String q,
+            boolean includeAll,
+            Pageable pageable) {
+        context.requireAnyGlobal(
+                Permission.SUPPLIER_VIEW, Permission.PO_CREATE, Permission.PO_APPROVE);
+        requireSupplier(supplierId);
+
+        List<SupplierVariant> links =
+                supplierVariantRepository.findBySupplierIdOrderByUpdatedAtDesc(supplierId);
+        Map<UUID, SupplierVariant> linksByVariant = new LinkedHashMap<>();
+        for (SupplierVariant link : links) {
+            linksByVariant.put(link.getVariantId(), link);
+        }
+        Set<UUID> receivedVariantIds =
+                new LinkedHashSet<>(
+                        goodsReceiptLineRepository.findDistinctVariantIdsBySupplierId(supplierId));
+
+        Set<UUID> suppliedVariantIds = new LinkedHashSet<>(linksByVariant.keySet());
+        suppliedVariantIds.addAll(receivedVariantIds);
+
+        if (!includeAll && suppliedVariantIds.isEmpty()) {
+            return PageResponse.of(Page.empty(pageable));
+        }
+
+        String search = q == null || q.isBlank() ? null : q.trim();
+        Page<ProductVariant> pageResult =
+                includeAll
+                        ? variantRepository.search(search, true, pageable)
+                        : variantRepository.searchOrderableSubset(
+                                suppliedVariantIds, search, pageable);
+        List<ProductVariant> variants = pageResult.getContent();
+        if (variants.isEmpty()) {
+            return PageResponse.of(
+                    new PageImpl<>(
+                            List.of(), pageResult.getPageable(), pageResult.getTotalElements()));
+        }
+
+        Set<UUID> productIds = new LinkedHashSet<>();
+        for (ProductVariant v : variants) {
+            productIds.add(v.getProductId());
+        }
+        Map<UUID, Product> productsById = new LinkedHashMap<>();
+        for (Product p : productRepository.findAllById(productIds)) {
+            productsById.put(p.getId(), p);
+        }
+
+        boolean canSeeMoney = ProcurementVisibility.canSeePurchaseMoney(context);
+        List<Map<String, Object>> items = new ArrayList<>(variants.size());
+        for (ProductVariant variant : variants) {
+            Product product = productsById.get(variant.getProductId());
+            SupplierVariant link = linksByVariant.get(variant.getId());
+            boolean supplied = suppliedVariantIds.contains(variant.getId());
+            String primaryBarcode =
+                    barcodeRepository
+                            .findFirstByVariantIdAndKind(
+                                    variant.getId(), VariantBarcode.Kind.PRIMARY)
+                            .map(VariantBarcode::getBarcode)
+                            .orElse(null);
+
+            Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("id", variant.getId());
+            dto.put("productId", variant.getProductId());
+            dto.put("productCode", product != null ? product.getProductCode() : null);
+            dto.put("productName", product != null ? product.getName() : null);
+            dto.put("sku", variant.getSku());
+            dto.put("color", variant.getColor());
+            dto.put("size", variant.getSize());
+            dto.put("otherAttribute", variant.getOtherAttribute());
+            dto.put("primaryBarcode", primaryBarcode);
+            dto.put("sellingPrice", variant.getSellingPrice());
+            dto.put("isActive", variant.isActive());
+            dto.put("suppliedBySupplier", supplied);
+            dto.put("isLinked", link != null);
+            dto.put("isPreferred", link != null && link.isPreferred());
+            if (canSeeMoney) {
+                dto.put(
+                        "costPrice",
+                        costHistoryRepository
+                                .findLatest(variant.getId())
+                                .map(VariantCostHistory::getValue)
+                                .orElse(null));
+                dto.put("agreedUnitCost", link != null ? link.getAgreedUnitCost() : null);
+                BigDecimal lastUnitCost = null;
+                if (receivedVariantIds.contains(variant.getId())) {
+                    List<GoodsReceiptLine> prior =
+                            goodsReceiptLineRepository.findByVariantAndSupplierOrderedDesc(
+                                    variant.getId(), supplierId);
+                    if (!prior.isEmpty()) {
+                        lastUnitCost = prior.get(0).getUnitCost();
+                    }
+                }
+                dto.put("lastUnitCost", lastUnitCost);
+            }
+            items.add(dto);
+        }
+
+        return PageResponse.of(
+                new PageImpl<>(items, pageResult.getPageable(), pageResult.getTotalElements()));
     }
 
     /**

@@ -10,10 +10,12 @@ export default function RequireSession({
   children,
   permission,
   anyPermission,
+  allPermissions,
 }: {
   children: ReactNode
   permission?: string
   anyPermission?: string[]
+  allPermissions?: string[]
 }) {
   const { user, isLoading, isBackendUnreachable, can } = useSession()
   const location = useLocation()
@@ -41,9 +43,11 @@ export default function RequireSession({
   const missingSingle = permission && !can(permission)
   const missingAny =
     anyPermission && anyPermission.length > 0 && !anyPermission.some((code) => can(code))
+  const missingAll =
+    allPermissions && allPermissions.length > 0 && !allPermissions.every((code) => can(code))
 
-  if (missingSingle || missingAny) {
-    const requiredLabel = permission ?? anyPermission?.join(' or ')
+  if (missingSingle || missingAny || missingAll) {
+    const requiredLabel = permission ?? allPermissions?.join(' + ') ?? anyPermission?.join(' or ')
     return (
       <div
         role="alert"

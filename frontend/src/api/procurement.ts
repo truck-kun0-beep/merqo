@@ -1,4 +1,5 @@
 import { apiRequest, toQueryString } from './client'
+import type { PageResponse } from './models'
 
 export type PurchaseOrderStatus =
   | 'DRAFT'
@@ -455,8 +456,48 @@ export function replaceSupplierCategories(
   })
 }
 
+export interface OrderableVariantDto {
+  id: string
+  productId: string
+  productCode: string | null
+  productName: string | null
+  sku: string
+  color: string | null
+  size: string | null
+  otherAttribute: string | null
+  primaryBarcode: string | null
+  sellingPrice: number | string
+  isActive: boolean
+  suppliedBySupplier: boolean
+  isLinked: boolean
+  isPreferred: boolean
+  costPrice?: number | string | null
+  agreedUnitCost?: number | string | null
+  lastUnitCost?: number | string | null
+}
+
+export interface QuickPurchaseResponseDto {
+  id: string
+  poNumber: string
+  status: PurchaseOrderStatus
+  receiptId?: string
+  receiptNumber?: string
+  totalValue?: number
+  purchaseOrder: PurchaseOrderDto
+  receipt: GoodsReceiptDto
+}
+
 export function fetchSupplierProducts(id: string): Promise<SupplierProductLink[]> {
   return apiRequest<SupplierProductLink[]>(`/suppliers/${id}/products`)
+}
+
+export function fetchSupplierOrderableVariants(
+  id: string,
+  filters: { q?: string; includeAll?: boolean; page?: number; size?: number } = {},
+): Promise<PageResponse<OrderableVariantDto>> {
+  return apiRequest<PageResponse<OrderableVariantDto>>(
+    `/suppliers/${id}/orderable-variants${toQueryString(filters)}`,
+  )
 }
 
 export function upsertSupplierProduct(
@@ -682,8 +723,8 @@ export function quickPurchase(
     lines: { variantId: string; quantity: number; unitCost?: number | null }[]
   },
   idempotencyKey: string,
-): Promise<{ purchaseOrder: PurchaseOrderDto; goodsReceipt: GoodsReceiptDto }> {
-  return apiRequest<{ purchaseOrder: PurchaseOrderDto; goodsReceipt: GoodsReceiptDto }>(
+): Promise<QuickPurchaseResponseDto> {
+  return apiRequest<QuickPurchaseResponseDto>(
     '/purchase-orders/quick',
     {
       method: 'POST',

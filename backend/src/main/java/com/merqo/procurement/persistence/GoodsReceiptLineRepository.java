@@ -47,4 +47,12 @@ public interface GoodsReceiptLineRepository extends JpaRepository<GoodsReceiptLi
             """)
     List<GoodsReceiptLine> findByVariantAndSupplierOrderedDesc(
             @Param("variantId") UUID variantId, @Param("supplierId") UUID supplierId);
+
+    @Query(
+            """
+            select distinct l.variantId from GoodsReceiptLine l, GoodsReceipt gr
+            where l.goodsReceiptId = gr.id
+              and gr.supplierId = :supplierId
+            """)
+    List<UUID> findDistinctVariantIdsBySupplierId(@Param("supplierId") UUID supplierId);
 }

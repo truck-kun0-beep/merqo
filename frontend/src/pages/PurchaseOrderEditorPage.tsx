@@ -2,8 +2,6 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fetchLocations } from '../api/business'
-import { fetchVariants, lookupBarcode } from '../api/catalog'
-import type { LookupResult } from '../api/models'
 import {
   createPurchaseOrder,
   fetchPurchaseOrder,
@@ -15,10 +13,12 @@ import {
 import { formatMoney } from '../lib/format'
 import { computePoLineTotalMinor, computePoOrderTotalMinor, formatMinorAsDecimal } from '../lib/poMath'
 import { canSeePurchaseMoney } from '../lib/procurementVisibility'
-import { containsCardNumberLikeText } from '../lib/validation'
+import { containsCardNumberLikeText, toFormString } from '../lib/validation'
+import { useSuppliedVariantIds } from '../lib/useSuppliedVariantIds'
 import { useSession } from '../session/sessionContext'
-import { ScanInput } from '../components/ScanInput'
+import ProcurementVariantPicker from '../components/ProcurementVariantPicker'
 import {
+  Badge,
   Button,
   ErrorState,
   FormField,
@@ -94,12 +94,11 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
       sku: l.sku,
       label: [l.productName, l.variantLabel].filter(Boolean).join(' · '),
       quantity: l.quantityOrdered,
-      unitCost: l.unitCost !== undefined ? String(l.unitCost) : '',
+      unitCost: toFormString(l.unitCost),
     })),
   )
-  const [variantSearch, setVariantSearch] = useState('')
-  const [pickVariantId, setPickVariantId] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
+  const { suppliedIds, hasSupplierHistoryData } = useSuppliedVariantIds(supplierId)
 
   const suppliersQuery = useQuery({
     queryKey: ['procurement', 'suppliers', 'active'],
@@ -115,12 +114,6 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
     queryKey: ['procurement', 'supplier-products', supplierId],
     queryFn: () => fetchSupplierProducts(supplierId),
     enabled: Boolean(supplierId),
-  })
-
-  const variantsQuery = useQuery({
-    queryKey: ['catalog', 'variants-po-pick', variantSearch],
-    queryFn: () =>
-      fetchVariants({ q: variantSearch.trim() || undefined, activeOnly: true, size: 25 }),
   })
 
   const saveMutation = useMutation({
@@ -155,14 +148,20 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
 
   function resolvePrefillCost(variantId: string, fallbackCost?: string | number | null): string {
     if (!showMoney) return ''
-    const link = supplierProductsQuery.data?.find((l) => l.variantId === variantId)
+    const links = Array.isArray(supplierProductsQuery.data) ? supplierProductsQuery.data : []
+    const link = links.find((l) => l.variantId === variantId)
     if (link?.agreedUnitCost !== null && link?.agreedUnitCost !== undefined) {
-      return String(link.agreedUnitCost)
+      return toFormString(link.agreedUnitCost)
     }
-    return fallbackCost !== null && fallbackCost !== undefined ? String(fallbackCost) : ''
+    return toFormString(fallbackCost)
   }
 
-  function addOrIncrementVariant(variantId: string, sku: string, label: string, fallbackCost?: string) {
+  function addOrIncrementVariant(
+    variantId: string,
+    sku: string,
+    label: string,
+    fallbackCost?: string | number | null,
+  ) {
     setValidationError(null)
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.variantId === variantId)
@@ -182,15 +181,6 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
         },
       ]
     })
-  }
-
-  function handleAddSelectedVariant() {
-    if (!pickVariantId) return
-    const variant = variantsQuery.data?.items.find((v) => v.id === pickVariantId)
-    if (!variant) return
-    const label = [variant.sku, variant.color, variant.size].filter(Boolean).join(' · ')
-    addOrIncrementVariant(variant.id, variant.sku, label, variant.costPrice)
-    setPickVariantId('')
   }
 
   function submitDraft() {
@@ -291,52 +281,16 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
           </FormField>
         </div>
 
-        <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:grid-cols-2">
-          <ScanInput<LookupResult>
-            label="Scan barcode to add line"
-            placeholder="Scan barcode and press Enter..."
-            onScan={(code) => lookupBarcode(code)}
-            onSuccess={(hit) =>
-              addOrIncrementVariant(
-                hit.variant.id,
-                hit.variant.sku,
-                [hit.variant.productName, hit.variant.color, hit.variant.size]
-                  .filter(Boolean)
-                  .join(' · '),
-                hit.cost,
-              )
-            }
-            restoreFocusWhen={false}
-          />
-
-          <FormField label="Or search variant">
-            <div className="flex flex-wrap gap-2">
-              <Input
-                value={variantSearch}
-                placeholder="Filter by SKU..."
-                onChange={(e) => setVariantSearch(e.target.value)}
-                className="min-w-[140px] flex-1"
-              />
-              <Select
-                aria-label="Pick variant"
-                value={pickVariantId}
-                onChange={(e) => setPickVariantId(e.target.value)}
-                className="min-w-[180px] flex-1"
-              >
-                <option value="">Select variant...</option>
-                {(variantsQuery.data?.items ?? []).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.sku}
-                    {v.color || v.size ? ` (${[v.color, v.size].filter(Boolean).join(' / ')})` : ''}
-                  </option>
-                ))}
-              </Select>
-              <Button type="button" variant="outline" onClick={handleAddSelectedVariant}>
-                Add line
-              </Button>
-            </div>
-          </FormField>
-        </div>
+        <ProcurementVariantPicker
+          supplierId={supplierId}
+          suppliedIds={suppliedIds}
+          hasSupplierHistoryData={hasSupplierHistoryData}
+          showMoney={showMoney}
+          resolvePrefillCost={resolvePrefillCost}
+          onAddVariant={(v) =>
+            addOrIncrementVariant(v.id, v.sku, v.label, v.suggestedCost ?? null)
+          }
+        />
 
         <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
@@ -375,6 +329,13 @@ function PurchaseOrderEditorForm({ existingPo }: { existingPo?: PurchaseOrderDto
                           </span>
                           {line.label ? (
                             <span className="block text-xs text-slate-500">{line.label}</span>
+                          ) : null}
+                          {supplierId &&
+                          hasSupplierHistoryData &&
+                          !suppliedIds.has(line.variantId) ? (
+                            <Badge tone="warning" className="mt-1">
+                              Not previously supplied
+                            </Badge>
                           ) : null}
                         </td>
                         <td className="px-4 py-3 text-right">

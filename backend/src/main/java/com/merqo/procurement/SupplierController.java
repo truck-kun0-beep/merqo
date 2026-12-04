@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.merqo.access.AccessContext;
+import com.merqo.common.web.PageRequest;
+import com.merqo.common.web.PageResponse;
 import com.merqo.user.CurrentUserService;
 
 /**
@@ -139,6 +141,22 @@ public class SupplierController {
     public List<Map<String, Object>> listProducts(@PathVariable UUID id) {
         AccessContext context = currentUserService.requireAccessContext();
         return supplierService.listSupplierProducts(context, id);
+    }
+
+    @GetMapping("/{id}/orderable-variants")
+    @Operation(
+            summary =
+                    "Search active variants linked to or previously received from a supplier (or all active variants with includeAll=true)")
+    public PageResponse<Map<String, Object>> listOrderableVariants(
+            @PathVariable UUID id,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false, defaultValue = "false") boolean includeAll,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        AccessContext context = currentUserService.requireAccessContext();
+        PageRequest pageRequest = PageRequest.of(page, size, "id", PageRequest.ASC);
+        return supplierService.listOrderableVariants(
+                context, id, q, includeAll, pageRequest.toSpring());
     }
 
     @PutMapping("/{id}/products/{variantId}")

@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { fetchLocations } from '../api/business'
-import { fetchVariants, lookupBarcode } from '../api/catalog'
-import type { LookupResult } from '../api/models'
-import { fetchSuppliers, quickPurchase } from '../api/procurement'
+import { fetchSupplierProducts, fetchSuppliers, quickPurchase } from '../api/procurement'
 import { formatMoney } from '../lib/format'
 import { computePoLineTotalMinor, computePoOrderTotalMinor, formatMinorAsDecimal } from '../lib/poMath'
 import { filterLocationsByPermission } from '../lib/scopes'
-import { containsCardNumberLikeText } from '../lib/validation'
+import { containsCardNumberLikeText, toFormString } from '../lib/validation'
+import { useSuppliedVariantIds } from '../lib/useSuppliedVariantIds'
 import { useSession } from '../session/sessionContext'
-import { ScanInput } from '../components/ScanInput'
+import ProcurementVariantPicker from '../components/ProcurementVariantPicker'
 import {
+  Badge,
   Button,
   ErrorState,
   FormField,
@@ -45,8 +45,6 @@ export default function QuickPurchasePage() {
   const [challanNumber, setChallanNumber] = useState('')
   const [note, setNote] = useState('')
   const [lines, setLines] = useState<QuickLine[]>([])
-  const [variantSearch, setVariantSearch] = useState('')
-  const [pickVariantId, setPickVariantId] = useState('')
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [validationError, setValidationError] = useState<string | null>(null)
 
@@ -60,11 +58,13 @@ export default function QuickPurchasePage() {
     queryFn: fetchLocations,
   })
 
-  const variantsQuery = useQuery({
-    queryKey: ['catalog', 'variants-qp', variantSearch],
-    queryFn: () =>
-      fetchVariants({ q: variantSearch.trim() || undefined, activeOnly: true, size: 25 }),
+  const supplierProductsQuery = useQuery({
+    queryKey: ['procurement', 'supplier-products', supplierId],
+    queryFn: () => fetchSupplierProducts(supplierId),
+    enabled: Boolean(supplierId),
   })
+
+  const { suppliedIds, hasSupplierHistoryData } = useSuppliedVariantIds(supplierId)
 
   const receiveLocations = filterLocationsByPermission(
     user,
@@ -92,13 +92,23 @@ export default function QuickPurchasePage() {
     onSuccess: (res) => {
       setIdempotencyKey(crypto.randomUUID())
       queryClient.invalidateQueries({ queryKey: ['procurement', 'purchase-orders'] })
+      const receiptNum = res.receipt?.receiptNumber ?? res.receiptNumber ?? ''
       toast({
-        title: `Quick purchase ${res.purchaseOrder.poNumber} & ${res.goodsReceipt.receiptNumber} recorded`,
+        title: `Quick purchase ${res.purchaseOrder.poNumber}${receiptNum ? ` & ${receiptNum}` : ''} recorded`,
         tone: 'success',
       })
       navigate(`/purchase-orders/${res.purchaseOrder.id}`)
     },
   })
+
+  function resolvePrefillCost(variantId: string, fallbackCost?: string | number | null): string {
+    const links = Array.isArray(supplierProductsQuery.data) ? supplierProductsQuery.data : []
+    const link = links.find((l) => l.variantId === variantId)
+    if (link?.agreedUnitCost !== null && link?.agreedUnitCost !== undefined) {
+      return toFormString(link.agreedUnitCost)
+    }
+    return fallbackCost !== undefined && fallbackCost !== null ? toFormString(fallbackCost) : '0'
+  }
 
   function addOrIncrementVariant(
     variantId: string,
@@ -122,23 +132,10 @@ export default function QuickPurchasePage() {
           sku,
           label,
           quantity: 1,
-          unitCost: cost !== undefined && cost !== null ? String(cost) : '0',
+          unitCost: resolvePrefillCost(variantId, cost),
         },
       ]
     })
-  }
-
-  function handleAddVariant() {
-    if (!pickVariantId) return
-    const variant = variantsQuery.data?.items.find((v) => v.id === pickVariantId)
-    if (!variant) return
-    addOrIncrementVariant(
-      variant.id,
-      variant.sku,
-      [variant.color, variant.size].filter(Boolean).join(' · '),
-      variant.costPrice,
-    )
-    setPickVariantId('')
   }
 
   function submitQuickPurchase() {
@@ -258,51 +255,16 @@ export default function QuickPurchasePage() {
           </FormField>
         </div>
 
-        <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:grid-cols-2">
-          <ScanInput<LookupResult>
-            label="Scan barcode to add line"
-            placeholder="Scan barcode and press Enter..."
-            onScan={(code) => lookupBarcode(code)}
-            onSuccess={(hit) =>
-              addOrIncrementVariant(
-                hit.variant.id,
-                hit.variant.sku,
-                [hit.variant.productName, hit.variant.color, hit.variant.size]
-                  .filter(Boolean)
-                  .join(' · '),
-                hit.cost,
-              )
-            }
-            restoreFocusWhen={false}
-          />
-          <FormField label="Or search variant">
-            <div className="flex flex-wrap gap-2">
-              <Input
-                value={variantSearch}
-                placeholder="Filter by SKU..."
-                onChange={(e) => setVariantSearch(e.target.value)}
-                className="min-w-[140px] flex-1"
-              />
-              <Select
-                aria-label="Pick variant"
-                value={pickVariantId}
-                onChange={(e) => setPickVariantId(e.target.value)}
-                className="min-w-[180px] flex-1"
-              >
-                <option value="">Select variant...</option>
-                {(variantsQuery.data?.items ?? []).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.sku}
-                    {v.color || v.size ? ` (${[v.color, v.size].filter(Boolean).join(' / ')})` : ''}
-                  </option>
-                ))}
-              </Select>
-              <Button type="button" variant="outline" onClick={handleAddVariant}>
-                Add line
-              </Button>
-            </div>
-          </FormField>
-        </div>
+        <ProcurementVariantPicker
+          supplierId={supplierId}
+          suppliedIds={suppliedIds}
+          hasSupplierHistoryData={hasSupplierHistoryData}
+          showMoney={true}
+          resolvePrefillCost={resolvePrefillCost}
+          onAddVariant={(v) =>
+            addOrIncrementVariant(v.id, v.sku, v.label, v.suggestedCost ?? null)
+          }
+        />
 
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
@@ -332,6 +294,13 @@ export default function QuickPurchasePage() {
                           <span className="font-mono text-xs font-semibold">{line.sku}</span>
                           {line.label ? (
                             <span className="block text-xs text-slate-500">{line.label}</span>
+                          ) : null}
+                          {supplierId &&
+                          hasSupplierHistoryData &&
+                          !suppliedIds.has(line.variantId) ? (
+                            <Badge tone="warning" className="mt-1">
+                              Not previously supplied
+                            </Badge>
                           ) : null}
                         </td>
                         <td className="px-4 py-3 text-right">

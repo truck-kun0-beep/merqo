@@ -141,7 +141,10 @@ public class PurchaseOrderService {
             String q,
             LocalDate fromDate,
             LocalDate toDate) {
-        boolean hasSupplierView = context.can(Permission.SUPPLIER_VIEW);
+        boolean hasSupplierView =
+                context.can(Permission.SUPPLIER_VIEW)
+                        || context.can(Permission.PO_CREATE)
+                        || context.can(Permission.PO_APPROVE);
         Set<UUID> receiveLocations = context.visibleLocationIds(Permission.PO_RECEIVE);
         if (!hasSupplierView && receiveLocations.isEmpty()) {
             throw new ForbiddenException(
@@ -240,7 +243,10 @@ public class PurchaseOrderService {
     /** Loads full purchase order detail, enforcing receive-only visibility when applicable. */
     @Transactional(readOnly = true)
     public Map<String, Object> getPurchaseOrder(AccessContext context, UUID id) {
-        boolean hasSupplierView = context.can(Permission.SUPPLIER_VIEW);
+        boolean hasSupplierView =
+                context.can(Permission.SUPPLIER_VIEW)
+                        || context.can(Permission.PO_CREATE)
+                        || context.can(Permission.PO_APPROVE);
         Set<UUID> receiveLocations = context.visibleLocationIds(Permission.PO_RECEIVE);
         if (!hasSupplierView && receiveLocations.isEmpty()) {
             throw new ForbiddenException(

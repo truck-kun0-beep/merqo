@@ -1429,6 +1429,44 @@ public class CatalogService {
     }
 
     /**
+     * Converts a page/list of variants into summary maps enriched with parent product name/code and
+     * primary barcode for catalog and procurement pickers.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> toVariantSummaries(
+            List<ProductVariant> variants, boolean includeCost) {
+        if (variants.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<UUID> productIds = new java.util.LinkedHashSet<>();
+        for (ProductVariant variant : variants) {
+            productIds.add(variant.getProductId());
+        }
+        Map<UUID, Product> productsById = new LinkedHashMap<>();
+        for (Product product : productRepository.findAllById(productIds)) {
+            productsById.put(product.getId(), product);
+        }
+        List<Map<String, Object>> items = new ArrayList<>(variants.size());
+        for (ProductVariant variant : variants) {
+            Map<String, Object> item = toVariant(variant, includeCost);
+            Product product = productsById.get(variant.getProductId());
+            if (product != null) {
+                item.put("productName", product.getName());
+                item.put("productCode", product.getProductCode());
+            }
+            String primaryBarcode =
+                    barcodeRepository
+                            .findFirstByVariantIdAndKind(
+                                    variant.getId(), VariantBarcode.Kind.PRIMARY)
+                            .map(VariantBarcode::getBarcode)
+                            .orElse(null);
+            item.put("primaryBarcode", primaryBarcode);
+            items.add(item);
+        }
+        return items;
+    }
+
+    /**
      * The map of one product.
      *
      * @param product the product

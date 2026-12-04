@@ -390,9 +390,8 @@ public class CatalogController {
         PageRequest request = PageRequest.of(page, size, "id", PageRequest.ASC);
         Page<ProductVariant> result =
                 catalogService.searchVariants(q, activeOnly, request.toSpring());
-        List<Map<String, Object>> items = new ArrayList<>();
-        result.forEach(
-                variant -> items.add(catalogService.toVariant(variant, maySeeCost(context))));
+        List<Map<String, Object>> items =
+                catalogService.toVariantSummaries(result.getContent(), maySeeCost(context));
         return PageResponse.of(
                 new PageImpl<>(items, result.getPageable(), result.getTotalElements()));
     }

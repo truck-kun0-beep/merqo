@@ -1,29 +1,184 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchSettings, saveSettings } from '../api/business'
 import { ApiError } from '../api/types'
 import type { SettingEntry, SettingsGroups } from '../api/models'
 import { useSession } from '../session/sessionContext'
-import { Button, ErrorState, Input, PageHeader, Select, Skeleton } from '../components/ui'
+import { Badge, Button, ErrorState, Input, PageHeader, Select, Skeleton } from '../components/ui'
 
-const GROUP_ORDER: Array<keyof SettingsGroups> = [
-  'BUSINESS',
-  'RECEIPT',
-  'TAX',
-  'INVENTORY',
-  'THRESHOLDS',
+interface SectionDef {
+  id: string
+  title: string
+  description: string
+  keys: string[]
+  collapsedByDefault?: boolean
+  warning?: string
+}
+
+const SECTIONS: SectionDef[] = [
+  {
+    id: 'inventory-alerts',
+    title: 'Inventory and profit alerts',
+    description: 'Low-stock defaults, ageing thresholds, supplier cost spikes, and adjustment alerts.',
+    keys: [
+      'inventory.default_reorder_point',
+      'threshold.dead_stock_days',
+      'threshold.margin_drop_points',
+      'threshold.supplier_price_rise_percent',
+      'threshold.unusual_adjustment_value',
+    ],
+  },
+  {
+    id: 'orders-returns',
+    title: 'Orders and returns',
+    description: 'Online stock availability rules, call follow-ups, refusal screening, and POS returns.',
+    keys: [
+      'online.stock_sources',
+      'threshold.unconfirmed_order_hours',
+      'orders.follow_up_default_minutes',
+      'threshold.refusal_risk_count',
+      'pos.return_window_days',
+    ],
+  },
+  {
+    id: 'payments-cod',
+    title: 'Payments and COD',
+    description: 'Prepayment verification controls and overdue COD settlement thresholds.',
+    keys: [
+      'payments.require_separate_verifier',
+      'payments.verification_overdue_hours',
+      'threshold.cod_gap_days',
+    ],
+  },
+  {
+    id: 'shipping',
+    title: 'Shipping',
+    description: 'Default parcel weight, courier polling frequency, and stale parcel alerts.',
+    keys: ['courier.default_weight_kg', 'shipping.status_poll_minutes', 'shipping.stale_days'],
+  },
+  {
+    id: 'procurement',
+    title: 'Procurement',
+    description: 'Purchase order approval gate and receiving price or quantity tolerances.',
+    keys: [
+      'procurement.require_po_approval',
+      'procurement.price_variance_percent',
+      'procurement.over_receipt_tolerance_percent',
+    ],
+  },
+  {
+    id: 'business-receipt',
+    title: 'Business and receipt',
+    description: 'Store profile, VAT defaults, and thermal receipt formatting.',
+    keys: [
+      'business.name',
+      'business.legal_name',
+      'business.phone',
+      'business.email',
+      'business.address',
+      'tax.rate_percent',
+      'tax.inclusive',
+      'receipt.footer',
+      'receipt.paper_width_mm',
+    ],
+  },
+  {
+    id: 'advanced',
+    title: 'Advanced',
+    description: 'Technical integration settings.',
+    keys: ['integration.signature_window_seconds'],
+    collapsedByDefault: true,
+    warning:
+      'Technical settings: only change these if you run custom HMAC webhook integrations.',
+  },
 ]
 
-const GROUP_TITLES: Record<keyof SettingsGroups, string> = {
-  BUSINESS: 'Business',
-  RECEIPT: 'Receipt',
-  TAX: 'Tax',
-  INVENTORY: 'Inventory',
-  THRESHOLDS: 'Thresholds',
+const KEY_HELPERS: Record<string, { help?: string; unit?: string }> = {
+  'inventory.default_reorder_point': {
+    help: 'Used when a product variant has no location policy of its own.',
+    unit: 'pcs',
+  },
+  'threshold.dead_stock_days': {
+    help: 'Days without sales or movement before stock is flagged as slow-moving.',
+    unit: 'days',
+  },
+  'threshold.margin_drop_points': {
+    help: 'Percentage-point margin drop that triggers a profitability warning.',
+    unit: 'pts',
+  },
+  'threshold.supplier_price_rise_percent': {
+    help: 'Minimum supplier cost increase highlighted on purchase history.',
+    unit: '%',
+  },
+  'threshold.unusual_adjustment_value': {
+    help: 'Stock adjustment value above which managers review the reason.',
+    unit: '৳',
+  },
+  'online.stock_sources': {
+    help: 'Choose whether website availability counts only the main desk or all locations marked Sells online.',
+  },
+  'threshold.unconfirmed_order_hours': {
+    help: 'Hours before an unconfirmed online order appears as overdue.',
+    unit: 'hours',
+  },
+  'orders.follow_up_default_minutes': {
+    help: 'Default delay when logging a follow-up call without a custom time.',
+    unit: 'min',
+  },
+  'threshold.refusal_risk_count': {
+    help: 'Prior refused/returned orders required to flag a phone number as high risk.',
+    unit: 'orders',
+  },
+  'pos.return_window_days': {
+    help: 'Number of days after a counter sale during which returns are accepted.',
+    unit: 'days',
+  },
+  'payments.require_separate_verifier': {
+    help: 'When enabled, a different staff member must verify an order payment than recorded it.',
+  },
+  'payments.verification_overdue_hours': {
+    help: 'Hours a claimed payment waits before flagging as overdue for verification.',
+    unit: 'hours',
+  },
+  'threshold.cod_gap_days': {
+    help: 'Days after delivery before unsettled COD cash triggers an alert.',
+    unit: 'days',
+  },
+  'courier.default_weight_kg': {
+    help: 'Default parcel weight sent when booking courier shipments.',
+    unit: 'kg',
+  },
+  'shipping.status_poll_minutes': {
+    help: 'Background interval for checking courier status updates.',
+    unit: 'min',
+  },
+  'shipping.stale_days': {
+    help: 'Days without courier movement before an active shipment needs review.',
+    unit: 'days',
+  },
+  'procurement.require_po_approval': {
+    help: 'When enabled, draft purchase orders must be approved before sending or receiving.',
+  },
+  'procurement.price_variance_percent': {
+    help: 'Percentage difference between PO cost and received price that requires a note.',
+    unit: '%',
+  },
+  'procurement.over_receipt_tolerance_percent': {
+    help: 'Maximum extra quantity percent accepted above the ordered quantity.',
+    unit: '%',
+  },
+  'tax.rate_percent': {
+    help: 'Default VAT/tax percentage applied where enabled.',
+    unit: '%',
+  },
+  'integration.signature_window_seconds': {
+    help: 'Allowed clock skew window for signed /integration/v1 requests.',
+    unit: 'sec',
+  },
 }
 
 /**
- * The business settings screen.
+ * The business settings screen, organised into clear business sections.
  */
 export default function SettingsPage() {
   const { user } = useSession()
@@ -83,12 +238,21 @@ function SettingsForm({
   isOwner: boolean
   onSaved: () => void
 }) {
-  const saved = useMemo(() => flattenGroups(groups), [groups])
+  const entryMap = useMemo(() => flattenEntries(groups), [groups])
+  const saved = useMemo(() => flattenValues(entryMap), [entryMap])
   const [draft, setDraft] = useState<Record<string, string>>(saved)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [savingSectionId, setSavingSectionId] = useState<string | null>(null)
 
   const mutation = useMutation({
     mutationFn: saveSettings,
-    onSuccess: onSaved,
+    onSuccess: () => {
+      setSavingSectionId(null)
+      onSaved()
+    },
+    onError: () => {
+      setSavingSectionId(null)
+    },
   })
 
   const changed: Record<string, string> = {}
@@ -99,6 +263,18 @@ function SettingsForm({
   }
   const changeCount = Object.keys(changed).length
 
+  useEffect(() => {
+    if (changeCount === 0) {
+      return
+    }
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [changeCount])
+
   function handleChange(key: string, value: string) {
     setDraft((previous) => ({ ...previous, [key]: value }))
   }
@@ -107,8 +283,41 @@ function SettingsForm({
     setDraft(saved)
   }
 
+  const assignedKeys = new Set<string>()
+  const resolvedSections = SECTIONS.map((section) => {
+    const entries: SettingEntry[] = []
+    for (const key of section.keys) {
+      const entry = entryMap.get(key)
+      if (entry) {
+        entries.push(entry)
+        assignedKeys.add(key)
+      }
+    }
+    return { section, entries }
+  })
+
+  // Route any unmapped future setting key into Advanced so no setting is ever hidden.
+  const advancedBucket = resolvedSections.find((item) => item.section.id === 'advanced')
+  if (advancedBucket) {
+    for (const [key, entry] of entryMap.entries()) {
+      if (!assignedKeys.has(key)) {
+        advancedBucket.entries.push(entry)
+      }
+    }
+  }
+
   return (
     <>
+      {changeCount > 0 && isOwner ? (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-950"
+        >
+          You have unsaved changes ({changeCount} value(s) modified). Save a section or use the
+          save bar before leaving this page.
+        </div>
+      ) : null}
+
       {mutation.isError ? (
         <ErrorState
           title="The settings were not saved."
@@ -128,23 +337,111 @@ function SettingsForm({
         </div>
       ) : null}
 
-      {GROUP_ORDER.map((group) => (
-        <SettingsGroup
-          key={group}
-          title={GROUP_TITLES[group]}
-          entries={groups?.[group] ?? []}
-          draft={draft}
-          isOwner={isOwner}
-          onChange={handleChange}
-        />
-      ))}
+      {resolvedSections.map(({ section, entries }) => {
+        if (entries.length === 0) {
+          return null
+        }
+
+        const sectionChanged: Record<string, string> = {}
+        for (const entry of entries) {
+          const val = draft[entry.key] ?? entry.value
+          if (saved[entry.key] !== val) {
+            sectionChanged[entry.key] = val
+          }
+        }
+        const sectionChangeCount = Object.keys(sectionChanged).length
+        const isAdvanced = Boolean(section.collapsedByDefault)
+        const isExpanded = !isAdvanced || advancedOpen
+
+        return (
+          <section
+            key={section.id}
+            aria-labelledby={`settings-${section.id}`}
+            className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 id={`settings-${section.id}`} className="text-sm font-semibold text-slate-900">
+                    {section.title}
+                  </h2>
+                  {sectionChangeCount > 0 ? (
+                    <Badge tone="warning">{sectionChangeCount} unsaved</Badge>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">{section.description}</p>
+              </div>
+              {isAdvanced ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={advancedOpen}
+                  onClick={() => setAdvancedOpen((prev) => !prev)}
+                >
+                  {advancedOpen ? 'Hide Advanced' : 'Show Advanced'}
+                </Button>
+              ) : null}
+            </div>
+
+            {isExpanded ? (
+              <>
+                {section.warning ? (
+                  <div className="border-b border-amber-100 bg-amber-50 px-5 py-2.5 text-xs text-amber-900">
+                    {section.warning}
+                  </div>
+                ) : null}
+
+                <div className="divide-y divide-slate-100">
+                  {entries.map((entry) => (
+                    <SettingRow
+                      key={entry.key}
+                      entry={entry}
+                      value={draft[entry.key] ?? entry.value}
+                      isOwner={isOwner}
+                      onChange={handleChange}
+                    />
+                  ))}
+                </div>
+
+                {isOwner ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+                    <span className="text-xs text-slate-500">
+                      {sectionChangeCount === 0
+                        ? 'No changes in this section.'
+                        : `${sectionChangeCount} change(s) ready to save.`}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSavingSectionId(section.id)
+                        mutation.mutate(sectionChanged)
+                      }}
+                      disabled={sectionChangeCount === 0 || mutation.isPending}
+                      isLoading={mutation.isPending && savingSectionId === section.id}
+                      loadingText="Saving..."
+                    >
+                      Save {section.title}
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </section>
+        )
+      })}
 
       {isOwner ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
           <Button
-            onClick={() => mutation.mutate(changed)}
-            disabled={changeCount === 0}
-            isLoading={mutation.isPending}
+            onClick={() => {
+              setSavingSectionId('all')
+              mutation.mutate(changed)
+            }}
+            disabled={changeCount === 0 || mutation.isPending}
+            isLoading={mutation.isPending && savingSectionId === 'all'}
             loadingText="Saving..."
           >
             Save the settings
@@ -165,43 +462,6 @@ function SettingsForm({
   )
 }
 
-function SettingsGroup({
-  title,
-  entries,
-  draft,
-  isOwner,
-  onChange,
-}: {
-  title: string
-  entries: SettingEntry[]
-  draft: Record<string, string>
-  isOwner: boolean
-  onChange: (key: string, value: string) => void
-}) {
-  if (entries.length === 0) {
-    return null
-  }
-
-  return (
-    <section aria-labelledby={`settings-${title.toLowerCase()}`} className="space-y-3">
-      <h2 id={`settings-${title.toLowerCase()}`} className="text-sm font-semibold text-slate-800">
-        {title}
-      </h2>
-      <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-xs">
-        {entries.map((entry) => (
-          <SettingRow
-            key={entry.key}
-            entry={entry}
-            value={draft[entry.key] ?? entry.value}
-            isOwner={isOwner}
-            onChange={onChange}
-          />
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function SettingRow({
   entry,
   value,
@@ -214,6 +474,7 @@ function SettingRow({
   onChange: (key: string, value: string) => void
 }) {
   const inputId = `setting-${entry.key.replaceAll('.', '-')}`
+  const meta = KEY_HELPERS[entry.key]
 
   return (
     <div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -221,16 +482,24 @@ function SettingRow({
         <label htmlFor={inputId} className="block text-sm font-medium text-slate-800">
           {entry.label}
         </label>
+        {meta?.help ? <p className="mt-0.5 text-xs text-slate-600">{meta.help}</p> : null}
         <p className="mt-0.5 font-mono text-xs text-slate-400">{entry.key}</p>
       </div>
-      <div className="sm:w-72">
-        <SettingInput
-          id={inputId}
-          entry={entry}
-          value={value}
-          isOwner={isOwner}
-          onChange={(newValue) => onChange(entry.key, newValue)}
-        />
+      <div className="flex items-center gap-2 sm:w-72">
+        <div className="flex-1">
+          <SettingInput
+            id={inputId}
+            entry={entry}
+            value={value}
+            isOwner={isOwner}
+            onChange={(newValue) => onChange(entry.key, newValue)}
+          />
+        </div>
+        {meta?.unit ? (
+          <span className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">
+            {meta.unit}
+          </span>
+        ) : null}
       </div>
     </div>
   )
@@ -305,21 +574,29 @@ function SettingInput({
   )
 }
 
-function flattenGroups(groups: SettingsGroups | undefined): Record<string, string> {
-  const values: Record<string, string> = {}
+function flattenEntries(groups: SettingsGroups | undefined): Map<string, SettingEntry> {
+  const map = new Map<string, SettingEntry>()
   if (!groups) {
-    return values
+    return map
   }
-  for (const group of GROUP_ORDER) {
-    for (const entry of groups[group] ?? []) {
-      values[entry.key] = entry.value
+  for (const entries of Object.values(groups) as SettingEntry[][]) {
+    for (const entry of entries ?? []) {
+      map.set(entry.key, entry)
     }
+  }
+  return map
+}
+
+function flattenValues(entries: Map<string, SettingEntry>): Record<string, string> {
+  const values: Record<string, string> = {}
+  for (const [key, entry] of entries.entries()) {
+    values[key] = entry.value
   }
   return values
 }
 
 function savedValuesKey(groups: SettingsGroups | undefined): string {
-  return Object.entries(flattenGroups(groups))
+  return Object.entries(flattenValues(flattenEntries(groups)))
     .map(([key, value]) => `${key}=${value}`)
     .join('|')
 }

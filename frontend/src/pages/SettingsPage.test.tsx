@@ -241,4 +241,88 @@ describe('SettingsPage', () => {
     })
     expect(screen.getByText('tax.rate_percent must be a number.')).toBeInTheDocument()
   })
+
+  it('organizes settings into 7 business sections, collapses Advanced, shows units, warns on unsaved edits, and saves only the clicked section', async () => {
+    const user = userEvent.setup()
+    const fullSettings = {
+      groups: {
+        BUSINESS: [
+          { key: 'business.name', label: 'Store name', type: 'TEXT', value: 'Merqo Demo Store', defaultValue: 'Merqo Demo Store', readOnly: false },
+          { key: 'tax.rate_percent', label: 'VAT rate', type: 'DECIMAL', value: '0', defaultValue: '0', readOnly: false },
+        ],
+        RECEIPT: [
+          { key: 'receipt.footer', label: 'Receipt footer', type: 'TEXT', value: 'Thank you.', defaultValue: 'Thank you.', readOnly: false },
+        ],
+        TAX: [],
+        INVENTORY: [
+          { key: 'inventory.default_reorder_point', label: 'Default reorder point', type: 'INTEGER', value: '5', defaultValue: '5', readOnly: false },
+          { key: 'online.stock_sources', label: 'Online stock source', type: 'STOCK_SOURCE', value: 'DESK_ONLY', defaultValue: 'DESK_ONLY', readOnly: false },
+        ],
+        THRESHOLDS: [
+          { key: 'threshold.dead_stock_days', label: 'Dead stock threshold', type: 'INTEGER', value: '60', defaultValue: '60', readOnly: false },
+          { key: 'threshold.supplier_price_rise_percent', label: 'Supplier price rise alert', type: 'DECIMAL', value: '10', defaultValue: '10', readOnly: false },
+          { key: 'threshold.unusual_adjustment_value', label: 'Unusual adjustment alert', type: 'AMOUNT', value: '5000.00', defaultValue: '5000.00', readOnly: false },
+          { key: 'threshold.unconfirmed_order_hours', label: 'Unconfirmed order timeout', type: 'INTEGER', value: '2', defaultValue: '2', readOnly: false },
+          { key: 'payments.verification_overdue_hours', label: 'Verification overdue alert', type: 'INTEGER', value: '24', defaultValue: '24', readOnly: false },
+          { key: 'courier.default_weight_kg', label: 'Default parcel weight', type: 'DECIMAL', value: '0.5', defaultValue: '0.5', readOnly: false },
+          { key: 'shipping.stale_days', label: 'Stale active shipment threshold', type: 'INTEGER', value: '5', defaultValue: '5', readOnly: false },
+          { key: 'procurement.require_po_approval', label: 'Require PO approval', type: 'BOOLEAN', value: 'true', defaultValue: 'true', readOnly: false },
+          { key: 'procurement.price_variance_percent', label: 'Price variance note threshold', type: 'DECIMAL', value: '5', defaultValue: '5', readOnly: false },
+          { key: 'integration.signature_window_seconds', label: 'Signature time window', type: 'INTEGER', value: '300', defaultValue: '300', readOnly: false },
+        ],
+      },
+    }
+
+    const fetchMock = createFetchMock({
+      '/settings': { body: fullSettings },
+      '/auth/me': { body: owner },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const addListenerSpy = vi.spyOn(window, 'addEventListener')
+
+    renderSettingsPage()
+
+    expect(await screen.findByRole('heading', { name: 'Inventory and profit alerts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Orders and returns' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Payments and COD' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Procurement' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Business and receipt' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Advanced' })).toBeInTheDocument()
+
+    // Advanced is collapsed by default
+    expect(screen.queryByLabelText('Signature time window')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show Advanced' }))
+    expect(screen.getByText(/Technical settings:/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Signature time window')).toBeInTheDocument()
+
+    // Unit suffixes shown
+    expect(screen.getAllByText('%').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('days').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('kg')).toBeInTheDocument()
+    expect(screen.getByText('৳')).toBeInTheDocument()
+
+    // Modify two different sections, then save ONLY Shipping
+    const nameField = screen.getByLabelText('Store name')
+    await user.clear(nameField)
+    await user.type(nameField, 'Merqo Flagship')
+
+    const staleField = screen.getByLabelText('Stale active shipment threshold')
+    await user.clear(staleField)
+    await user.type(staleField, '9')
+
+    expect(screen.getByText(/You have unsaved changes \(2 value\(s\) modified\)/)).toBeInTheDocument()
+    expect(addListenerSpy.mock.calls.some(([ev]) => ev === 'beforeunload')).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Save Shipping' }))
+
+    await waitFor(() => {
+      const saveCall = fetchMock.mock.calls.find(
+        (call) => String(call[0]).includes('/settings') && call[1]?.method === 'PUT',
+      )
+      expect(saveCall).toBeTruthy()
+      const body = JSON.parse((saveCall?.[1] as RequestInit).body as string)
+      expect(body).toEqual({ values: { 'shipping.stale_days': '9' } })
+    })
+  })
 })

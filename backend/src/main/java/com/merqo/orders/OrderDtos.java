@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.merqo.orders.domain.CallResult;
 import com.merqo.orders.domain.OrderChannel;
 import com.merqo.orders.domain.OrderStatus;
@@ -27,12 +28,32 @@ public final class OrderDtos {
             boolean highRisk,
             boolean cancellationRequested) {}
 
+    public record FulfillmentLocationRef(
+            UUID locationId, String locationCode, String locationName, String locationType) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record LocationStockAvailabilityView(
+            UUID locationId,
+            String locationCode,
+            String locationName,
+            String locationType,
+            boolean desk,
+            boolean sellsOnline,
+            Integer onHand,
+            Integer reserved,
+            int available,
+            Boolean canFulfilLine) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record OrderSummaryView(
             UUID id,
             String orderNumber,
             OrderChannel channel,
             OrderStatus status,
             UUID locationId,
+            UUID fulfillmentLocationId,
+            String fulfillmentLocationCode,
+            String fulfillmentLocationName,
             String customerName,
             String phoneRaw,
             String phoneNormalized,
@@ -58,6 +79,7 @@ public final class OrderDtos {
     public record StockSnapshotView(
             int onHand, int reserved, int softHolds, int safetyStock, int available) {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record OrderLineView(
             UUID id,
             int lineIndex,
@@ -71,7 +93,8 @@ public final class OrderDtos {
             BigDecimal unitPrice,
             BigDecimal lineTotal,
             BigDecimal catalogOnlinePrice,
-            StockSnapshotView availability) {}
+            StockSnapshotView availability,
+            List<LocationStockAvailabilityView> locationAvailability) {}
 
     public record OrderCallLogView(
             UUID id,
@@ -93,12 +116,17 @@ public final class OrderDtos {
             String note,
             Instant createdAt) {}
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record OrderDetailView(
             UUID id,
             String orderNumber,
             OrderChannel channel,
             OrderStatus status,
             UUID locationId,
+            UUID fulfillmentLocationId,
+            String fulfillmentLocationCode,
+            String fulfillmentLocationName,
+            boolean readOnlyBranchView,
             UUID customerId,
             String customerName,
             String phoneRaw,
@@ -130,9 +158,10 @@ public final class OrderDtos {
             List<OrderCallLogView> callLogs,
             List<OrderStatusHistoryView> statusHistory,
             OrderPaymentPositionView paymentPosition,
-            boolean readyForShipment,
+            Boolean readyForShipment,
             ShipmentView activeShipment,
-            OrderShipmentPositionView shipmentPosition) {}
+            OrderShipmentPositionView shipmentPosition,
+            List<FulfillmentLocationRef> canFulfilLocations) {}
 
     public record OrderCancelResponse(
             OrderDetailView order,
@@ -154,10 +183,15 @@ public final class OrderDtos {
             int reserved,
             int softHolds,
             int safetyStock,
-            int available) {}
+            int available,
+            List<LocationStockAvailabilityView> locations,
+            List<FulfillmentLocationRef> canFulfilLocations) {}
 
     public record WarehouseAvailabilityResponse(
-            UUID locationId, String locationCode, List<WarehouseAvailabilityRow> items) {}
+            UUID locationId,
+            String locationCode,
+            List<WarehouseAvailabilityRow> items,
+            List<FulfillmentLocationRef> canFulfilLocations) {}
 
     public record CustomerOrderRefView(
             UUID id,

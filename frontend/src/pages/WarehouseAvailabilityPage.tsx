@@ -64,6 +64,26 @@ export default function WarehouseAvailabilityPage() {
         <Badge tone={r.available > 0 ? 'success' : 'danger'}>{r.available}</Badge>
       ),
     },
+    {
+      key: 'locations',
+      header: 'By location',
+      render: (r) =>
+        r.locations && r.locations.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {r.locations.map((loc) => (
+              <span
+                key={loc.locationId}
+                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-700"
+              >
+                <span className="font-mono font-semibold">{loc.locationCode}</span>
+                <span>{loc.available}</span>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
+    },
   ]
 
   return (

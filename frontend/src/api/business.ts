@@ -110,6 +110,20 @@ export function setOnlineFulfillment(id: string): Promise<LocationSummary> {
 }
 
 /**
+ * Toggles whether a location's stock contributes to website online availability when stock_sources = ALL_FLAGGED.
+ *
+ * @param id the location id
+ * @param sellsOnline whether this location sells online
+ * @returns the updated location
+ */
+export function setLocationSellsOnline(id: string, sellsOnline: boolean): Promise<LocationSummary> {
+  return apiRequest<LocationSummary>(`/locations/${id}/sells-online`, {
+    method: 'POST',
+    body: JSON.stringify({ sellsOnline }),
+  })
+}
+
+/**
  * Reads the assignments of a location.
  *
  * @param locationId the location id

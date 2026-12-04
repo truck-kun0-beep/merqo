@@ -71,6 +71,7 @@ public class DemoLocationsContributor implements DemoDataContributor {
                     new Location(
                             UUID.randomUUID(), demo.code(), demo.name(), demo.locationType(), now);
             location.setOnlineFulfillment(demo.onlineFulfillment());
+            location.setSellsOnline(demo.onlineFulfillment());
             locationRepository.save(location);
         }
     }

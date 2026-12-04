@@ -81,6 +81,14 @@ export function PackingSlip({
             <dd className="break-all">{shipment.trackingCode}</dd>
           </div>
         ) : null}
+        {detail.fulfillmentLocationName || detail.fulfillmentLocationCode ? (
+          <div className="flex justify-between gap-2">
+            <dt className="text-slate-500">Ship from:</dt>
+            <dd className="font-medium">
+              {detail.fulfillmentLocationName ?? detail.fulfillmentLocationCode}
+            </dd>
+          </div>
+        ) : null}
         <div className="flex justify-between gap-2">
           <dt className="text-slate-500">Booked:</dt>
           <dd>{formatDateTime(shipment.bookedAt)}</dd>

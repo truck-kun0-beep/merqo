@@ -28,6 +28,7 @@ export interface LocationSummary {
   phone: string | null
   isActive: boolean
   isOnlineFulfillment: boolean
+  sellsOnline?: boolean
 }
 
 /**
@@ -233,7 +234,14 @@ export type SettingGroup = 'BUSINESS' | 'RECEIPT' | 'TAX' | 'THRESHOLDS'
 /**
  * The type of one setting value. The backend validates against the same names.
  */
-export type SettingValueType = 'TEXT' | 'BOOLEAN' | 'INTEGER' | 'DECIMAL' | 'AMOUNT' | 'PAPER_WIDTH'
+export type SettingValueType =
+  | 'TEXT'
+  | 'BOOLEAN'
+  | 'INTEGER'
+  | 'DECIMAL'
+  | 'AMOUNT'
+  | 'PAPER_WIDTH'
+  | 'STOCK_SOURCE'
 
 /**
  * One business setting.

@@ -289,6 +289,7 @@ public class LocationService {
             locationRepository.save(previous);
         }
         location.setOnlineFulfillment(true);
+        location.setSellsOnline(true);
         location.setUpdatedAt(Instant.now(clock));
         locationRepository.save(location);
 
@@ -300,6 +301,33 @@ public class LocationService {
                                 "onlineFulfillmentLocation",
                                 previous == null ? null : previous.getId().toString(),
                                 location.getId().toString())
+                        .build());
+        return location;
+    }
+
+    /** Enables or disables a location's stock from feeding online website availability. */
+    @Transactional
+    public Location setSellsOnline(
+            Location location, boolean sellsOnline, UUID actorUserId, String actorUsername) {
+        if (sellsOnline && !location.isActive()) {
+            throw new ValidationException(
+                    "VALIDATION_FAILED", "Only an active location may sell online.");
+        }
+        boolean oldValue = location.isSellsOnline();
+        if (oldValue == sellsOnline) {
+            return location;
+        }
+        location.setSellsOnline(sellsOnline);
+        location.setUpdatedAt(Instant.now(clock));
+        locationRepository.save(location);
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.LOCATION_SELLS_ONLINE_CHANGED, "locations")
+                        .entityId(location.getId())
+                        .locationId(location.getId())
+                        .actor(actorUserId, actorUsername)
+                        .changed("sellsOnline", oldValue, sellsOnline)
+                        .added("code", location.getCode())
                         .build());
         return location;
     }

@@ -26,6 +26,9 @@ import com.merqo.inventory.StockBalance;
 import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
 import com.merqo.orders.domain.OnlineAvailabilityCalculator;
+import com.merqo.orders.domain.OnlineAvailabilityCalculator.LocationPool;
+import com.merqo.settings.SettingKey;
+import com.merqo.settings.SettingService;
 
 /** External website stock availability endpoint protected by HMAC signature auth. */
 @RestController
@@ -37,6 +40,7 @@ public class IntegrationStockController {
     private final ProductVariantRepository variantRepository;
     private final InventoryService inventoryService;
     private final InventoryPolicyRepository policyRepository;
+    private final SettingService settingService;
     private final SoftHoldReader softHoldReader;
 
     public IntegrationStockController(
@@ -44,11 +48,13 @@ public class IntegrationStockController {
             ProductVariantRepository variantRepository,
             InventoryService inventoryService,
             InventoryPolicyRepository policyRepository,
+            SettingService settingService,
             ObjectProvider<SoftHoldReader> softHoldReaderProvider) {
         this.locationRepository = locationRepository;
         this.variantRepository = variantRepository;
         this.inventoryService = inventoryService;
         this.policyRepository = policyRepository;
+        this.settingService = settingService;
         this.softHoldReader = softHoldReaderProvider.getIfAvailable(() -> (w, v) -> 0);
     }
 
@@ -66,6 +72,13 @@ public class IntegrationStockController {
                                                 "No active warehouse is configured for online"
                                                         + " fulfillment."));
 
+        String stockSource = settingService.get(SettingKey.ONLINE_STOCK_SOURCES, String.class);
+        boolean allFlagged = "ALL_FLAGGED".equalsIgnoreCase(stockSource);
+        List<Location> flaggedLocations =
+                allFlagged
+                        ? locationRepository.findBySellsOnlineTrueAndActiveTrueOrderByCodeAsc()
+                        : List.of();
+
         List<String> requestedSkus = normalizeSkus(sku);
         List<StockAvailabilityItem> items = new ArrayList<>();
         for (String requestedSku : requestedSkus) {
@@ -75,17 +88,36 @@ public class IntegrationStockController {
                 items.add(new StockAvailabilityItem(requestedSku, false, false, 0));
                 continue;
             }
-            StockBalance balance = inventoryService.balanceOf(warehouse.getId(), variant.getId());
-            int onHand = balance == null ? 0 : balance.getOnHand();
-            int reserved = balance == null ? 0 : balance.getReserved();
-            int safety =
-                    policyRepository
-                            .findByLocationIdAndVariantId(warehouse.getId(), variant.getId())
-                            .map(InventoryPolicy::getOnlineSafetyStock)
-                            .orElse(0);
             int softHolds = softHoldReader.softHoldForVariant(warehouse.getId(), variant.getId());
-            int available =
-                    OnlineAvailabilityCalculator.available(onHand, reserved, softHolds, safety);
+            int available;
+            if (allFlagged) {
+                List<LocationPool> pools = new ArrayList<>(flaggedLocations.size());
+                for (Location loc : flaggedLocations) {
+                    StockBalance locBalance =
+                            inventoryService.balanceOf(loc.getId(), variant.getId());
+                    int locOnHand = locBalance == null ? 0 : locBalance.getOnHand();
+                    int locReserved = locBalance == null ? 0 : locBalance.getReserved();
+                    int locSafety =
+                            policyRepository
+                                    .findByLocationIdAndVariantId(loc.getId(), variant.getId())
+                                    .map(InventoryPolicy::getOnlineSafetyStock)
+                                    .orElse(0);
+                    pools.add(new LocationPool(locOnHand, locReserved, locSafety));
+                }
+                available = OnlineAvailabilityCalculator.availableAllFlagged(pools, softHolds);
+            } else {
+                StockBalance balance =
+                        inventoryService.balanceOf(warehouse.getId(), variant.getId());
+                int onHand = balance == null ? 0 : balance.getOnHand();
+                int reserved = balance == null ? 0 : balance.getReserved();
+                int safety =
+                        policyRepository
+                                .findByLocationIdAndVariantId(warehouse.getId(), variant.getId())
+                                .map(InventoryPolicy::getOnlineSafetyStock)
+                                .orElse(0);
+                available =
+                        OnlineAvailabilityCalculator.available(onHand, reserved, softHolds, safety);
+            }
             items.add(new StockAvailabilityItem(variant.getSku(), true, available > 0, available));
         }
         return new StockAvailabilityResponse(warehouse.getId(), items);

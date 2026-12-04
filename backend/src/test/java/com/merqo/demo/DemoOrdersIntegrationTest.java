@@ -38,7 +38,7 @@ class DemoOrdersIntegrationTest {
                 clientRepository
                         .findByDemoKey(DemoSimulatorController.DEMO_CLIENT_KEY)
                         .isPresent());
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= 22; i++) {
             String key = String.format("demo-ord-%02d", i);
             Order found = orderRepository.findByDemoKey(key).orElse(null);
             assertNotNull(found, "Missing demo order: " + key);
@@ -77,25 +77,34 @@ class DemoOrdersIntegrationTest {
                         != null);
 
         UUID whId = locationRepository.findByCodeIgnoreCase("WH").orElseThrow().getId();
-        Integer balanceReserved =
-                jdbcTemplate.queryForObject(
-                        "SELECT coalesce(sum(reserved), 0) FROM inventory_balances WHERE"
-                                + " location_id = ?",
-                        Integer.class,
-                        whId);
-        Integer confirmedSum =
-                jdbcTemplate.queryForObject(
-                        """
-                        SELECT coalesce(sum(ol.quantity), 0)
-                        FROM order_lines ol
-                        JOIN orders o ON o.id = ol.order_id
-                        WHERE o.location_id = ?
-                          AND (o.status = 'CONFIRMED'
-                               OR (o.status = 'READY_TO_SHIP'
-                                   AND coalesce(o.demo_key, '') <> 'demo-ord-17'))
-                        """,
-                        Integer.class,
-                        whId);
-        assertEquals(confirmedSum, balanceReserved);
+        UUID dmId = locationRepository.findByCodeIgnoreCase("DM").orElseThrow().getId();
+        Order dmConfirmed = orderRepository.findByDemoKey("demo-ord-21").orElseThrow();
+        assertEquals(OrderStatus.CONFIRMED, dmConfirmed.getStatus());
+        assertEquals(dmId, dmConfirmed.effectiveFulfillmentLocationId());
+        Order dmPending = orderRepository.findByDemoKey("demo-ord-22").orElseThrow();
+        assertEquals(OrderStatus.PENDING_CONFIRMATION, dmPending.getStatus());
+
+        for (UUID locId : new UUID[] {whId, dmId}) {
+            Integer balanceReserved =
+                    jdbcTemplate.queryForObject(
+                            "SELECT coalesce(sum(reserved), 0) FROM inventory_balances WHERE"
+                                    + " location_id = ?",
+                            Integer.class,
+                            locId);
+            Integer confirmedSum =
+                    jdbcTemplate.queryForObject(
+                            """
+                            SELECT coalesce(sum(ol.quantity), 0)
+                            FROM order_lines ol
+                            JOIN orders o ON o.id = ol.order_id
+                            WHERE COALESCE(o.fulfillment_location_id, o.location_id) = ?
+                              AND (o.status = 'CONFIRMED'
+                                   OR (o.status = 'READY_TO_SHIP'
+                                       AND coalesce(o.demo_key, '') <> 'demo-ord-17'))
+                            """,
+                            Integer.class,
+                            locId);
+            assertEquals(confirmedSum, balanceReserved);
+        }
     }
 }

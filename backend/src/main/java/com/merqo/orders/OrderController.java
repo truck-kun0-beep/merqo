@@ -162,7 +162,9 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/confirm")
-    @Operation(summary = "Confirm order and atomically hard-reserve warehouse stock")
+    @Operation(
+            summary =
+                    "Confirm order and atomically hard-reserve stock at the chosen fulfilment location")
     public OrderDetailView confirm(
             @PathVariable UUID id,
             @RequestBody(required = false) ConfirmOrderRequest body,
@@ -170,7 +172,22 @@ public class OrderController {
         return orderStaffService.confirm(
                 currentUserService.requireAccessContext(),
                 id,
+                body == null ? null : body.fulfillmentLocationId(),
                 body == null ? null : body.note(),
+                request);
+    }
+
+    @PutMapping("/{id}/fulfillment-location")
+    @Operation(summary = "Move a confirmed order's fulfilment location atomically before shipment")
+    public OrderDetailView changeFulfillmentLocation(
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeFulfillmentLocationRequest body,
+            HttpServletRequest request) {
+        return orderStaffService.changeFulfillmentLocation(
+                currentUserService.requireAccessContext(),
+                id,
+                body.fulfillmentLocationId(),
+                body.note(),
                 request);
     }
 
@@ -291,7 +308,10 @@ public class OrderController {
             String district,
             String note) {}
 
-    public record ConfirmOrderRequest(String note) {}
+    public record ConfirmOrderRequest(UUID fulfillmentLocationId, String note) {}
+
+    public record ChangeFulfillmentLocationRequest(
+            @NotNull UUID fulfillmentLocationId, String note) {}
 
     public record DeclineOrderRequest(@NotNull DeclineReason reason, String note) {}
 

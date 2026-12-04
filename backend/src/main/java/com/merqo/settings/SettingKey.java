@@ -53,6 +53,7 @@ public enum SettingKey {
     POS_RETURN_WINDOW_DAYS("pos.return_window_days", ValueType.INTEGER, "30"),
 
     ORDERS_FOLLOW_UP_DEFAULT_MINUTES("orders.follow_up_default_minutes", ValueType.INTEGER, "120"),
+    ONLINE_STOCK_SOURCES("online.stock_sources", ValueType.STOCK_SOURCE, "DESK_ONLY"),
     INTEGRATION_SIGNATURE_WINDOW_SECONDS(
             "integration.signature_window_seconds", ValueType.INTEGER, "300"),
     PAYMENTS_REQUIRE_SEPARATE_VERIFIER(
@@ -156,7 +157,16 @@ public enum SettingKey {
             case DECIMAL -> parseDecimal(value);
             case AMOUNT -> parseAmount(value);
             case PAPER_WIDTH -> parsePaperWidth(value);
+            case STOCK_SOURCE -> parseStockSource(value);
         };
+    }
+
+    private String parseStockSource(String value) {
+        String upper = value.toUpperCase(Locale.ROOT);
+        if ("DESK_ONLY".equals(upper) || "ALL_FLAGGED".equals(upper)) {
+            return upper;
+        }
+        throw new IllegalArgumentException(getKey() + " must be DESK_ONLY or ALL_FLAGGED.");
     }
 
     private Boolean parseBoolean(String value) {
@@ -333,7 +343,9 @@ public enum SettingKey {
         /** A money amount with at most two decimal places. */
         AMOUNT,
         /** The paper width of a receipt printer. */
-        PAPER_WIDTH
+        PAPER_WIDTH,
+        /** Which locations feed online website availability (DESK_ONLY or ALL_FLAGGED). */
+        STOCK_SOURCE
     }
 
     /**

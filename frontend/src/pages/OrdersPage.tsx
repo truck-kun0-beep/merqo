@@ -129,7 +129,7 @@ export default function OrdersPage() {
           <p className="font-mono text-xs text-slate-600">
             {order.phoneNormalized ?? order.phoneRaw}
           </p>
-          <RiskBadge tier={order.riskTier} />
+          {order.riskTier ? <RiskBadge tier={order.riskTier} /> : null}
         </div>
       ),
     },
@@ -139,7 +139,14 @@ export default function OrdersPage() {
       render: (order) => (
         <div className="space-y-1">
           <StatusPill status={order.status} />
-          <p className="text-xs text-slate-500">Calls: {order.callAttempts}</p>
+          {order.fulfillmentLocationName || order.fulfillmentLocationCode ? (
+            <p className="text-xs font-medium text-slate-700">
+              Fulfils from: {order.fulfillmentLocationName ?? order.fulfillmentLocationCode}
+            </p>
+          ) : null}
+          {typeof order.callAttempts === 'number' ? (
+            <p className="text-xs text-slate-500">Calls: {order.callAttempts}</p>
+          ) : null}
           {order.followUpAt ? (
             <p className="text-xs text-slate-500">
               Follow up: <DateText value={order.followUpAt} withTime />
@@ -151,29 +158,40 @@ export default function OrdersPage() {
     {
       key: 'flags',
       header: 'Flags',
-      render: (order) => <OrderFlagsBadges flags={order.flags} />,
+      render: (order) =>
+        order.flags ? (
+          <OrderFlagsBadges flags={order.flags} />
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
     },
     {
       key: 'payment',
       header: 'Payment',
-      render: (order) => (
-        <div className="text-xs">
-          <Badge tone="neutral">{order.paymentMode}</Badge>
-          {Number(order.advanceAmount) > 0 ? (
-            <p className="mt-1 text-slate-600">
-              Adv: <MoneyText amount={order.advanceAmount} />
-            </p>
-          ) : null}
-        </div>
-      ),
+      render: (order) =>
+        order.paymentMode ? (
+          <div className="text-xs">
+            <Badge tone="neutral">{order.paymentMode}</Badge>
+            {Number(order.advanceAmount ?? 0) > 0 ? (
+              <p className="mt-1 text-slate-600">
+                Adv: <MoneyText amount={order.advanceAmount!} />
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
     },
     {
       key: 'total',
       header: 'Total',
       align: 'right',
-      render: (order) => (
-        <MoneyText amount={order.total} className="font-semibold text-slate-900" />
-      ),
+      render: (order) =>
+        order.total != null ? (
+          <MoneyText amount={order.total} className="font-semibold text-slate-900" />
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
     },
     {
       key: 'createdAt',

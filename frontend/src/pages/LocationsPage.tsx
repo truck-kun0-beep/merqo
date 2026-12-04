@@ -5,6 +5,7 @@ import {
   createLocation,
   deactivateLocation,
   fetchLocations,
+  setLocationSellsOnline,
   setOnlineFulfillment,
   updateLocation,
 } from '../api/business'
@@ -57,8 +58,17 @@ export default function LocationsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['locations'] }),
   })
 
+  const sellsOnlineMutation = useMutation({
+    mutationFn: ({ id, sellsOnline }: { id: string; sellsOnline: boolean }) =>
+      setLocationSellsOnline(id, sellsOnline),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['locations'] }),
+  })
+
   const actionError =
-    deactivateMutation.error ?? activateMutation.error ?? fulfillmentMutation.error
+    deactivateMutation.error ??
+    activateMutation.error ??
+    fulfillmentMutation.error ??
+    sellsOnlineMutation.error
 
   return (
     <div className="space-y-6">
@@ -122,9 +132,14 @@ export default function LocationsPage() {
                   <StatusPill status={location.isActive ? 'ACTIVE' : 'INACTIVE'} />
                 </div>
 
-                {location.isOnlineFulfillment ? (
-                  <div className="mt-3">
-                    <Badge tone="primary">Fulfils online orders</Badge>
+                {location.isOnlineFulfillment || location.sellsOnline ? (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {location.isOnlineFulfillment ? (
+                      <Badge tone="primary">Fulfils online orders</Badge>
+                    ) : null}
+                    {location.sellsOnline ? (
+                      <Badge tone="success">Sells online</Badge>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -188,6 +203,29 @@ export default function LocationsPage() {
                       }
                     >
                       Fulfil online orders
+                    </Button>
+                  ) : null}
+                  {location.isActive ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={
+                        location.sellsOnline
+                          ? 'text-slate-700 hover:bg-slate-100'
+                          : 'text-emerald-700 hover:bg-emerald-50'
+                      }
+                      onClick={() =>
+                        sellsOnlineMutation.mutate({
+                          id: location.id,
+                          sellsOnline: !location.sellsOnline,
+                        })
+                      }
+                      isLoading={
+                        sellsOnlineMutation.isPending &&
+                        sellsOnlineMutation.variables?.id === location.id
+                      }
+                    >
+                      {location.sellsOnline ? 'Disable sells online' : 'Sells online'}
                     </Button>
                   ) : null}
                 </div>

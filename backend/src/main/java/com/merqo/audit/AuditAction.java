@@ -76,6 +76,9 @@ public enum AuditAction {
     /** The online fulfilment location was changed. */
     ONLINE_LOCATION_CHANGED,
 
+    /** Whether a location contributes stock to online availability was changed. */
+    LOCATION_SELLS_ONLINE_CHANGED,
+
     /** A permission template was created. */
     TEMPLATE_CREATED,
 
@@ -253,8 +256,11 @@ public enum AuditAction {
     /** Staff updated customer contact/address fields on an order. */
     ORDER_CUSTOMER_EDITED,
 
-    /** Staff confirmed an order and reserved warehouse stock. */
+    /** Staff confirmed an order and reserved stock at the fulfilment location. */
     ORDER_CONFIRMED,
+
+    /** Staff moved a confirmed order's fulfilment location atomically. */
+    ORDER_FULFILLMENT_LOCATION_CHANGED,
 
     /** Staff declined an unconfirmed order. */
     ORDER_DECLINED,

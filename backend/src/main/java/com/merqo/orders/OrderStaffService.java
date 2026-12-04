@@ -49,6 +49,8 @@ import com.merqo.inventory.StockBalance;
 import com.merqo.inventory.domain.MovementType;
 import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
+import com.merqo.orders.OrderDtos.FulfillmentLocationRef;
+import com.merqo.orders.OrderDtos.LocationStockAvailabilityView;
 import com.merqo.orders.OrderDtos.OrderCallLogView;
 import com.merqo.orders.OrderDtos.OrderCancelResponse;
 import com.merqo.orders.OrderDtos.OrderCountsView;
@@ -187,7 +189,13 @@ public class OrderStaffService {
         Specification<Order> spec =
                 (root, query, cb) -> {
                     List<Predicate> predicates = new ArrayList<>();
-                    predicates.add(root.get("locationId").in(visibleLocations));
+                    predicates.add(
+                            cb.or(
+                                    root.get("locationId").in(visibleLocations),
+                                    cb.and(
+                                            cb.isNotNull(root.get("fulfillmentLocationId")),
+                                            root.get("fulfillmentLocationId")
+                                                    .in(visibleLocations))));
                     if (status != null) {
                         predicates.add(cb.equal(root.get("status"), status));
                     }
@@ -240,7 +248,8 @@ public class OrderStaffService {
 
         Pageable pageable = pageRequest.toSpring();
         Page<Order> page = orderRepository.findAll(spec, pageable);
-        return PageResponse.of(page.map(this::toSummaryView));
+        Map<UUID, Location> locationsById = loadLocationsMap();
+        return PageResponse.of(page.map(order -> toSummaryView(order, locationsById, context)));
     }
 
     @Transactional(readOnly = true)
@@ -255,7 +264,19 @@ public class OrderStaffService {
 
     @Transactional(readOnly = true)
     public OrderDetailView getDetail(AccessContext context, UUID orderId) {
-        Order order = loadScopedOrder(context, orderId, Permission.ORDER_VIEW, false);
+        Order order =
+                orderRepository
+                        .findById(orderId)
+                        .orElseThrow(() -> new NotFoundException("Order not found."));
+        boolean canSeeDesk =
+                canAccessOrderAt(context, order.getLocationId(), Permission.ORDER_VIEW);
+        UUID effectiveFulfillment = order.effectiveFulfillmentLocationId();
+        boolean canSeeFulfillment =
+                !effectiveFulfillment.equals(order.getLocationId())
+                        && canAccessOrderAt(context, effectiveFulfillment, Permission.ORDER_VIEW);
+        if (!canSeeDesk && !canSeeFulfillment) {
+            requireWarehouseOrDeny(context, effectiveFulfillment, Permission.ORDER_VIEW);
+        }
         return buildDetailView(context, order);
     }
 
@@ -400,6 +421,16 @@ public class OrderStaffService {
     @Transactional
     public OrderDetailView confirm(
             AccessContext context, UUID orderId, String note, HttpServletRequest request) {
+        return confirm(context, orderId, null, note, request);
+    }
+
+    @Transactional
+    public OrderDetailView confirm(
+            AccessContext context,
+            UUID orderId,
+            UUID fulfillmentLocationId,
+            String note,
+            HttpServletRequest request) {
         Order order = loadScopedOrder(context, orderId, Permission.ORDER_CONFIRM, true);
         OrderStatus previous = order.getStatus();
         OrderTransitions.requireTransition(previous, OrderStatus.CONFIRMED);
@@ -410,6 +441,17 @@ public class OrderStaffService {
                     "A valid normalized phone number is required before confirming this order.");
         }
 
+        UUID targetLocationId =
+                fulfillmentLocationId != null ? fulfillmentLocationId : order.getLocationId();
+        Location targetLoc =
+                locationRepository
+                        .findById(targetLocationId)
+                        .orElseThrow(() -> new NotFoundException("Fulfilment location not found."));
+        if (!targetLoc.isActive()) {
+            throw new ValidationException(
+                    ErrorCodes.VALIDATION_FAILED, "Only an active location may fulfil this order.");
+        }
+
         List<OrderLine> lines =
                 new ArrayList<>(
                         orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId()));
@@ -417,10 +459,14 @@ public class OrderStaffService {
         // reserve overlapping multi-line baskets.
         lines.sort(Comparator.comparing(OrderLine::getVariantId));
 
+        // Lock and verify availability across all lines in deterministic order so all failing lines
+        // and alternative fulfilling locations are reported cleanly on INSUFFICIENT_STOCK.
+        checkStockAndSuggestAlternatives(targetLoc, lines);
+
         for (OrderLine line : lines) {
             inventoryService.reserve(
                     new InventoryCommand(
-                            order.getLocationId(),
+                            targetLocationId,
                             line.getVariantId(),
                             -line.getQuantity(),
                             MovementType.ADJUSTMENT_OUT,
@@ -434,11 +480,18 @@ public class OrderStaffService {
         }
 
         Instant now = Instant.now(clock);
+        order.setFulfillmentLocationId(targetLocationId);
         order.setStatus(OrderStatus.CONFIRMED);
         order.setConfirmedAt(now);
         orderRepository.save(order);
 
         String cleanNote = note == null || note.isBlank() ? null : note.trim();
+        String historyNote =
+                targetLocationId.equals(order.getLocationId())
+                        ? cleanNote
+                        : (cleanNote == null
+                                ? "Fulfil from " + targetLoc.getName()
+                                : cleanNote + " (Fulfil from " + targetLoc.getName() + ")");
         statusHistoryRepository.save(
                 new OrderStatusHistory(
                         UUID.randomUUID(),
@@ -448,7 +501,7 @@ public class OrderStaffService {
                         context.getUserId(),
                         "user:" + context.getUsername(),
                         "ORDER_CONFIRMED",
-                        cleanNote,
+                        historyNote,
                         now));
 
         auditService.record(
@@ -457,8 +510,141 @@ public class OrderStaffService {
                         .locationId(order.getLocationId())
                         .actor(context.getUserId(), context.getUsername())
                         .added("orderNumber", order.getOrderNumber())
+                        .added("fulfillmentLocationId", targetLocationId)
+                        .added("fulfillmentLocationCode", targetLoc.getCode())
                         .changed("status", previous.name(), OrderStatus.CONFIRMED.name())
                         .added("total", order.getTotal())
+                        .build(),
+                request);
+
+        return buildDetailView(context, order);
+    }
+
+    @Transactional
+    public OrderDetailView changeFulfillmentLocation(
+            AccessContext context,
+            UUID orderId,
+            UUID newLocationId,
+            String note,
+            HttpServletRequest request) {
+        Order order = loadScopedOrder(context, orderId, Permission.ORDER_CONFIRM, true);
+        if (!shipmentRepository.findByOrderIdOrderByBookedAtDesc(order.getId()).isEmpty()) {
+            throw new ShippingRuleException(
+                    ErrorCodes.SHIPMENT_ACTIVE,
+                    409,
+                    "Cannot change fulfilment location after a shipment has been created.");
+        }
+        if (order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new OrderRuleException(
+                    ErrorCodes.INVALID_TRANSITION,
+                    409,
+                    "Fulfilment location can only be changed while the order is CONFIRMED.");
+        }
+
+        UUID oldLocationId = order.effectiveFulfillmentLocationId();
+        if (newLocationId == null) {
+            throw new ValidationException(
+                    ErrorCodes.VALIDATION_FAILED, "Fulfilment location id is required.");
+        }
+        if (oldLocationId.equals(newLocationId)) {
+            throw new ValidationException(
+                    ErrorCodes.VALIDATION_FAILED,
+                    "Order is already assigned to fulfil from this location.");
+        }
+
+        Location oldLoc = locationRepository.findById(oldLocationId).orElse(null);
+        Location newLoc =
+                locationRepository
+                        .findById(newLocationId)
+                        .orElseThrow(() -> new NotFoundException("Fulfilment location not found."));
+        if (!newLoc.isActive()) {
+            throw new ValidationException(
+                    ErrorCodes.VALIDATION_FAILED, "Only an active location may fulfil this order.");
+        }
+
+        List<OrderLine> lines =
+                new ArrayList<>(
+                        orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId()));
+        lines.sort(Comparator.comparing(OrderLine::getVariantId));
+
+        boolean releaseFirst = oldLocationId.compareTo(newLocationId) < 0;
+        if (releaseFirst) {
+            for (OrderLine line : lines) {
+                inventoryService.balanceOfLocked(oldLocationId, line.getVariantId());
+            }
+        }
+        checkStockAndSuggestAlternatives(newLoc, lines);
+
+        // Lock in deterministic location UUID order per variant to prevent AB-BA deadlocks across
+        // concurrent location moves.
+        for (OrderLine line : lines) {
+            InventoryCommand releaseCmd =
+                    new InventoryCommand(
+                            oldLocationId,
+                            line.getVariantId(),
+                            line.getQuantity(),
+                            MovementType.ADJUSTMENT_IN,
+                            "ORDER",
+                            order.getId(),
+                            "FULFILLMENT_LOCATION_CHANGED",
+                            order.getOrderNumber(),
+                            null,
+                            context.getUserId(),
+                            null);
+            InventoryCommand reserveCmd =
+                    new InventoryCommand(
+                            newLocationId,
+                            line.getVariantId(),
+                            -line.getQuantity(),
+                            MovementType.ADJUSTMENT_OUT,
+                            "ORDER",
+                            order.getId(),
+                            "FULFILLMENT_LOCATION_CHANGED",
+                            order.getOrderNumber(),
+                            null,
+                            context.getUserId(),
+                            null);
+            if (releaseFirst) {
+                inventoryService.release(releaseCmd);
+                inventoryService.reserve(reserveCmd);
+            } else {
+                inventoryService.reserve(reserveCmd);
+                inventoryService.release(releaseCmd);
+            }
+        }
+
+        Instant now = Instant.now(clock);
+        order.setFulfillmentLocationId(newLocationId);
+        orderRepository.save(order);
+
+        String cleanNote = note == null || note.isBlank() ? null : note.trim();
+        String fromName = oldLoc != null ? oldLoc.getName() : oldLocationId.toString();
+        String moveSummary = "Moved fulfilment from " + fromName + " to " + newLoc.getName();
+        String historyNote = cleanNote == null ? moveSummary : moveSummary + " — " + cleanNote;
+
+        statusHistoryRepository.save(
+                new OrderStatusHistory(
+                        UUID.randomUUID(),
+                        order.getId(),
+                        OrderStatus.CONFIRMED,
+                        OrderStatus.CONFIRMED,
+                        context.getUserId(),
+                        "user:" + context.getUsername(),
+                        "FULFILLMENT_LOCATION_CHANGED",
+                        historyNote,
+                        now));
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.ORDER_FULFILLMENT_LOCATION_CHANGED, "order")
+                        .entityId(order.getId())
+                        .locationId(order.getLocationId())
+                        .actor(context.getUserId(), context.getUsername())
+                        .added("orderNumber", order.getOrderNumber())
+                        .changed(
+                                "fulfillmentLocationId",
+                                oldLocationId.toString(),
+                                newLocationId.toString())
+                        .added("newLocationCode", newLoc.getCode())
                         .build(),
                 request);
 
@@ -548,6 +734,7 @@ public class OrderStaffService {
         }
 
         boolean releasedReservation = previous.holdsReservation();
+        UUID releaseLocationId = order.effectiveFulfillmentLocationId();
         if (releasedReservation) {
             List<OrderLine> lines =
                     new ArrayList<>(
@@ -556,7 +743,7 @@ public class OrderStaffService {
             for (OrderLine line : lines) {
                 inventoryService.release(
                         new InventoryCommand(
-                                order.getLocationId(),
+                                releaseLocationId,
                                 line.getVariantId(),
                                 line.getQuantity(),
                                 MovementType.ADJUSTMENT_IN,
@@ -663,9 +850,15 @@ public class OrderStaffService {
         requireWarehouseOrDeny(context, warehouse.getId(), Permission.ORDER_VIEW);
         requireWarehouseOrDeny(context, warehouse.getId(), Permission.INVENTORY_VIEW);
 
+        List<Location> activeLocations = locationRepository.findByActiveTrueOrderByCodeAsc();
         List<ProductVariant> variants = resolveAvailabilityVariants(skus, q);
         List<WarehouseAvailabilityRow> rows = new ArrayList<>();
         Map<UUID, Product> productCache = new HashMap<>();
+
+        Set<UUID> allSkusFulfillableIds = new LinkedHashSet<>();
+        for (Location loc : activeLocations) {
+            allSkusFulfillableIds.add(loc.getId());
+        }
 
         for (ProductVariant variant : variants) {
             Product product =
@@ -674,6 +867,25 @@ public class OrderStaffService {
                             pid -> productRepository.findById(pid).orElse(null));
             String productName = product != null ? product.getName() : variant.getSku();
             StockSnapshotView snapshot = snapshotFor(warehouse.getId(), variant.getId());
+
+            List<LocationStockAvailabilityView> locViews =
+                    buildPerLocationAvailability(
+                            context, warehouse.getId(), variant.getId(), 1, activeLocations);
+            List<FulfillmentLocationRef> lineFulfillers = new ArrayList<>();
+            Set<UUID> thisSkuFulfillable = new LinkedHashSet<>();
+            for (LocationStockAvailabilityView locView : locViews) {
+                if (Boolean.TRUE.equals(locView.canFulfilLine())) {
+                    thisSkuFulfillable.add(locView.locationId());
+                    lineFulfillers.add(
+                            new FulfillmentLocationRef(
+                                    locView.locationId(),
+                                    locView.locationCode(),
+                                    locView.locationName(),
+                                    locView.locationType()));
+                }
+            }
+            allSkusFulfillableIds.retainAll(thisSkuFulfillable);
+
             rows.add(
                     new WarehouseAvailabilityRow(
                             variant.getId(),
@@ -685,10 +897,27 @@ public class OrderStaffService {
                             snapshot.reserved(),
                             snapshot.softHolds(),
                             snapshot.safetyStock(),
-                            snapshot.available()));
+                            snapshot.available(),
+                            locViews,
+                            lineFulfillers));
         }
 
-        return new WarehouseAvailabilityResponse(warehouse.getId(), warehouse.getCode(), rows);
+        List<FulfillmentLocationRef> responseFulfillers =
+                variants.isEmpty()
+                        ? List.of()
+                        : activeLocations.stream()
+                                .filter(loc -> allSkusFulfillableIds.contains(loc.getId()))
+                                .map(
+                                        loc ->
+                                                new FulfillmentLocationRef(
+                                                        loc.getId(),
+                                                        loc.getCode(),
+                                                        loc.getName(),
+                                                        loc.getLocationType().name()))
+                                .toList();
+
+        return new WarehouseAvailabilityResponse(
+                warehouse.getId(), warehouse.getCode(), rows, responseFulfillers);
     }
 
     private List<ProductVariant> resolveAvailabilityVariants(List<String> skus, String q) {
@@ -768,19 +997,33 @@ public class OrderStaffService {
         return orderRepository.count(
                 (root, query, cb) ->
                         cb.and(
-                                root.get("locationId").in(locations),
+                                cb.or(
+                                        root.get("locationId").in(locations),
+                                        cb.and(
+                                                cb.isNotNull(root.get("fulfillmentLocationId")),
+                                                root.get("fulfillmentLocationId").in(locations))),
                                 cb.equal(root.get("status"), status)));
     }
 
-    private OrderSummaryView toSummaryView(Order order) {
-        int callAttempts = callLogRepository.countByOrderId(order.getId());
+    private OrderSummaryView toSummaryView(
+            Order order, Map<UUID, Location> locationsById, AccessContext context) {
+        boolean canSeeDesk =
+                canAccessOrderAt(context, order.getLocationId(), Permission.ORDER_VIEW);
+        UUID effectiveFulfillmentId = order.effectiveFulfillmentLocationId();
+        Location fulfillmentLoc = locationsById.get(effectiveFulfillmentId);
+        String fulfillmentCode = fulfillmentLoc != null ? fulfillmentLoc.getCode() : null;
+        String fulfillmentName = fulfillmentLoc != null ? fulfillmentLoc.getName() : null;
+
+        int callAttempts = canSeeDesk ? callLogRepository.countByOrderId(order.getId()) : 0;
         PhoneRiskSnapshot risk =
-                phoneRiskService.evaluate(order.getPhoneNormalized(), order.getId());
+                canSeeDesk
+                        ? phoneRiskService.evaluate(order.getPhoneNormalized(), order.getId())
+                        : null;
         OrderFlagsView flags =
                 new OrderFlagsView(
-                        order.isPriceMismatch(),
+                        canSeeDesk && order.isPriceMismatch(),
                         order.getPhoneNormalized() == null,
-                        risk.riskTier() == RiskTier.HIGH,
+                        risk != null && risk.riskTier() == RiskTier.HIGH,
                         order.getCancellationRequestedAt() != null);
         return new OrderSummaryView(
                 order.getId(),
@@ -788,21 +1031,24 @@ public class OrderStaffService {
                 order.getChannel(),
                 order.getStatus(),
                 order.getLocationId(),
+                effectiveFulfillmentId,
+                fulfillmentCode,
+                fulfillmentName,
                 order.getCustomerName(),
                 order.getPhoneRaw(),
                 order.getPhoneNormalized(),
                 order.getDistrict(),
                 order.getSourceLabel(),
                 order.getExternalOrderId(),
-                order.getSubtotal(),
-                order.getDiscountTotal(),
-                order.getShippingFee(),
-                order.getTotal(),
-                order.getPaymentMode(),
-                order.getAdvanceAmount(),
-                order.getCodAmount(),
+                canSeeDesk ? order.getSubtotal() : null,
+                canSeeDesk ? order.getDiscountTotal() : null,
+                canSeeDesk ? order.getShippingFee() : null,
+                canSeeDesk ? order.getTotal() : null,
+                canSeeDesk ? order.getPaymentMode() : null,
+                canSeeDesk ? order.getAdvanceAmount() : null,
+                canSeeDesk ? order.getCodAmount() : null,
                 flags,
-                risk.riskTier(),
+                risk != null ? risk.riskTier() : null,
                 callAttempts,
                 order.getFollowUpAt(),
                 order.getCancellationRequestedAt(),
@@ -812,13 +1058,52 @@ public class OrderStaffService {
     }
 
     OrderDetailView buildDetailView(AccessContext context, Order order) {
-        boolean includeStock = context.can(Permission.INVENTORY_VIEW, order.getLocationId());
+        boolean canSeeDesk =
+                canAccessOrderAt(context, order.getLocationId(), Permission.ORDER_VIEW);
+        boolean readOnlyBranchView = !canSeeDesk;
+        boolean includeStock =
+                canSeeDesk && context.can(Permission.INVENTORY_VIEW, order.getLocationId());
+
+        UUID effectiveFulfillmentId = order.effectiveFulfillmentLocationId();
+        List<Location> activeLocations = locationRepository.findByActiveTrueOrderByCodeAsc();
+        Map<UUID, Location> locationsById = new HashMap<>();
+        for (Location loc : locationRepository.findAll()) {
+            locationsById.put(loc.getId(), loc);
+        }
+        Location fulfillmentLoc = locationsById.get(effectiveFulfillmentId);
+        String fulfillmentCode = fulfillmentLoc != null ? fulfillmentLoc.getCode() : null;
+        String fulfillmentName = fulfillmentLoc != null ? fulfillmentLoc.getName() : null;
+
         List<OrderLine> rawLines =
                 orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId());
         List<OrderLineView> lines = new ArrayList<>();
+        Set<UUID> orderFulfillerIds = new LinkedHashSet<>();
+        if (canSeeDesk) {
+            for (Location loc : activeLocations) {
+                orderFulfillerIds.add(loc.getId());
+            }
+        }
+
         for (OrderLine line : rawLines) {
             StockSnapshotView availability =
                     includeStock ? snapshotFor(order.getLocationId(), line.getVariantId()) : null;
+            List<LocationStockAvailabilityView> locAvail = null;
+            if (canSeeDesk) {
+                locAvail =
+                        buildPerLocationAvailability(
+                                context,
+                                order.getLocationId(),
+                                line.getVariantId(),
+                                line.getQuantity(),
+                                activeLocations);
+                Set<UUID> lineFulfillers = new LinkedHashSet<>();
+                for (LocationStockAvailabilityView view : locAvail) {
+                    if (Boolean.TRUE.equals(view.canFulfilLine())) {
+                        lineFulfillers.add(view.locationId());
+                    }
+                }
+                orderFulfillerIds.retainAll(lineFulfillers);
+            }
             lines.add(
                     new OrderLineView(
                             line.getId(),
@@ -830,35 +1115,53 @@ public class OrderStaffService {
                             line.getColorSnapshot(),
                             line.getSizeSnapshot(),
                             line.getQuantity(),
-                            line.getUnitPrice(),
-                            line.getLineTotal(),
-                            line.getCatalogOnlinePrice(),
-                            availability));
+                            canSeeDesk ? line.getUnitPrice() : null,
+                            canSeeDesk ? line.getLineTotal() : null,
+                            canSeeDesk ? line.getCatalogOnlinePrice() : null,
+                            availability,
+                            locAvail));
         }
 
-        List<OrderCallLog> rawCalls =
-                callLogRepository.findByOrderIdOrderByAttemptNumberAsc(order.getId());
-        Map<UUID, String> usernames = new HashMap<>();
-        List<OrderCallLogView> callLogs = new ArrayList<>();
-        for (OrderCallLog c : rawCalls) {
-            String uname =
-                    usernames.computeIfAbsent(
-                            c.getCalledBy(),
-                            uid ->
-                                    userRepository
-                                            .findById(uid)
-                                            .map(AppUser::getUsername)
-                                            .orElse("unknown"));
-            callLogs.add(
-                    new OrderCallLogView(
-                            c.getId(),
-                            c.getAttemptNumber(),
-                            c.getResult(),
-                            c.getNote(),
-                            c.getFollowUpAt(),
-                            c.getCalledBy(),
-                            uname,
-                            c.getCalledAt()));
+        List<FulfillmentLocationRef> canFulfilLocations =
+                canSeeDesk && !rawLines.isEmpty()
+                        ? activeLocations.stream()
+                                .filter(loc -> orderFulfillerIds.contains(loc.getId()))
+                                .map(
+                                        loc ->
+                                                new FulfillmentLocationRef(
+                                                        loc.getId(),
+                                                        loc.getCode(),
+                                                        loc.getName(),
+                                                        loc.getLocationType().name()))
+                                .toList()
+                        : null;
+
+        List<OrderCallLogView> callLogs = null;
+        if (canSeeDesk) {
+            List<OrderCallLog> rawCalls =
+                    callLogRepository.findByOrderIdOrderByAttemptNumberAsc(order.getId());
+            Map<UUID, String> usernames = new HashMap<>();
+            callLogs = new ArrayList<>();
+            for (OrderCallLog c : rawCalls) {
+                String uname =
+                        usernames.computeIfAbsent(
+                                c.getCalledBy(),
+                                uid ->
+                                        userRepository
+                                                .findById(uid)
+                                                .map(AppUser::getUsername)
+                                                .orElse("unknown"));
+                callLogs.add(
+                        new OrderCallLogView(
+                                c.getId(),
+                                c.getAttemptNumber(),
+                                c.getResult(),
+                                c.getNote(),
+                                c.getFollowUpAt(),
+                                c.getCalledBy(),
+                                uname,
+                                c.getCalledAt()));
+            }
         }
 
         List<OrderStatusHistoryView> history =
@@ -877,17 +1180,20 @@ public class OrderStaffService {
                         .toList();
 
         PhoneRiskSnapshot risk =
-                phoneRiskService.evaluate(order.getPhoneNormalized(), order.getId());
+                canSeeDesk
+                        ? phoneRiskService.evaluate(order.getPhoneNormalized(), order.getId())
+                        : null;
         OrderFlagsView flags =
                 new OrderFlagsView(
-                        order.isPriceMismatch(),
+                        canSeeDesk && order.isPriceMismatch(),
                         order.getPhoneNormalized() == null,
-                        risk.riskTier() == RiskTier.HIGH,
+                        risk != null && risk.riskTier() == RiskTier.HIGH,
                         order.getCancellationRequestedAt() != null);
 
         OrderPaymentPositionView paymentPosition =
-                paymentPositionService.computePositionView(order);
-        OrderShipmentPositionView shipmentPosition = buildShipmentPosition(order);
+                canSeeDesk ? paymentPositionService.computePositionView(order) : null;
+        OrderShipmentPositionView shipmentPosition =
+                canSeeDesk ? buildShipmentPosition(order) : null;
 
         return new OrderDetailView(
                 order.getId(),
@@ -895,6 +1201,10 @@ public class OrderStaffService {
                 order.getChannel(),
                 order.getStatus(),
                 order.getLocationId(),
+                effectiveFulfillmentId,
+                fulfillmentCode,
+                fulfillmentName,
+                readOnlyBranchView,
                 order.getCustomerId(),
                 order.getCustomerName(),
                 order.getPhoneRaw(),
@@ -904,18 +1214,18 @@ public class OrderStaffService {
                 order.getNote(),
                 order.getSourceLabel(),
                 order.getExternalOrderId(),
-                order.getSubtotal(),
-                order.getDiscountTotal(),
-                order.getShippingFee(),
-                order.getTotal(),
-                order.getPaymentMode(),
-                order.getAdvanceAmount(),
-                order.getCodAmount(),
-                order.getClaimedAdvanceMethod(),
-                order.getClaimedAdvanceReference(),
+                canSeeDesk ? order.getSubtotal() : null,
+                canSeeDesk ? order.getDiscountTotal() : null,
+                canSeeDesk ? order.getShippingFee() : null,
+                canSeeDesk ? order.getTotal() : null,
+                canSeeDesk ? order.getPaymentMode() : null,
+                canSeeDesk ? order.getAdvanceAmount() : null,
+                canSeeDesk ? order.getCodAmount() : null,
+                canSeeDesk ? order.getClaimedAdvanceMethod() : null,
+                canSeeDesk ? order.getClaimedAdvanceReference() : null,
                 flags,
-                risk.history(),
-                risk.riskTier(),
+                risk != null ? risk.history() : null,
+                risk != null ? risk.riskTier() : null,
                 order.getFollowUpAt(),
                 order.getCancellationRequestedAt(),
                 order.getCancellationRequestNote(),
@@ -926,9 +1236,112 @@ public class OrderStaffService {
                 callLogs,
                 history,
                 paymentPosition,
-                paymentPosition.readyForShipment(),
-                shipmentPosition.activeShipment(),
-                shipmentPosition);
+                paymentPosition != null ? paymentPosition.readyForShipment() : null,
+                shipmentPosition != null ? shipmentPosition.activeShipment() : null,
+                shipmentPosition,
+                canFulfilLocations);
+    }
+
+    private void checkStockAndSuggestAlternatives(Location targetLoc, List<OrderLine> lines) {
+        List<String> shortages = new ArrayList<>();
+        for (OrderLine line : lines) {
+            StockBalance bal =
+                    inventoryService.balanceOfLocked(targetLoc.getId(), line.getVariantId());
+            int onHand = bal == null ? 0 : bal.getOnHand();
+            int reserved = bal == null ? 0 : bal.getReserved();
+            int available = OnlineAvailabilityCalculator.availableAtLocation(onHand, reserved);
+            if (available < line.getQuantity()) {
+                shortages.add(
+                        line.getSkuSnapshot()
+                                + " (need "
+                                + line.getQuantity()
+                                + ", available "
+                                + available
+                                + ")");
+            }
+        }
+        if (shortages.isEmpty()) {
+            return;
+        }
+        List<Location> activeLocations = locationRepository.findByActiveTrueOrderByCodeAsc();
+        List<String> canFulfilNames = new ArrayList<>();
+        for (Location loc : activeLocations) {
+            if (loc.getId().equals(targetLoc.getId())) {
+                continue;
+            }
+            boolean allOk = true;
+            for (OrderLine line : lines) {
+                StockBalance bal = inventoryService.balanceOf(loc.getId(), line.getVariantId());
+                int available =
+                        OnlineAvailabilityCalculator.availableAtLocation(
+                                bal == null ? 0 : bal.getOnHand(),
+                                bal == null ? 0 : bal.getReserved());
+                if (available < line.getQuantity()) {
+                    allOk = false;
+                    break;
+                }
+            }
+            if (allOk) {
+                canFulfilNames.add(loc.getName() + " (" + loc.getCode() + ")");
+            }
+        }
+        String msg =
+                "Insufficient stock at "
+                        + targetLoc.getName()
+                        + " for: "
+                        + String.join(", ", shortages)
+                        + "."
+                        + (canFulfilNames.isEmpty()
+                                ? ""
+                                : " Can fully fulfil from: "
+                                        + String.join(", ", canFulfilNames)
+                                        + ".");
+        throw new ConflictException(ErrorCodes.INSUFFICIENT_STOCK, msg);
+    }
+
+    private List<LocationStockAvailabilityView> buildPerLocationAvailability(
+            AccessContext context,
+            UUID deskLocationId,
+            UUID variantId,
+            int neededQty,
+            List<Location> activeLocations) {
+        List<LocationStockAvailabilityView> list = new ArrayList<>(activeLocations.size());
+        for (Location loc : activeLocations) {
+            StockBalance bal = inventoryService.balanceOf(loc.getId(), variantId);
+            int onHand = bal == null ? 0 : bal.getOnHand();
+            int reserved = bal == null ? 0 : bal.getReserved();
+            int available = OnlineAvailabilityCalculator.availableAtLocation(onHand, reserved);
+            boolean canSeeRaw = context.can(Permission.INVENTORY_VIEW, loc.getId());
+            list.add(
+                    new LocationStockAvailabilityView(
+                            loc.getId(),
+                            loc.getCode(),
+                            loc.getName(),
+                            loc.getLocationType().name(),
+                            loc.getId().equals(deskLocationId),
+                            loc.isSellsOnline(),
+                            canSeeRaw ? onHand : null,
+                            canSeeRaw ? reserved : null,
+                            available,
+                            available >= neededQty));
+        }
+        return list;
+    }
+
+    private boolean canAccessOrderAt(
+            AccessContext context, UUID locationId, Permission permission) {
+        if (context.isOwner()) {
+            return true;
+        }
+        return context.isInScope(locationId) && context.can(permission, locationId);
+    }
+
+    private Map<UUID, Location> loadLocationsMap() {
+        Map<UUID, Location> map = new HashMap<>();
+        for (Location loc : locationRepository.findAll()) {
+            map.put(loc.getId(), loc);
+        }
+        return map;
     }
 
     private boolean hasActiveShipment(UUID orderId) {

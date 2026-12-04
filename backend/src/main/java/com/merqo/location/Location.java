@@ -54,6 +54,9 @@ public class Location {
     @Column(name = "is_online_fulfillment", nullable = false)
     private boolean onlineFulfillment;
 
+    @Column(name = "sells_online", nullable = false)
+    private boolean sellsOnline;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -208,6 +211,16 @@ public class Location {
      */
     public void setOnlineFulfillment(boolean onlineFulfillment) {
         this.onlineFulfillment = onlineFulfillment;
+    }
+
+    /** Whether this location's stock contributes to website online availability. */
+    public boolean isSellsOnline() {
+        return sellsOnline;
+    }
+
+    /** Sets whether this location's stock contributes to website online availability. */
+    public void setSellsOnline(boolean sellsOnline) {
+        this.sellsOnline = sellsOnline;
     }
 
     /**

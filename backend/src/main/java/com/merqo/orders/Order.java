@@ -37,6 +37,9 @@ public class Order {
     @Column(name = "location_id", nullable = false)
     private UUID locationId;
 
+    @Column(name = "fulfillment_location_id")
+    private UUID fulfillmentLocationId;
+
     @Column(name = "customer_id")
     private UUID customerId;
 
@@ -206,6 +209,19 @@ public class Order {
 
     public UUID getLocationId() {
         return locationId;
+    }
+
+    public UUID getFulfillmentLocationId() {
+        return fulfillmentLocationId;
+    }
+
+    public void setFulfillmentLocationId(UUID fulfillmentLocationId) {
+        this.fulfillmentLocationId = fulfillmentLocationId;
+    }
+
+    /** Effective location from which stock is reserved, shipped, and inspected. */
+    public UUID effectiveFulfillmentLocationId() {
+        return fulfillmentLocationId != null ? fulfillmentLocationId : locationId;
     }
 
     public UUID getCustomerId() {

@@ -55,28 +55,53 @@ export interface PhoneHistory {
   total: number
 }
 
+export interface FulfillmentLocationRef {
+  id: string
+  code: string
+  name: string
+  locationType: string
+  desk: boolean
+  sellsOnline: boolean
+}
+
+export interface LocationStockAvailabilityView {
+  locationId: string
+  locationCode: string
+  locationName: string
+  locationType: string
+  desk: boolean
+  sellsOnline: boolean
+  onHand?: number | null
+  reserved?: number | null
+  available: number
+  canFulfilLine?: boolean | null
+}
+
 export interface OrderSummaryView {
   id: string
   orderNumber: string
   channel: OrderChannel
   status: OrderStatus
   locationId: string
+  fulfillmentLocationId?: string
+  fulfillmentLocationCode?: string | null
+  fulfillmentLocationName?: string | null
   customerName: string
   phoneRaw: string
   phoneNormalized: string | null
   district: string | null
   sourceLabel: string | null
   externalOrderId: string | null
-  subtotal: string
-  discountTotal: string
-  shippingFee: string
-  total: string
-  paymentMode: OrderPaymentMode
-  advanceAmount: string
-  codAmount: string
-  flags: OrderFlagsView
-  riskTier: RiskTier
-  callAttempts: number
+  subtotal?: string | null
+  discountTotal?: string | null
+  shippingFee?: string | null
+  total?: string | null
+  paymentMode?: OrderPaymentMode | null
+  advanceAmount?: string | null
+  codAmount?: string | null
+  flags?: OrderFlagsView | null
+  riskTier?: RiskTier | null
+  callAttempts?: number
   followUpAt: string | null
   cancellationRequestedAt: string | null
   createdAt: string
@@ -102,10 +127,11 @@ export interface OrderLineView {
   color: string | null
   size: string | null
   quantity: number
-  unitPrice: string
-  lineTotal: string
-  catalogOnlinePrice: string | null
+  unitPrice?: string | null
+  lineTotal?: string | null
+  catalogOnlinePrice?: string | null
   availability: StockSnapshotView | null
+  locationAvailability?: LocationStockAvailabilityView[]
 }
 
 export interface OrderCallLogView {
@@ -136,6 +162,10 @@ export interface OrderDetailView {
   channel: OrderChannel
   status: OrderStatus
   locationId: string
+  fulfillmentLocationId?: string
+  fulfillmentLocationCode?: string | null
+  fulfillmentLocationName?: string | null
+  readOnlyBranchView?: boolean
   customerId: string | null
   customerName: string
   phoneRaw: string
@@ -145,18 +175,18 @@ export interface OrderDetailView {
   note: string | null
   sourceLabel: string | null
   externalOrderId: string | null
-  subtotal: string
-  discountTotal: string
-  shippingFee: string
-  total: string
-  paymentMode: OrderPaymentMode
-  advanceAmount: string
-  codAmount: string
-  claimedAdvanceMethod: ClaimedAdvanceMethod | null
-  claimedAdvanceReference: string | null
-  flags: OrderFlagsView
-  phoneHistory: PhoneHistory
-  riskTier: RiskTier
+  subtotal?: string | null
+  discountTotal?: string | null
+  shippingFee?: string | null
+  total?: string | null
+  paymentMode?: OrderPaymentMode | null
+  advanceAmount?: string | null
+  codAmount?: string | null
+  claimedAdvanceMethod?: ClaimedAdvanceMethod | null
+  claimedAdvanceReference?: string | null
+  flags?: OrderFlagsView | null
+  phoneHistory?: PhoneHistory | null
+  riskTier?: RiskTier | null
   followUpAt: string | null
   cancellationRequestedAt: string | null
   cancellationRequestNote: string | null
@@ -166,6 +196,7 @@ export interface OrderDetailView {
   lines: OrderLineView[]
   callLogs: OrderCallLogView[]
   statusHistory: OrderStatusHistoryView[]
+  canFulfilLocations?: FulfillmentLocationRef[]
   paymentPosition?: OrderPaymentPositionView
   readyForShipment?: boolean
   activeShipment?: ShipmentView | null
@@ -198,12 +229,14 @@ export interface WarehouseAvailabilityRow {
   softHolds: number
   safetyStock: number
   available: number
+  locations?: LocationStockAvailabilityView[]
 }
 
 export interface WarehouseAvailabilityResponse {
   locationId: string
   locationCode: string
   items: WarehouseAvailabilityRow[]
+  canFulfilLocations?: FulfillmentLocationRef[]
 }
 
 export interface CustomerOrderRefView {
@@ -349,10 +382,30 @@ export function editOrderCustomer(
   })
 }
 
-export function confirmOrder(id: string, note?: string): Promise<OrderDetailView> {
+export function confirmOrder(
+  id: string,
+  note?: string,
+  fulfillmentLocationId?: string | null,
+): Promise<OrderDetailView> {
   return apiRequest<OrderDetailView>(`/orders/${id}/confirm`, {
     method: 'POST',
-    body: JSON.stringify({ note: note || null }),
+    body: JSON.stringify({
+      fulfillmentLocationId: fulfillmentLocationId || null,
+      note: note || null,
+    }),
+  })
+}
+
+export function changeOrderFulfillmentLocation(
+  id: string,
+  body: { fulfillmentLocationId: string; note?: string },
+): Promise<OrderDetailView> {
+  return apiRequest<OrderDetailView>(`/orders/${id}/fulfillment-location`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      fulfillmentLocationId: body.fulfillmentLocationId,
+      note: body.note || null,
+    }),
   })
 }
 

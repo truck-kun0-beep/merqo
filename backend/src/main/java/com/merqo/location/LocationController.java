@@ -227,6 +227,27 @@ public class LocationController {
         return toSummary(updated);
     }
 
+    /** Toggles whether a location's stock contributes to website online availability. */
+    @PostMapping("/{id}/sells-online")
+    @Operation(summary = "Toggle whether this location sells online")
+    public Map<String, Object> setSellsOnline(
+            @PathVariable UUID id, @Valid @RequestBody SellsOnlineRequest request) {
+        AccessContext context = currentUserService.requireAccessContext();
+        if (!context.isOwner()) {
+            throw new com.merqo.common.error.ForbiddenException(
+                    "LOCATION_MANAGE", "Only the owner may change online stock participation.");
+        }
+        Location location =
+                locationService.get(id, context.getScopeLocationIds(), context.isOwner());
+        Location updated =
+                locationService.setSellsOnline(
+                        location,
+                        Boolean.TRUE.equals(request.sellsOnline()),
+                        context.getUserId(),
+                        context.getUsername());
+        return toSummary(updated);
+    }
+
     private Map<String, Object> toSummary(Location location) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", location.getId());
@@ -237,8 +258,11 @@ public class LocationController {
         body.put("phone", location.getPhone());
         body.put("isActive", location.isActive());
         body.put("isOnlineFulfillment", location.isOnlineFulfillment());
+        body.put("sellsOnline", location.isSellsOnline());
         return body;
     }
+
+    public record SellsOnlineRequest(@NotNull Boolean sellsOnline) {}
 
     /**
      * The body of a create location request.

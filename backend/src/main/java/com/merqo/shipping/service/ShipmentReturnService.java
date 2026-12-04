@@ -190,7 +190,7 @@ public class ShipmentReturnService {
                             null));
             inventoryService.receiveToInspection(
                     new InventoryCommand(
-                            order.getLocationId(),
+                            order.effectiveFulfillmentLocationId(),
                             line.getVariantId(),
                             input.quantity(),
                             MovementType.ONLINE_RETURN,
@@ -208,7 +208,7 @@ public class ShipmentReturnService {
         auditService.record(
                 new AuditEvent.Builder(AuditAction.SHIPMENT_RETURN_RECEIVED, "shipment")
                         .entityId(shipment.getId())
-                        .locationId(order.getLocationId())
+                        .locationId(order.effectiveFulfillmentLocationId())
                         .actor(context.getUserId(), context.getUsername())
                         .added("orderNumber", order.getOrderNumber())
                         .added("shipmentNumber", shipment.getShipmentNumber())

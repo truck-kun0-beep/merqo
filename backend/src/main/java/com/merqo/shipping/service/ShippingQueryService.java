@@ -336,11 +336,16 @@ public class ShippingQueryService {
 
         ShipmentReturnProgressView returnProgress = returnService.getProgress(shipment, order);
         boolean supportsCancel = shippingService.provider(shipment.getCourier()).supportsCancel();
+        Location fulfillmentLoc =
+                locationRepository.findById(order.effectiveFulfillmentLocationId()).orElse(null);
 
         return new ShipmentDetailView(
                 toShipmentView(shipment, status, rawStatus),
                 order.getOrderNumber(),
                 order.getStatus(),
+                order.effectiveFulfillmentLocationId(),
+                fulfillmentLoc != null ? fulfillmentLoc.getCode() : null,
+                fulfillmentLoc != null ? fulfillmentLoc.getName() : null,
                 order.getCustomerName(),
                 shipment.getRecipientName(),
                 shipment.getRecipientPhone(),

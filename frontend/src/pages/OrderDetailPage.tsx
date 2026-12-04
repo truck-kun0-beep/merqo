@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelOrder,
+  changeOrderFulfillmentLocation,
   confirmOrder,
   declineOrder,
   editOrderCustomer,
@@ -15,6 +16,7 @@ import {
   type OrderCancelResponse,
   type OrderDetailView,
 } from '../api/orders'
+import { ApiError } from '../api/types'
 import { OrderFlagsBadges, RiskBadge } from '../components/OrderBadges'
 import { OrderPaymentsCard } from '../components/OrderPaymentsCard'
 import { OrderShippingCard } from '../components/OrderShippingCard'
@@ -92,6 +94,11 @@ export default function OrderDetailPage() {
   const [editError, setEditError] = useState<string | null>(null)
 
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [selectedFulfillLocationId, setSelectedFulfillLocationId] = useState('')
+  const [confirmNote, setConfirmNote] = useState('')
+  const [changeLocOpen, setChangeLocOpen] = useState(false)
+  const [moveLocationId, setMoveLocationId] = useState('')
+  const [moveNote, setMoveNote] = useState('')
   const [declineOpen, setDeclineOpen] = useState(false)
   const [declineReason, setDeclineReason] = useState<DeclineReason>('CUSTOMER_DECLINED')
   const [declineNote, setDeclineNote] = useState('')
@@ -146,11 +153,37 @@ export default function OrderDetailPage() {
   })
 
   const confirmMutation = useMutation({
-    mutationFn: () => confirmOrder(id),
+    mutationFn: () =>
+      confirmOrder(
+        id,
+        confirmNote.trim() || undefined,
+        selectedFulfillLocationId || undefined,
+      ),
     onSuccess: (updated) => {
       setConfirmOpen(false)
+      setConfirmNote('')
       refreshOrder(updated)
-      toast({ title: 'Order confirmed & warehouse stock reserved', tone: 'success' })
+      toast({
+        title: `Order confirmed — stock reserved at ${updated.fulfillmentLocationName ?? updated.fulfillmentLocationCode ?? 'fulfilment location'}`,
+        tone: 'success',
+      })
+    },
+  })
+
+  const changeLocationMutation = useMutation({
+    mutationFn: () =>
+      changeOrderFulfillmentLocation(id, {
+        fulfillmentLocationId: moveLocationId,
+        note: moveNote.trim() || undefined,
+      }),
+    onSuccess: (updated) => {
+      setChangeLocOpen(false)
+      setMoveNote('')
+      refreshOrder(updated)
+      toast({
+        title: `Fulfilment moved to ${updated.fulfillmentLocationName ?? updated.fulfillmentLocationCode ?? 'selected location'}`,
+        tone: 'success',
+      })
     },
   })
 
@@ -215,14 +248,59 @@ export default function OrderDetailPage() {
   }
 
   const order = orderQuery.data
+  const isReadOnlyBranch = Boolean(order.readOnlyBranchView)
   const canCallEdit =
-    order.status === 'PENDING_CONFIRMATION' || order.status === 'FOLLOW_UP'
+    !isReadOnlyBranch &&
+    (order.status === 'PENDING_CONFIRMATION' || order.status === 'FOLLOW_UP')
   const canConfirm = canCallEdit && can('ORDER_CONFIRM')
   const canDecline = canCallEdit && can('ORDER_DECLINE')
   const canCancel =
-    (canCallEdit || order.status === 'CONFIRMED') && can('ORDER_CANCEL')
+    !isReadOnlyBranch &&
+    (canCallEdit || order.status === 'CONFIRMED') &&
+    can('ORDER_CANCEL')
   const canFlagCancelReq =
-    order.status !== 'CANCELLED' && order.status !== 'DECLINED' && can('ORDER_CALL')
+    !isReadOnlyBranch &&
+    order.status !== 'CANCELLED' &&
+    order.status !== 'DECLINED' &&
+    can('ORDER_CALL')
+  const canChangeFulfillLocation =
+    !isReadOnlyBranch &&
+    order.status === 'CONFIRMED' &&
+    !order.activeShipment &&
+    can('ORDER_CONFIRM')
+
+  const locationOptions = order.lines[0]?.locationAvailability ?? []
+  const canFulfilLocations = order.canFulfilLocations ?? []
+  const canFulfilIds = new Set(canFulfilLocations.map((c) => c.id))
+  const deskLocationId =
+    locationOptions.find((l) => l.desk)?.locationId ?? order.locationId
+  const deskCanFulfil =
+    locationOptions.length === 0 ||
+    canFulfilIds.size === 0 ||
+    canFulfilIds.has(deskLocationId)
+
+  function openConfirmModal() {
+    confirmMutation.reset()
+    setConfirmNote('')
+    const defaultLoc =
+      !deskCanFulfil && canFulfilLocations.length > 0
+        ? canFulfilLocations[0].id
+        : deskLocationId
+    setSelectedFulfillLocationId(defaultLoc)
+    setConfirmOpen(true)
+  }
+
+  function openChangeLocModal() {
+    changeLocationMutation.reset()
+    setMoveNote('')
+    const currentId = order.fulfillmentLocationId ?? order.locationId
+    const alt =
+      canFulfilLocations.find((c) => c.id !== currentId)?.id ??
+      locationOptions.find((l) => l.locationId !== currentId)?.locationId ??
+      ''
+    setMoveLocationId(alt)
+    setChangeLocOpen(true)
+  }
 
   function openEditModal() {
     setEditName(order.customerName)
@@ -317,10 +395,20 @@ export default function OrderDetailPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={order.status} />
-            <RiskBadge tier={order.riskTier} />
+            {order.fulfillmentLocationName || order.fulfillmentLocationCode ? (
+              <Badge tone="primary">
+                Fulfils from: {order.fulfillmentLocationName ?? order.fulfillmentLocationCode}
+              </Badge>
+            ) : null}
+            {order.riskTier ? <RiskBadge tier={order.riskTier} /> : null}
             {canConfirm ? (
-              <Button onClick={() => setConfirmOpen(true)} disabled={order.flags.invalidPhone}>
+              <Button onClick={openConfirmModal} disabled={Boolean(order.flags?.invalidPhone)}>
                 Confirm order
+              </Button>
+            ) : null}
+            {canChangeFulfillLocation ? (
+              <Button variant="outline" onClick={openChangeLocModal}>
+                Change fulfilment location
               </Button>
             ) : null}
             {canDecline ? (
@@ -346,6 +434,19 @@ export default function OrderDetailPage() {
         }
       />
 
+      {isReadOnlyBranch ? (
+        <div
+          role="status"
+          className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-700"
+        >
+          <p className="font-semibold text-slate-900">Read-only branch view</p>
+          <p className="mt-0.5 text-xs text-slate-600">
+            This online order is fulfilled by your branch. Payment details and order edits stay with
+            the online desk.
+          </p>
+        </div>
+      ) : null}
+
       {cancelBanner ? (
         <div
           role="status"
@@ -363,10 +464,11 @@ export default function OrderDetailPage() {
         </div>
       ) : null}
 
-      {order.flags.invalidPhone ||
-      order.flags.priceMismatch ||
-      order.flags.cancellationRequested ||
-      order.flags.highRisk ? (
+      {order.flags &&
+      (order.flags.invalidPhone ||
+        order.flags.priceMismatch ||
+        order.flags.cancellationRequested ||
+        order.flags.highRisk) ? (
         <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-semibold">Attention flags</p>
@@ -386,7 +488,7 @@ export default function OrderDetailPage() {
               Cancellation requested: <strong>{order.cancellationRequestNote}</strong>
             </p>
           ) : null}
-          {order.flags.highRisk ? (
+          {order.flags.highRisk && order.phoneHistory ? (
             <p>
               High refusal risk: this phone has {order.phoneHistory.refused} refused and{' '}
               {order.phoneHistory.returned} returned order(s).
@@ -422,37 +524,49 @@ export default function OrderDetailPage() {
               ) : null}
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-6">
-              <div>
-                <p className="text-slate-500">Prior orders</p>
-                <p className="font-semibold">{order.phoneHistory.total}</p>
+            {order.phoneHistory ? (
+              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-6">
+                <div>
+                  <p className="text-slate-500">Prior orders</p>
+                  <p className="font-semibold">{order.phoneHistory.total}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Delivered</p>
+                  <p className="font-semibold text-emerald-700">{order.phoneHistory.delivered}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Cancelled</p>
+                  <p className="font-semibold">{order.phoneHistory.cancelled}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Declined</p>
+                  <p className="font-semibold">{order.phoneHistory.declined}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Refused</p>
+                  <p className="font-semibold text-rose-700">{order.phoneHistory.refused}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Returned</p>
+                  <p className="font-semibold text-rose-700">{order.phoneHistory.returned}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-slate-500">Delivered</p>
-                <p className="font-semibold text-emerald-700">{order.phoneHistory.delivered}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Cancelled</p>
-                <p className="font-semibold">{order.phoneHistory.cancelled}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Declined</p>
-                <p className="font-semibold">{order.phoneHistory.declined}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Refused</p>
-                <p className="font-semibold text-rose-700">{order.phoneHistory.refused}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Returned</p>
-                <p className="font-semibold text-rose-700">{order.phoneHistory.returned}</p>
-              </div>
-            </div>
+            ) : null}
           </section>
 
           <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-            <div className="border-b border-slate-100 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
               <h2 className="text-sm font-semibold text-slate-900">Order items</h2>
+              {canFulfilLocations.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-slate-500">Can fully fulfil from:</span>
+                  {canFulfilLocations.map((loc) => (
+                    <Badge key={loc.id} tone="success">
+                      {loc.name} ({loc.code})
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -460,10 +574,14 @@ export default function OrderDetailPage() {
                   <tr>
                     <th className="px-4 py-2 text-left">Item</th>
                     <th className="px-4 py-2 text-right">Qty</th>
-                    <th className="px-4 py-2 text-right">Unit price</th>
-                    <th className="px-4 py-2 text-right">Catalog online</th>
-                    <th className="px-4 py-2 text-right">WH avail</th>
-                    <th className="px-4 py-2 text-right">Line total</th>
+                    {!isReadOnlyBranch ? (
+                      <>
+                        <th className="px-4 py-2 text-right">Unit price</th>
+                        <th className="px-4 py-2 text-right">Catalog online</th>
+                        <th className="px-4 py-2 text-right">WH avail</th>
+                        <th className="px-4 py-2 text-right">Line total</th>
+                      </>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -474,70 +592,151 @@ export default function OrderDetailPage() {
                         <p className="font-mono text-xs text-slate-500">{line.sku}</p>
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{line.quantity}</td>
-                      <td className="px-4 py-2.5 text-right">
-                        <MoneyText amount={line.unitPrice} />
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-xs text-slate-600">
-                        {line.catalogOnlinePrice ? (
-                          <MoneyText amount={line.catalogOnlinePrice} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-xs tabular-nums">
-                        {line.availability ? (
-                          <span
-                            className={
-                              line.availability.available >= line.quantity
-                                ? 'font-semibold text-emerald-700'
-                                : 'font-semibold text-rose-700'
-                            }
-                          >
-                            {line.availability.available} (on hand {line.availability.onHand}, res{' '}
-                            {line.availability.reserved})
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
-                        <MoneyText amount={line.lineTotal} />
-                      </td>
+                      {!isReadOnlyBranch ? (
+                        <>
+                          <td className="px-4 py-2.5 text-right">
+                            {line.unitPrice != null ? <MoneyText amount={line.unitPrice} /> : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-xs text-slate-600">
+                            {line.catalogOnlinePrice ? (
+                              <MoneyText amount={line.catalogOnlinePrice} />
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-xs tabular-nums">
+                            {line.availability ? (
+                              <span
+                                className={
+                                  line.availability.available >= line.quantity
+                                    ? 'font-semibold text-emerald-700'
+                                    : 'font-semibold text-rose-700'
+                                }
+                              >
+                                {line.availability.available} (on hand {line.availability.onHand}, res{' '}
+                                {line.availability.reserved})
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold">
+                            {line.lineTotal != null ? <MoneyText amount={line.lineTotal} /> : '—'}
+                          </td>
+                        </>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 bg-slate-50 px-5 py-3 text-sm">
-              <div className="space-y-0.5 text-xs text-slate-600">
-                <p>
-                  Payment mode: <Badge tone="neutral">{order.paymentMode}</Badge>
+
+            {locationOptions.length > 0 ? (
+              <div className="border-t border-slate-100 px-5 py-3">
+                <p className="text-xs font-semibold text-slate-700 uppercase">
+                  Stock by location
                 </p>
-                <p>
-                  Advance claimed: <MoneyText amount={order.advanceAmount} /> · COD:{' '}
-                  <MoneyText amount={order.codAmount} />
-                </p>
-                {order.claimedAdvanceMethod ? (
-                  <p>
-                    Channel: {order.claimedAdvanceMethod}{' '}
-                    {order.claimedAdvanceReference ? `(${order.claimedAdvanceReference})` : ''}
+                <div className="mt-2 overflow-x-auto">
+                  <table className="min-w-full text-xs">
+                    <thead className="text-slate-500">
+                      <tr>
+                        <th className="py-1 pr-3 text-left font-medium">Location</th>
+                        {order.lines.map((line) => (
+                          <th key={line.id} className="px-2 py-1 text-right font-mono font-medium">
+                            {line.sku} (need {line.quantity})
+                          </th>
+                        ))}
+                        <th className="py-1 pl-3 text-right font-medium">Full order</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {locationOptions.map((loc) => {
+                        const rowCanFulfil = canFulfilIds.has(loc.locationId)
+                        return (
+                          <tr key={loc.locationId}>
+                            <td className="py-1.5 pr-3 font-medium text-slate-800">
+                              {loc.locationName} ({loc.locationCode}){' '}
+                              {loc.desk ? <Badge tone="primary">Desk</Badge> : null}
+                            </td>
+                            {order.lines.map((line) => {
+                              const cell = line.locationAvailability?.find(
+                                (a) => a.locationId === loc.locationId,
+                              )
+                              return (
+                                <td key={line.id} className="px-2 py-1.5 text-right tabular-nums">
+                                  {cell ? (
+                                    <span
+                                      className={
+                                        cell.available >= line.quantity
+                                          ? 'font-semibold text-emerald-700'
+                                          : 'text-rose-700'
+                                      }
+                                    >
+                                      {cell.available}
+                                      {cell.onHand != null
+                                        ? ` (on hand ${cell.onHand}, res ${cell.reserved ?? 0})`
+                                        : ''}
+                                    </span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                              )
+                            })}
+                            <td className="py-1.5 pl-3 text-right">
+                              <Badge tone={rowCanFulfil ? 'success' : 'neutral'}>
+                                {rowCanFulfil ? 'Ready' : 'Short'}
+                              </Badge>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {!isReadOnlyBranch && order.total != null ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 bg-slate-50 px-5 py-3 text-sm">
+                <div className="space-y-0.5 text-xs text-slate-600">
+                  {order.paymentMode ? (
+                    <p>
+                      Payment mode: <Badge tone="neutral">{order.paymentMode}</Badge>
+                    </p>
+                  ) : null}
+                  {order.advanceAmount != null && order.codAmount != null ? (
+                    <p>
+                      Advance claimed: <MoneyText amount={order.advanceAmount} /> · COD:{' '}
+                      <MoneyText amount={order.codAmount} />
+                    </p>
+                  ) : null}
+                  {order.claimedAdvanceMethod ? (
+                    <p>
+                      Channel: {order.claimedAdvanceMethod}{' '}
+                      {order.claimedAdvanceReference ? `(${order.claimedAdvanceReference})` : ''}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="text-right">
+                  {order.subtotal != null &&
+                  order.shippingFee != null &&
+                  order.discountTotal != null ? (
+                    <p className="text-xs text-slate-500">
+                      Subtotal <MoneyText amount={order.subtotal} /> · Shipping{' '}
+                      <MoneyText amount={order.shippingFee} /> · Discount{' '}
+                      <MoneyText amount={order.discountTotal} />
+                    </p>
+                  ) : null}
+                  <p className="text-base font-bold text-slate-900">
+                    Total: <MoneyText amount={order.total} />
                   </p>
-                ) : null}
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-500">
-                  Subtotal <MoneyText amount={order.subtotal} /> · Shipping{' '}
-                  <MoneyText amount={order.shippingFee} /> · Discount{' '}
-                  <MoneyText amount={order.discountTotal} />
-                </p>
-                <p className="text-base font-bold text-slate-900">
-                  Total: <MoneyText amount={order.total} />
-                </p>
-              </div>
-            </div>
+            ) : null}
           </section>
 
-          <OrderShippingCard order={order} />
+          {!isReadOnlyBranch ? <OrderShippingCard order={order} /> : null}
 
           {order.paymentPosition?.refundDue ? (
             <div
@@ -561,7 +760,7 @@ export default function OrderDetailPage() {
             </div>
           ) : null}
 
-          <OrderPaymentsCard orderId={order.id} />
+          {!isReadOnlyBranch ? <OrderPaymentsCard orderId={order.id} /> : null}
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <h2 className="text-sm font-semibold text-slate-900">Status history</h2>
@@ -672,16 +871,133 @@ export default function OrderDetailPage() {
         title="Confirm order and reserve stock?"
         confirmLabel="Confirm order"
       >
-        <p>
-          Confirm {order.orderNumber} and hard-reserve warehouse inventory for all {order.lines.length}{' '}
-          line(s)?
-        </p>
-        {confirmMutation.isError ? (
-          <div className="mt-2">
-            <ErrorState title="Confirmation failed" error={confirmMutation.error} />
-          </div>
-        ) : null}
+        <div className="space-y-3">
+          <p>
+            Confirm {order.orderNumber} and hard-reserve inventory for all {order.lines.length}{' '}
+            line(s).
+          </p>
+          {!deskCanFulfil && canFulfilLocations.length > 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+              Online desk stock is short for this order. Preselected fulfilling location{' '}
+              <strong>
+                {canFulfilLocations[0].name} ({canFulfilLocations[0].code})
+              </strong>
+              .
+            </div>
+          ) : null}
+          {locationOptions.length > 0 ? (
+            <FormField label="Fulfilment location">
+              <Select
+                aria-label="Fulfilment location"
+                value={selectedFulfillLocationId}
+                onChange={(e) => setSelectedFulfillLocationId(e.target.value)}
+              >
+                {locationOptions.map((loc) => (
+                  <option key={loc.locationId} value={loc.locationId}>
+                    {loc.locationName} ({loc.locationCode}) ·{' '}
+                    {loc.desk ? 'Online desk' : 'Branch'} ·{' '}
+                    {canFulfilIds.has(loc.locationId) ? 'Can fulfil all lines' : 'Short'}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : null}
+          <FormField label="Note (optional)">
+            <Input
+              aria-label="Confirmation note"
+              value={confirmNote}
+              onChange={(e) => setConfirmNote(e.target.value)}
+              placeholder="e.g. Dispatch from branch"
+            />
+          </FormField>
+          {confirmMutation.isError ? (
+            <div className="space-y-2">
+              <ErrorState title="Confirmation failed" error={confirmMutation.error} />
+              {confirmMutation.error instanceof ApiError &&
+              confirmMutation.error.errorCode === 'INSUFFICIENT_STOCK' &&
+              canFulfilLocations.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {canFulfilLocations.map((loc) => (
+                    <Button
+                      key={loc.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelectedFulfillLocationId(loc.id)}
+                    >
+                      Use {loc.name} ({loc.code})
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </ConfirmDialog>
+
+      <Modal
+        open={changeLocOpen}
+        onClose={() => setChangeLocOpen(false)}
+        title="Change fulfilment location"
+        size="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (moveLocationId) {
+              changeLocationMutation.mutate()
+            }
+          }}
+          className="space-y-3"
+        >
+          <p className="text-xs text-slate-600">
+            Atomically release reserved stock from{' '}
+            <strong>
+              {order.fulfillmentLocationName ?? order.fulfillmentLocationCode ?? 'current location'}
+            </strong>{' '}
+            and reserve at the selected location.
+          </p>
+          <FormField label="New fulfilment location" required>
+            <Select
+              aria-label="New fulfilment location"
+              value={moveLocationId}
+              onChange={(e) => setMoveLocationId(e.target.value)}
+            >
+              {locationOptions
+                .filter((loc) => loc.locationId !== (order.fulfillmentLocationId ?? order.locationId))
+                .map((loc) => (
+                  <option key={loc.locationId} value={loc.locationId}>
+                    {loc.locationName} ({loc.locationCode}) ·{' '}
+                    {canFulfilIds.has(loc.locationId) ? 'Can fulfil' : 'Short'}
+                  </option>
+                ))}
+            </Select>
+          </FormField>
+          <FormField label="Reason / note (optional)">
+            <Input
+              aria-label="Move note"
+              value={moveNote}
+              onChange={(e) => setMoveNote(e.target.value)}
+              placeholder="e.g. Closer to customer area"
+            />
+          </FormField>
+          {changeLocationMutation.isError ? (
+            <ErrorState title="Could not move fulfilment location" error={changeLocationMutation.error} />
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setChangeLocOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              isLoading={changeLocationMutation.isPending}
+              disabled={!moveLocationId}
+            >
+              Move reservation
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={editOpen}

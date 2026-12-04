@@ -402,7 +402,8 @@ class OrderStaffIntegrationTest extends PosIntegrationSupport {
                         SELECT coalesce(sum(ol.quantity), 0)
                         FROM order_lines ol
                         JOIN orders o ON o.id = ol.order_id
-                        WHERE o.location_id = ? AND o.status = 'CONFIRMED'
+                        WHERE COALESCE(o.fulfillment_location_id, o.location_id) = ?
+                          AND o.status = 'CONFIRMED'
                         """,
                         Integer.class,
                         whId);

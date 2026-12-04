@@ -951,7 +951,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                         SELECT COALESCE(SUM(ol.quantity), 0)
                         FROM order_lines ol
                         JOIN orders o ON o.id = ol.order_id
-                        WHERE o.location_id = ? AND ol.variant_id = ?
+                        WHERE COALESCE(o.fulfillment_location_id, o.location_id) = ? AND ol.variant_id = ?
                           AND o.status IN ('CONFIRMED', 'READY_TO_SHIP')
                         """,
                         Integer.class,

@@ -155,7 +155,7 @@ public class DemoOrdersContributor implements DemoDataContributor {
 
         IntegrationClient webshop = ensureDemoClient(owner.getId(), now);
 
-        if (orderRepository.findByDemoKey("demo-ord-20").isPresent()) {
+        if (orderRepository.findByDemoKey("demo-ord-22").isPresent()) {
             return;
         }
 
@@ -617,6 +617,90 @@ public class DemoOrdersContributor implements DemoDataContributor {
                 "CARD",
                 "CARD-DEMO-20",
                 now.minus(15, ChronoUnit.MINUTES));
+
+        // 21 & 22. Branch-fulfilment demo orders (Phase 7B Slice D)
+        Location dm = locationRepository.findByCodeIgnoreCase("DM").orElse(null);
+        if (dm != null) {
+            StockBalance dmSneakerBal = inventoryService.balanceOf(dm.getId(), sneaker42.getId());
+            int dmSneakerAvail = dmSneakerBal == null ? 0 : dmSneakerBal.getAvailable();
+            if (dmSneakerAvail < 10) {
+                inventoryService.receive(
+                        new InventoryCommand(
+                                dm.getId(),
+                                sneaker42.getId(),
+                                10 - dmSneakerAvail,
+                                MovementType.OPENING_BALANCE,
+                                null,
+                                null,
+                                "Phase 7B branch fulfilment demo stock",
+                                null,
+                                null,
+                                owner.getId(),
+                                null));
+            }
+            UUID ord21 =
+                    seedOnlineOrder(
+                            webshop,
+                            wh,
+                            sneaker42,
+                            1,
+                            null,
+                            "demo-ord-21",
+                            "Tahmid Hasan",
+                            "01722200021",
+                            "Dhanmondi 27",
+                            "Dhaka",
+                            "COD",
+                            "0.00",
+                            null,
+                            null,
+                            now.minus(2, ChronoUnit.HOURS));
+            if (ord21 != null) {
+                Order ord21Entity = orderRepository.findById(ord21).orElse(null);
+                if (ord21Entity != null
+                        && ord21Entity.getStatus() == OrderStatus.PENDING_CONFIRMATION) {
+                    orderStaffService.confirm(
+                            ordersCtx, ord21, dm.getId(), "Fulfil from Dhanmondi branch", null);
+                }
+            }
+
+            StockBalance whJeansBal = inventoryService.balanceOf(wh.getId(), jeans32.getId());
+            int whJeansAvail = whJeansBal == null ? 0 : whJeansBal.getAvailable();
+            int neededForDmOnly = whJeansAvail + 5;
+            StockBalance dmJeansBal = inventoryService.balanceOf(dm.getId(), jeans32.getId());
+            int dmJeansAvail = dmJeansBal == null ? 0 : dmJeansBal.getAvailable();
+            if (dmJeansAvail < neededForDmOnly) {
+                inventoryService.receive(
+                        new InventoryCommand(
+                                dm.getId(),
+                                jeans32.getId(),
+                                neededForDmOnly - dmJeansAvail,
+                                MovementType.OPENING_BALANCE,
+                                null,
+                                null,
+                                "Phase 7B branch-only demo stock",
+                                null,
+                                null,
+                                owner.getId(),
+                                null));
+            }
+            seedOnlineOrder(
+                    webshop,
+                    wh,
+                    jeans32,
+                    neededForDmOnly,
+                    null,
+                    "demo-ord-22",
+                    "Farhana Kabir",
+                    "01722200022",
+                    "Kalabagan, Dhanmondi",
+                    "Dhaka",
+                    "COD",
+                    "0.00",
+                    null,
+                    null,
+                    now.minus(35, ChronoUnit.MINUTES));
+        }
     }
 
     private IntegrationClient ensureDemoClient(UUID ownerUserId, Instant now) {

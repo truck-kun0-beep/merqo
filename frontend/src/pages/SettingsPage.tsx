@@ -279,6 +279,20 @@ function SettingInput({
     )
   }
 
+  if (entry.type === 'STOCK_SOURCE') {
+    return (
+      <Select
+        id={id}
+        value={value || 'DESK_ONLY'}
+        disabled={!editable}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="DESK_ONLY">Online desk only</option>
+        <option value="ALL_FLAGGED">All locations marked &quot;Sells online&quot;</option>
+      </Select>
+    )
+  }
+
   return (
     <Input
       id={id}

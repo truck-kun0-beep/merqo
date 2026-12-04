@@ -246,6 +246,9 @@ export interface ShipmentDetailView {
   shipment: ShipmentView
   orderNumber: string
   orderStatus: OrderStatus
+  fulfillmentLocationId?: string
+  fulfillmentLocationCode?: string | null
+  fulfillmentLocationName?: string | null
   customerName: string
   recipientName: string
   recipientPhone: string

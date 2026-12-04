@@ -117,6 +117,15 @@ public interface InventoryService {
     StockBalance balanceOf(UUID locationId, UUID variantId);
 
     /**
+     * Locks and returns the stock of one variant at one location using {@code PESSIMISTIC_WRITE}.
+     *
+     * @param locationId the location
+     * @param variantId the variant
+     * @return the locked balance, or {@code null} when the variant was never stocked there
+     */
+    StockBalance balanceOfLocked(UUID locationId, UUID variantId);
+
+    /**
      * How often the stock of a variant moved at a location.
      *
      * <p>The import uses this to decide whether an opening quantity may still be written. A

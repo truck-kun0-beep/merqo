@@ -63,4 +63,7 @@ public interface LocationRepository extends JpaRepository<Location, UUID> {
      * @return the location, if there is one
      */
     Optional<Location> findFirstByOnlineFulfillmentTrueAndActiveTrue();
+
+    /** Finds every active location whose stock feeds online website availability. */
+    List<Location> findBySellsOnlineTrueAndActiveTrueOrderByCodeAsc();
 }

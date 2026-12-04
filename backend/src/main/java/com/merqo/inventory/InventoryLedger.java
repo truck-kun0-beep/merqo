@@ -191,6 +191,12 @@ public class InventoryLedger implements InventoryService {
     }
 
     @Override
+    @Transactional
+    public StockBalance balanceOfLocked(UUID locationId, UUID variantId) {
+        return balanceRepository.findForUpdate(locationId, variantId).orElse(null);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public long countMovementsAt(UUID locationId, UUID variantId) {
         return movementRepository.countMovements(locationId, variantId);

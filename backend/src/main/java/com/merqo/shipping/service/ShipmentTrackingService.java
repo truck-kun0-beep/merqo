@@ -709,7 +709,7 @@ public class ShipmentTrackingService {
         for (OrderLine line : lines) {
             inventoryService.fulfillReservation(
                     new InventoryCommand(
-                            order.getLocationId(),
+                            order.effectiveFulfillmentLocationId(),
                             line.getVariantId(),
                             -line.getQuantity(),
                             MovementType.ONLINE_SHIPMENT,
@@ -740,7 +740,7 @@ public class ShipmentTrackingService {
         auditService.record(
                 new AuditEvent.Builder(AuditAction.ORDER_SHIPPED, "order")
                         .entityId(order.getId())
-                        .locationId(order.getLocationId())
+                        .locationId(order.effectiveFulfillmentLocationId())
                         .actor(actorId, actorUsername == null ? "system:poller" : actorUsername)
                         .added("orderNumber", order.getOrderNumber())
                         .changed("status", previous.name(), OrderStatus.SHIPPED.name())

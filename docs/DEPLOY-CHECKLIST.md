@@ -3,8 +3,8 @@
 This is the condensed version of [DEPLOY.md](../DEPLOY.md). It is written to be
 followed **alone**, one box at a time, without opening the long guide.
 
-Every step has a "paste this output if stuck" line. Copy the output and send it
-to the assistant with the step number.
+Every step has a "paste this output if stuck" line. Copy the output and share it
+with the step number if troubleshooting.
 
 **Rules for this checklist**
 
@@ -94,7 +94,6 @@ git push origin main
 | `COURIER_MODE` | `mock` |
 | `PAYMENT_MODE` | `mock` |
 | `WEBSITE_MODE` | `mock` |
-| `LLM_MODE` | `mock` |
 
 > `INITIAL_OWNER_*` is only used when `DEMO_MODE=false`. With demo mode on,
 > the demo owner is created by the seed and needs no password.

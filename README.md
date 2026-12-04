@@ -33,7 +33,7 @@ may do it is decided by the backend, never by the browser.
 | Business settings and the append only audit log | Done |
 | Screens: people, one account, permission templates, locations, audit, settings | Done |
 | Default deny: a test proves that no endpoint is open by accident | Done |
-| Business features (catalog, POS, orders, couriers, finance, AI) | Not started, one prompt at a time |
+| Business features (catalog, POS, orders, couriers, procurement, finance) | Implemented iteratively across phases |
 
 ---
 
@@ -160,7 +160,7 @@ A **modular monolith**: one Spring Boot application, one PostgreSQL database.
 Packages are grouped by business module (`auth`, `users`, `locations`, `catalog`,
 `inventory`, `transfers`, `pos`, `orders`, `customers`, `payments`, `shipping`,
 `suppliers`, `procurement`, `finance`, `analytics`, `integrations`,
-`notifications`, `audit`, `ai`, `common`). Every module has `controller`,
+`notifications`, `audit`, `common`). Every module has `controller`,
 `service`, `repository`, `domain`, `dto`, `mapper` and `exception` folders.
 Modules never call another module's repository, only its service interface, and
 cross-module reactions use Spring application events.

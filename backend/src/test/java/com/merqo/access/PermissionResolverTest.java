@@ -385,4 +385,16 @@ class PermissionResolverTest {
             assertTrue(entry.reasons().contains("denied by an override"));
         }
     }
+
+    @Test
+    @DisplayName("the permission catalogue contains no AI module or permission")
+    void catalogueContainsNoAiEntry() {
+        for (Permission permission : Permission.values()) {
+            assertFalse("AI_USE".equals(permission.name()), "AI_USE must not exist");
+            assertFalse(permission.name().startsWith("AI_"), "No AI_ permission may exist");
+        }
+        for (Permission.Module module : Permission.Module.values()) {
+            assertFalse("AI".equals(module.name()), "AI module must not exist");
+        }
+    }
 }

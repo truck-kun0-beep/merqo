@@ -264,6 +264,31 @@ class AuthAndScopingIntegrationTest {
         assertEquals(4, locationRepository.count());
     }
 
+    @Test
+    @DisplayName("the permission catalogue and templates contain no AI entry")
+    void permissionCatalogueAndTemplatesContainNoAi() throws Exception {
+        Cookie session = signIn("owner");
+
+        String catalogueBody =
+                mockMvc.perform(get("/api/v1/permissions").cookie(session))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertTrue(!catalogueBody.contains("AI_USE"), "Permission catalogue must omit AI_USE");
+        assertTrue(!catalogueBody.contains("\"AI\""), "Permission catalogue must omit AI module");
+
+        String templatesBody =
+                mockMvc.perform(get("/api/v1/permission-templates").cookie(session))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertTrue(
+                !templatesBody.contains("AI_USE"),
+                "Permission templates (after V15) must omit AI_USE");
+    }
+
     /**
      * Signs a demo account in and returns the cookie that carries the session.
      *

@@ -70,7 +70,6 @@ com.merqo
 ├── analytics                   dashboards, action centre (Prompt 8)
 ├── integrations                website, courier and payment adapters
 ├── notifications               messages and links
-├── ai                          the assistant (Prompt 9)
 └── common                      shared foundation (built in Prompt 0)
 ```
 
@@ -547,7 +546,6 @@ nothing secret is in git.
 | `COURIER_MODE` | `mock`, `pathao`, `steadfast` | `mock` |
 | `PAYMENT_MODE` | `mock`, `manual` | `mock` |
 | `WEBSITE_MODE` | `mock`, `generic` | `mock` |
-| `LLM_MODE` | `mock` or a provider | `mock` |
 | `SESSION_COOKIE_NAME` | the name of the session cookie | `MERQO_SESSION` |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | how long a session may sit unused | `480` |
 | `SESSION_ABSOLUTE_TIMEOUT_MINUTES` | how long a session may live in total | `720` |

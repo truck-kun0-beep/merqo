@@ -141,14 +141,7 @@ The four flags:
 | `DASHBOARD_VIEW` | L | | | View the branch dashboard |
 | `DASHBOARD_COMPANY_VIEW` | G | ✓ | | View the company dashboard |
 
-### AI assistant
-
-| Permission | Scope | O | D | Meaning |
-| --- | --- | :-: | :-: | --- |
-| `AI_USE` | G | | | Use the AI assistant |
-
-The catalogue is written out in full now, so the templates of the later prompts
-stay stable. The later prompts enforce the permissions that belong to them.
+The catalogue is written out in full now, so templates and endpoints enforce the permissions that belong to them.
 
 ---
 
@@ -165,7 +158,7 @@ what its holders get on their **next** request, because nothing is cached.
 | **INVENTORY_STAFF** | `PRODUCT_VIEW`, `PRODUCT_CREATE`, `PRODUCT_EDIT`, `BARCODE_EDIT`, `INVENTORY_VIEW`, `INVENTORY_ADJUST`, `STOCK_COUNT`, `TRANSFER_VIEW`, `TRANSFER_REQUEST`, `TRANSFER_RECEIVE` |
 | **WAREHOUSE_STAFF** | `PRODUCT_VIEW`, `INVENTORY_VIEW`, `INVENTORY_ADJUST`, `STOCK_COUNT`, all `TRANSFER_*`, `PO_RECEIVE`, `SUPPLIER_VIEW` |
 | **FINANCE_STAFF** | `PAYMENT_VIEW`, `PAYMENT_VERIFY`, `COD_SETTLEMENT_MANAGE`, `SUPPLIER_VIEW`, `SUPPLIER_PAYMENT_RECORD`, `COST_VIEW`, `COST_EDIT_VARIABLE`, `FINANCE_REPORT_VIEW` |
-| **MANAGER** | `PRODUCT_VIEW`, `DISCOUNT_MANAGE`, `INVENTORY_VIEW`, `TRANSFER_VIEW`, `TRANSFER_REQUEST`, `TRANSFER_RECEIVE`, all `POS_*`, `USER_VIEW`, `USER_CREATE`, `USER_EDIT`, `USER_DEACTIVATE`, `USER_ACCESS_MANAGE`, `LOCATION_VIEW`, `AUDIT_VIEW`, `PAYMENT_VIEW`, `COST_VIEW`, `COST_EDIT_VARIABLE`, `FINANCE_REPORT_VIEW`, `DASHBOARD_VIEW`, `AI_USE` |
+| **MANAGER** | `PRODUCT_VIEW`, `DISCOUNT_MANAGE`, `INVENTORY_VIEW`, `TRANSFER_VIEW`, `TRANSFER_REQUEST`, `TRANSFER_RECEIVE`, all `POS_*`, `USER_VIEW`, `USER_CREATE`, `USER_EDIT`, `USER_DEACTIVATE`, `USER_ACCESS_MANAGE`, `LOCATION_VIEW`, `AUDIT_VIEW`, `PAYMENT_VIEW`, `COST_VIEW`, `COST_EDIT_VARIABLE`, `FINANCE_REPORT_VIEW`, `DASHBOARD_VIEW` |
 | **CUSTOM** | empty, for the owner to fill |
 
 **The MANAGER template has no warehouse stock access.** Warehouse access follows

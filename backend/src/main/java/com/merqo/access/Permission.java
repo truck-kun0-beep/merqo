@@ -146,10 +146,7 @@ public enum Permission {
     FINANCE_REPORT_VIEW(Module.FINANCE, ScopeKind.LOCATION, false, false, "View finance reports"),
     DASHBOARD_VIEW(Module.FINANCE, ScopeKind.LOCATION, false, false, "View the branch dashboard"),
     DASHBOARD_COMPANY_VIEW(
-            Module.FINANCE, ScopeKind.GLOBAL, true, false, "View the company dashboard"),
-
-    // ---- AI -----------------------------------------------------------------
-    AI_USE(Module.AI, ScopeKind.GLOBAL, false, false, "Use the AI assistant");
+            Module.FINANCE, ScopeKind.GLOBAL, true, false, "View the company dashboard");
 
     private final Module module;
     private final ScopeKind scopeKind;
@@ -239,8 +236,7 @@ public enum Permission {
         SHIPPING("Shipping"),
         PAYMENTS("Payments"),
         SUPPLIERS("Suppliers"),
-        FINANCE("Finance"),
-        AI("AI assistant");
+        FINANCE("Finance");
 
         private final String label;
 

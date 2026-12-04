@@ -75,7 +75,6 @@ merqo:
   courier-mode: ${COURIER_MODE:mock}
   payment-mode: ${PAYMENT_MODE:manual}
   website-mode: ${WEBSITE_MODE:mock}
-  llm-mode: ${LLM_MODE:mock}
   courier:
     # The credentials of the two couriers. The mode itself is read from
     # merqo.courier-mode above, so there is only ever one source for it.

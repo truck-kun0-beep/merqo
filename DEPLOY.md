@@ -123,7 +123,6 @@ jdbc:postgresql://aws-0-REGION.pooler.supabase.com:5432/postgres
    | `COURIER_MODE` | `mock` |
    | `PAYMENT_MODE` | `mock` |
    | `WEBSITE_MODE` | `mock` |
-   | `LLM_MODE` | `mock` |
    | `INTEGRATION_SECRET_KEY` | strong 32+ character secret for encrypting integration API keys |
 
    > `CORS_ORIGINS` needs the final Pages URL. If you do not have it yet,

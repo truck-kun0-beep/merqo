@@ -1340,3 +1340,26 @@ classDiagram
    **A:** `PurchaseHistoryStats` computes `sum(quantity * unitCost) / sum(quantity)` in exact `BigDecimal` (`Money` HALF_UP rounding on final result) over immutable `goods_receipt_lines`. Storing a cached average on the variant would duplicate derived math across deliveries; computing it from receipt history keeps current latest cost (`variant_cost_history`) separate from multi-supplier historical comparison.
 8. **Q: Why is a restock suggestion deterministic instead of heuristic?**  
    **A:** Storekeepers must audit why an order quantity was proposed. `RestockSuggester` evaluates a transparent arithmetic rule — `available + onOrder <= reorderPoint`, suggesting `max(1, target - (available + onOrder))` (falling back to `2 * reorderPoint` when target is unset) — using live database stock, approved open PO quantities (`onOrder`), and `inventory.default_reorder_point`, so identical inputs always yield the identical suggestion with zero black-box variance.
+
+---
+
+## 14. Phase 7B Architecture Notes & Viva Questions
+
+### 14.1 Key Classes Changed or Added in Phase 7B
+
+| Class | Role | Concept |
+| --- | --- | --- |
+| `AssignmentRules` & `AssignmentService` | Separates manager uniqueness checks (`PRIMARY_MANAGER_EXISTS` / `ALREADY_THE_ACTIVE_MANAGER`) by `AssignmentType.MANAGER` so branch staff assignments never collide with an existing branch manager, and supports explicit `replaceExisting` manager replacement. | **Domain Rule Isolation & Conflict Resolution** |
+| `UserService` (`V13`) | Rejects duplicate `(permission, location)` and conflicting `ALLOW`/`DENY` overrides (`422 VALIDATION_FAILED`), backed by PostgreSQL partial unique indexes. | **Defense in Depth (Service + DB Constraint)** |
+| `OnlineAvailabilityCalculator` | Computes either `DESK_ONLY` online stock (`max(0, onHand - reserved - softHolds - safety)`) or `ALL_FLAGGED` summed across locations with `sells_online = true`, plus `availableAtLocation(onHand, reserved)` for fulfilment allocation. | **Pure Domain Calculator** |
+| `InventoryService.balanceOfLocked` & `OrderStaffService` | Acquires deterministic `(locationId, variantId)` pessimistic locks (`PESSIMISTIC_WRITE`) before stock validation during `confirm` and `changeFulfillmentLocation`, preventing stale Hibernate `@Version` conflicts and AB-BA deadlocks across locations. | **Pessimistic Lock Ordering & Race Safety** |
+| `OrderDtos` (`@JsonInclude(NON_NULL)`) | Strips money, payment, phone-history, risk-tier, and other-location stock details cleanly from JSON when rendering read-only branch `ORDER_VIEW` responses or branch rows on `/orders/availability`. | **Visibility Gating / Privacy by Absence** |
+
+### 14.2 Phase 7B Viva Questions & Answers
+
+1. **Q: Why does `GET /orders/availability` expose branch `available` quantity while hiding `onHand` and `reserved`?**  
+   **A:** Online order desk staff need to know whether a branch can fulfil a customer order (`available >= qty`) without learning confidential branch shelf counts (`onHand`) or counter reservations (`reserved`) when they lack `INVENTORY_VIEW` at that branch. Omitting `onHand` and `reserved` via `@JsonInclude(NON_NULL)` preserves stock confidentiality while enabling cross-branch fulfilment.
+2. **Q: How do you prevent `ObjectOptimisticLockingFailureException` and deadlocks during concurrent order confirmations or location moves?**  
+   **A:** Reading `StockBalance` unlocked before calling `InventoryLedger.reserve` caches an unlocked entity `@Version` in the persistence context that fails if another transaction commits first. `OrderStaffService` instead acquires `PESSIMISTIC_WRITE` locks (`balanceOfLocked`) in deterministic `(locationId, variantId)` UUID order before evaluating shortages or moving reservations, guaranteeing serializable stock checks and deadlock-free multi-location transfers.
+3. **Q: Why were payment and procurement form schemas failing with `"expected string, received number"` and how was it fixed?**  
+   **A:** Spring Boot/Jackson serializes `BigDecimal` fields (`claimedAmount`, `shortfall`, `sellingPrice`) as JSON numbers. Prefilling React state directly with raw JSON numbers violated Zod `z.string()` rules. Standardizing on `toFormString(...)` keeps all controlled inputs and Zod schemas string-typed and converts to numbers strictly on submit.

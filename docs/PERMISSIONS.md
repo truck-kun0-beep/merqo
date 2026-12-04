@@ -634,3 +634,11 @@ Note on seeded role templates (`V3__seed_permission_templates.sql` — never rew
 
 - **`canSeePurchaseMoney`**: true for `OWNER`, or holders of `PO_CREATE`, `PO_APPROVE`, or `SUPPLIER_PAYMENT_RECORD`. When false, every `unitCost`, `agreedUnitCost`, `lineValue`, `lineTotal`, `totalValue`, `totalAmount`, `minUnitCost`, `maxUnitCost`, `weightedAverageCost`, `lastUnitCost`, `lastPriceChangePercent`, `priceRiseFlag`, and price history trend is **absent** (not zero) from JSON responses.
 - **`canSeeLedger`**: true for `OWNER`, or holders of `SUPPLIER_PAYMENT_RECORD`. Balances, ledger entries, payments, adjustments, and payables aging require `canSeeLedger` (`403 FORBIDDEN` otherwise). Deactivation checks never leak non-zero balance details to callers without `canSeeLedger`.
+
+---
+
+## 16. Phase 7B Location Assignment, Overrides & Branch Fulfilment Rules
+
+- **Location assignments (`AssignmentRules`):** Warehouses accept `AssignmentType.STAFF` only (`403 ASSIGNMENT_NOT_ALLOWED` for manager roles). Assigning `STAFF` to a branch that already has a primary manager is always allowed; only `AssignmentType.MANAGER` checks `PRIMARY_MANAGER_EXISTS` unless `replaceExisting: true` is confirmed.
+- **Permission overrides (`PUT /api/v1/users/{id}/overrides`):** Duplicate or conflicting `(permission, locationId)` pairs (even across `ALLOW`/`DENY`) are rejected with `422 VALIDATION_FAILED`.
+- **Owner `sells-online` & fulfilment routing:** `POST /api/v1/locations/{id}/sells-online` is **Owner only** (`403` for non-owners). `POST /api/v1/orders/{id}/confirm` (`fulfillmentLocationId`) and `PUT /api/v1/orders/{id}/fulfillment-location` require online desk access + `ORDER_CONFIRM` (outside-WH returns `404`). Assigned branch callers with `ORDER_VIEW` see orders allocated to their branch in stripped read-only mode (`readOnlyBranchView = true`), and `/orders/availability` omits `onHand`/`reserved` at locations lacking `INVENTORY_VIEW`.

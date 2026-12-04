@@ -745,3 +745,35 @@ scripts now report the same thing about the same deployment.
 **Decision:** Purchase orders use at most a single approval step (`DRAFT -> APPROVED`), controlled by `PoApprovalPolicy` (`procurement.require_po_approval`, blocking non-owner self-approval with `403 SELF_APPROVAL_NOT_ALLOWED`). Supplier notifications generate `tel:` and `https://wa.me/...` links (URL length kept under 1,800 characters via deterministic item truncation) with zero automated WhatsApp/SMS/email dispatch. `POST /api/v1/purchase-orders/quick` atomically composes `PurchaseOrderService` and `ReceivingService` in one transaction without duplicating logic. `PayableAging` assigns due dates using `entry_date + payment_terms_days` (`0` if unset) and applies all credits (`PAYMENT`, `ADJUSTMENT_CREDIT`, `OPENING_ADVANCE`) FIFO to the oldest-due bills first.
 
 **Reason:** satisfies every Phase 7 workflow rule cleanly while remaining explainable in viva and free of external messaging infrastructure.
+
+---
+
+## A59 - Online Orders May Be Fulfilled From Any Active Location (Replaces Phase 4 Desk-Only Rule)
+
+**Decision:** Starting in Phase 7B (Slice D), online orders still route to and are managed by the online warehouse/desk (`orders.location_id`), but `confirm` and `PUT /api/v1/orders/{id}/fulfillment-location` may allocate stock from either the online desk or any active branch via `orders.fulfillment_location_id`. Website `/integration/v1/stock` uses `online.stock_sources` (`DESK_ONLY` default, or `ALL_FLAGGED` summed across locations marked `sells_online = true`).
+
+**Reason:** avoids lost online sales when the central warehouse is out of an item that sits ready to ship in Dhanmondi or Uttara, while keeping POS counter concurrency and courier reservations strictly isolated per location.
+
+---
+
+## A60 - Branch "Available Quantity" & Read-Only Privacy on Online Orders
+
+**Decision:** When `/orders/availability` or `/orders/{id}` displays stock across locations, locations where the caller lacks `INVENTORY_VIEW` expose only `available` (`max(0, onHand - reserved)`), with `onHand` and `reserved` omitted from JSON. Assigned branch users holding `ORDER_VIEW` may view orders allocated to their branch in a stripped read-only view (`readOnlyBranchView = true`, zero money/payment/phoneHistory/riskTier fields) and cannot confirm, edit, move, cancel, or book shipments.
+
+**Reason:** online desk operators need to see whether a branch has enough stock to fulfil an order without peeking at confidential branch shelf or POS counter numbers, and branch staff need visibility into parcels they will pack without accessing customer financials or central payment controls.
+
+---
+
+## A61 - Removal of AI Assistant Scope (`AI_USE` / `LLM_MODE`)
+
+**Decision:** The previously planned Phase 9 AI assistant, `Permission.AI_USE`, `Permission.Module.AI`, `LLM_MODE`, and all related documentation placeholders are removed (`V15__remove_ai_permission.sql` deletes `'AI_USE'` from `template_permissions` and `user_permission_overrides`).
+
+**Reason:** Phase 7B explicitly drops the AI assistant feature from this project.
+
+---
+
+## A62 - Duplicate/Conflicting Permission Overrides Blocked at Service and Database Layers
+
+**Decision:** `V13__dedupe_user_permission_overrides.sql` cleans historical duplicates and enforces partial unique indexes over `(user_id, permission, location_id)` ignoring `effect`, while `UserService.replaceOverrides` validates pairs upfront with `422 VALIDATION_FAILED`.
+
+**Reason:** prevents a user from accumulating duplicate rows or simultaneous `ALLOW` and `DENY` overrides on the same permission and scope.

@@ -649,7 +649,113 @@ try {
         note                  = "Smoke quick purchase"
         lines                 = @(@{ variantId = $qpVarFinal.id; quantity = 2; unitCost = 1200.00 })
     } | ConvertTo-Json -Depth 4 -Compress)
-    Assert-Step "Run atomic quick purchase (201)" ($qpResp.Status -eq 201 -and $qpResp.Body.purchaseOrder.source -eq "QUICK" -and $qpResp.Body.purchaseOrder.status -eq "RECEIVED")
+    Assert-Step "Run atomic quick purchase (201)" ($qpResp.Status -eq 201 -and $qpResp.Body.purchaseOrder.source -eq "QUICK" -and $qpResp.Body.purchaseOrder.status -eq "RECEIVED" -and $null -ne $qpResp.Body.receipt -and -not [string]::IsNullOrWhiteSpace($qpResp.Body.receipt.receiptNumber))
+
+    # --- Phase 7B smoke extensions ---
+    # 7B-1: Create temporary user and verify duplicate permission override returns 422 VALIDATION_FAILED
+    $smkUserResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/users/create" -Session $ownerSession -Body (@{
+        username    = "smk.user.$smkSuffix"
+        fullName    = "Smoke Test Staff $smkSuffix"
+        accountType = "STAFF"
+        password    = "SmokePass#1234"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Create temporary staff user for Phase 7B smoke (201)" ($smkUserResp.Status -eq 201)
+    $smkUserId = $smkUserResp.Body.id
+
+    $dupOverride = Invoke-ApiJson -Method "Put" -Url "$base/api/v1/users/$smkUserId/overrides" -Session $ownerSession -Body '{"overrides":[{"permission":"POS_SELL","effect":"ALLOW"},{"permission":"POS_SELL","effect":"ALLOW"}]}'
+    Assert-Step "Reject duplicate permission override with 422 VALIDATION_FAILED" ($dupOverride.Status -eq 422 -and $dupOverride.Body.errorCode -eq "VALIDATION_FAILED")
+
+    # 7B-2: Assign staff user to DM branch (already has demo primary manager) -> 201 Created
+    $staffAssign = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/assignments" -Session $ownerSession -Body (@{
+        userId          = $smkUserId
+        locationId      = $dmId
+        assignmentType  = "STAFF"
+        replaceExisting = $false
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Assign staff to branch with primary manager (201)" ($staffAssign.Status -eq 201)
+
+    # 7B-3: Create brand + nested category, assign to product, verify category filter
+    $brandResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/brands" -Session $ownerSession -Body (@{ name = "SmokeBrand $smkSuffix" } | ConvertTo-Json -Compress)
+    Assert-Step "Create brand (201)" ($brandResp.Status -eq 201)
+    $brandId = $brandResp.Body.id
+
+    $rootCatResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/categories" -Session $ownerSession -Body (@{ name = "SmokeRootCat $smkSuffix" } | ConvertTo-Json -Compress)
+    Assert-Step "Create root category (201)" ($rootCatResp.Status -eq 201)
+    $rootCatId = $rootCatResp.Body.id
+
+    $childCatResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/categories" -Session $ownerSession -Body (@{ name = "SmokeChildCat $smkSuffix"; parentId = $rootCatId } | ConvertTo-Json -Compress)
+    Assert-Step "Create child category (201)" ($childCatResp.Status -eq 201)
+    $childCatId = $childCatResp.Body.id
+
+    $taxProdResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/products" -Session $ownerSession -Body (@{
+        productCode = "SMK7B-$smkSuffix"
+        name        = "Smoke Taxonomy Shirt $smkSuffix"
+        categoryId  = $childCatId
+        brandId     = $brandId
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Create product linked to nested category and brand (201)" ($taxProdResp.Status -eq 201)
+    $taxProdId = $taxProdResp.Body.id
+
+    $catFilterResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/products?categoryId=$childCatId&size=20" -Session $ownerSession
+    $filteredMatch = @($catFilterResp.Body.items) | Where-Object { $_.id -eq $taxProdId } | Select-Object -First 1
+    Assert-Step "Filter GET /catalog/products by categoryId returns created product" ($catFilterResp.Status -eq 200 -and $null -ne $filteredMatch)
+
+    # 7B-4: Branch-only online order confirmed with fulfillmentLocationId = DM increases DM reserved and leaves WH reserved unchanged
+    $brSku = "SMK7B-DM-$smkSuffix"
+    $brBarcode = "89077" + [string](Get-Random -Minimum 10000000 -Maximum 99999999)
+    $varCreate = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/products/$taxProdId/variants" -Session $ownerSession -Body (@{
+        sku          = $brSku
+        color        = "Navy"
+        size         = "M"
+        sellingPrice = 1100.00
+        barcode      = $brBarcode
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Create variant for branch-fulfilment smoke (201)" ($varCreate.Status -eq 201 -and $varCreate.Body.isActive -eq $true) "status=$($varCreate.Status) body=$($varCreate.Raw)"
+    $brVarId = $varCreate.Body.id
+
+    $dmQpKey = "smk-dm-qp-$smkSuffix"
+    $dmQp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/purchase-orders/quick" -Session $ownerSession -Headers @{ "Idempotency-Key" = $dmQpKey } -Body (@{
+        supplierId            = $sup2Id
+        destinationLocationId = $dmId
+        challanNumber         = "DM-CH-$smkSuffix"
+        note                  = "Smoke branch-only stock"
+        lines                 = @(@{ variantId = $brVarId; quantity = 5; unitCost = 600.00 })
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Seed branch-only stock at DM via quick purchase (201)" ($dmQp.Status -eq 201 -and $null -ne $dmQp.Body.receipt) "status=$($dmQp.Status) body=$($dmQp.Raw)"
+
+    $availBefore = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/availability?sku=$brSku" -Session $ownerSession
+    $whBeforeRow = @($availBefore.Body.items[0].locations) | Where-Object { $_.locationId -eq $whId } | Select-Object -First 1
+    $dmBeforeRow = @($availBefore.Body.items[0].locations) | Where-Object { $_.locationId -eq $dmId } | Select-Object -First 1
+    $whResBefore = [int]$whBeforeRow.reserved
+    $dmResBefore = [int]$dmBeforeRow.reserved
+
+    $brOrdResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/manual" -Session $ownerSession -Body (@{
+        customerName = "DM Smoke Buyer"
+        phone        = "01711334455"
+        address      = "Road 7, Dhanmondi"
+        district     = "Dhaka"
+        lines        = @(@{ sku = $brSku; quantity = 2 })
+        paymentMode  = "COD"
+        confirmNow   = $false
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Create pending manual order for DM-only stock (201)" ($brOrdResp.Status -eq 201)
+    $brOrdId = $brOrdResp.Body.id
+
+    $brConfirm = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/orders/$brOrdId/confirm" -Session $ownerSession -Body (@{
+        fulfillmentLocationId = $dmId
+        note                  = "Smoke fulfil from DM"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Confirm order fulfilling from DM branch (200)" ($brConfirm.Status -eq 200 -and $brConfirm.Body.fulfillmentLocationId -eq $dmId)
+
+    $availAfter = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/availability?sku=$brSku" -Session $ownerSession
+    $whAfterRow = @($availAfter.Body.items[0].locations) | Where-Object { $_.locationId -eq $whId } | Select-Object -First 1
+    $dmAfterRow = @($availAfter.Body.items[0].locations) | Where-Object { $_.locationId -eq $dmId } | Select-Object -First 1
+    Assert-Step "WH reserved unchanged and DM reserved increased by 2" ([int]$whAfterRow.reserved -eq $whResBefore -and [int]$dmAfterRow.reserved -eq ($dmResBefore + 2))
+
+    # 7B-5: Permission catalogue contains no AI module or permission
+    $permsResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/permissions" -Session $ownerSession
+    $hasAiEntry = ($permsResp.Raw -match '"AI_USE"' -or $permsResp.Raw -match '"AI"')
+    Assert-Step "Permission catalogue contains no AI entry" ($permsResp.Status -eq 200 -and -not $hasAiEntry)
 
     Write-Host ""
     Write-Host ("All {0} local smoke checks passed." -f $passed) -ForegroundColor Cyan

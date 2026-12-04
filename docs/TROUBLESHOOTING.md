@@ -363,7 +363,7 @@ Non-rejected bKash and Nagad TrxIDs are unique system-wide across both POS `sale
 
 ### `403 SELF_VERIFICATION_NOT_ALLOWED` or `403 SELF_APPROVAL_NOT_ALLOWED`
 
-Non-owners cannot approve or reject their own refund requests, and when `payments.require_separate_verifier` is enabled in **Settings → Thresholds**, non-owners cannot verify payments they recorded themselves. Ask a peer verifier or the owner to complete the second step.
+Non-owners cannot approve or reject their own refund requests, and when `payments.require_separate_verifier` is enabled in **Settings → Payments and COD**, non-owners cannot verify payments they recorded themselves. Ask a peer verifier or the owner to complete the second step.
 
 ### `409 BOOKING_OUTCOME_UNKNOWN` on order booking retry
 
@@ -402,3 +402,23 @@ Non-owners cannot approve a draft PO they created when `procurement.require_po_a
 ### No WhatsApp button appears on a supplier or PO message dialog
 
 WhatsApp `wa.me` links only appear when a valid mobile number (or explicit WhatsApp number) is normalized to international `8801...` digits (`ContactLinks`). Landline numbers get a `tel:` **Call supplier** link only, and the user can click **Copy message** to paste the generated text manually.
+
+---
+
+## 10. People Assignments, Branch Fulfilment & Settings (Phase 7B)
+
+### `409 PRIMARY_MANAGER_EXISTS` when assigning a user to a branch
+
+Only appointing a **Manager** (`AssignmentType.MANAGER`) requires a single active primary manager per branch. Staff accounts (`AssignmentType.STAFF`) and warehouses (`STAFF` only) can be assigned freely without hitting `PRIMARY_MANAGER_EXISTS`. If appointing a new primary manager, confirm replacement in **People → User → Assignments** (which sends `replaceExisting: true`).
+
+### `422 VALIDATION_FAILED` on saving user permission overrides
+
+`PUT /api/v1/users/{id}/overrides` rejects duplicate `(permission, locationId)` pairs and conflicting `ALLOW` + `DENY` overrides on the same permission and location scope (`V13`). Edit or remove the existing override row instead of adding a duplicate.
+
+### `409 SHIPMENT_ACTIVE` when changing order fulfilment location
+
+Once a parcel has been booked (`shipments` row exists), `PUT /api/v1/orders/{id}/fulfillment-location` refuses to move the reservation so courier records and reserved stock never diverge. Cancel an un-picked shipment first if you need to re-allocate to another branch.
+
+### Technical webhook settings missing in Settings screen
+
+`integration.signature_window_seconds` lives under the **Advanced** section at the bottom of **Settings**, collapsed by default to keep business settings focused. Click **Show Advanced** to view or adjust it.

@@ -34,6 +34,9 @@ import com.merqo.finance.service.CostService.CostHistoryItemView;
 import com.merqo.finance.service.CostService.CostWriteResultView;
 import com.merqo.finance.service.CostService.SetEntryInput;
 import com.merqo.finance.service.CostService.SetScheduleInput;
+import com.merqo.finance.service.FinanceDrilldownService;
+import com.merqo.finance.service.FinanceDrilldownService.CostPreviewInput;
+import com.merqo.finance.service.FinanceDrilldownService.CostPreviewView;
 import com.merqo.user.CurrentUserService;
 
 /** REST endpoints for operating cost categories, monthly grids, entries, schedules, and history. */
@@ -44,16 +47,30 @@ public class CostController {
 
     private final CostCategoryService categoryService;
     private final CostService costService;
+    private final FinanceDrilldownService drilldownService;
     private final CurrentUserService currentUserService;
 
     public CostController(
             CostCategoryService categoryService,
             CostService costService,
+            FinanceDrilldownService drilldownService,
             CurrentUserService currentUserService) {
         this.categoryService = categoryService;
         this.costService = costService;
+        this.drilldownService = drilldownService;
         this.currentUserService = currentUserService;
     }
+
+    /** Request payload for non-mutating what-if cost profit impact preview. */
+    public record CostPreviewRequest(
+            java.time.LocalDate from,
+            java.time.LocalDate to,
+            String preset,
+            UUID locationId,
+            @NotNull UUID categoryId,
+            UUID employeeId,
+            @NotBlank String month,
+            @NotNull BigDecimal amount) {}
 
     /** Request payload to create a cost category. */
     public record CreateCategoryRequest(
@@ -171,5 +188,22 @@ public class CostController {
             @RequestParam(required = false) UUID categoryId) {
         AccessContext context = currentUserService.requireAccessContext();
         return costService.getHistory(context, locationId, centralOnly, categoryId);
+    }
+
+    @PostMapping("/preview")
+    @Operation(summary = "Preview what-if profit impact of changing one cost without saving")
+    public CostPreviewView preview(@Valid @RequestBody CostPreviewRequest request) {
+        AccessContext context = currentUserService.requireAccessContext();
+        return drilldownService.previewCostChange(
+                context,
+                new CostPreviewInput(
+                        request.from(),
+                        request.to(),
+                        request.preset(),
+                        request.locationId(),
+                        request.categoryId(),
+                        request.employeeId(),
+                        request.month(),
+                        request.amount()));
     }
 }

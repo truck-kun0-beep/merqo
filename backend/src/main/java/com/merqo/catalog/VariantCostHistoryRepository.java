@@ -1,9 +1,14 @@
 package com.merqo.catalog;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Reads and writes the cost history.
@@ -40,4 +45,25 @@ public interface VariantCostHistoryRepository extends JpaRepository<VariantCostH
         List<VariantCostHistory> rows = findByVariantIdOrderByEffectiveFromDesc(variantId);
         return rows.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(rows.get(0));
     }
+
+    /**
+     * Resolves the effective variant unit cost at or before {@code asOf}.
+     *
+     * @param variantId variant id
+     * @param asOf cutoff timestamp
+     * @return effective unit cost at {@code asOf}, if any history existed at or before that instant
+     */
+    @Query(
+            value =
+                    """
+                    SELECT value
+                    FROM variant_cost_history
+                    WHERE variant_id = :variantId
+                      AND effective_from <= :asOf
+                    ORDER BY effective_from DESC, created_at DESC
+                    LIMIT 1
+                    """,
+            nativeQuery = true)
+    Optional<BigDecimal> findCostAsOf(
+            @Param("variantId") UUID variantId, @Param("asOf") Instant asOf);
 }

@@ -30,4 +30,16 @@ public interface OrderLineRepository extends JpaRepository<OrderLine, UUID> {
             @Param("warehouseId") UUID warehouseId,
             @Param("variantId") UUID variantId,
             @Param("statuses") Collection<OrderStatus> statuses);
+
+    @Query(
+            """
+            select l
+            from OrderLine l, Order o
+            where l.orderId = o.id
+              and l.unitCostSnapshot is null
+              and o.status in :statuses
+            order by l.orderId asc, l.lineIndex asc
+            """)
+    List<OrderLine> findMissingCostSnapshotLines(
+            @Param("statuses") Collection<OrderStatus> statuses);
 }

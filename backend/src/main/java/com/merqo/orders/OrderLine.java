@@ -51,6 +51,9 @@ public class OrderLine {
     @Column(name = "catalog_online_price", precision = 14, scale = 2)
     private BigDecimal catalogOnlinePrice;
 
+    @Column(name = "unit_cost_snapshot", precision = 14, scale = 2)
+    private BigDecimal unitCostSnapshot;
+
     protected OrderLine() {}
 
     public OrderLine(
@@ -132,5 +135,13 @@ public class OrderLine {
 
     public BigDecimal getCatalogOnlinePrice() {
         return catalogOnlinePrice;
+    }
+
+    public BigDecimal getUnitCostSnapshot() {
+        return unitCostSnapshot;
+    }
+
+    public void setUnitCostSnapshot(BigDecimal unitCostSnapshot) {
+        this.unitCostSnapshot = unitCostSnapshot;
     }
 }

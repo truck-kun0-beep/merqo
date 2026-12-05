@@ -30,6 +30,7 @@ import com.merqo.access.Permission;
 import com.merqo.audit.AuditAction;
 import com.merqo.audit.AuditEvent;
 import com.merqo.audit.AuditService;
+import com.merqo.catalog.VariantCostHistoryRepository;
 import com.merqo.common.error.ErrorCodes;
 import com.merqo.common.error.NotFoundException;
 import com.merqo.common.error.ValidationException;
@@ -109,6 +110,7 @@ public class ShipmentTrackingService {
     private final CodCollectionRepository codCollectionRepository;
     private final InventoryService inventoryService;
     private final ShippingService shippingService;
+    private final VariantCostHistoryRepository costHistoryRepository;
     private final AuditService auditService;
     private final Clock clock;
     private final TransactionTemplate ownTransaction;
@@ -125,6 +127,7 @@ public class ShipmentTrackingService {
             CodCollectionRepository codCollectionRepository,
             InventoryService inventoryService,
             ShippingService shippingService,
+            VariantCostHistoryRepository costHistoryRepository,
             AuditService auditService,
             Clock clock,
             PlatformTransactionManager transactionManager) {
@@ -138,6 +141,7 @@ public class ShipmentTrackingService {
         this.codCollectionRepository = codCollectionRepository;
         this.inventoryService = inventoryService;
         this.shippingService = shippingService;
+        this.costHistoryRepository = costHistoryRepository;
         this.auditService = auditService;
         this.clock = clock;
         this.ownTransaction = new TransactionTemplate(transactionManager);
@@ -707,6 +711,11 @@ public class ShipmentTrackingService {
                         orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId()));
         lines.sort(Comparator.comparing(OrderLine::getVariantId));
         for (OrderLine line : lines) {
+            if (line.getUnitCostSnapshot() == null) {
+                costHistoryRepository
+                        .findCostAsOf(line.getVariantId(), now)
+                        .ifPresent(line::setUnitCostSnapshot);
+            }
             inventoryService.fulfillReservation(
                     new InventoryCommand(
                             order.effectiveFulfillmentLocationId(),
@@ -721,6 +730,7 @@ public class ShipmentTrackingService {
                             actorId,
                             null));
         }
+        orderLineRepository.saveAll(lines);
 
         order.setStatus(OrderStatus.SHIPPED);
         orderRepository.save(order);

@@ -392,5 +392,26 @@ public enum AuditAction {
     SUPPLIER_OPENING_BALANCE_RECORDED,
 
     /** A quick purchase order was created, approved, and received in one transaction. */
-    QUICK_PURCHASE_RECORDED
+    QUICK_PURCHASE_RECORDED,
+
+    /** A monthly cost entry version was recorded. */
+    COST_ENTRY_SET,
+
+    /** An effective-dated cost schedule version was recorded. */
+    COST_SCHEDULE_SET,
+
+    /** A cost category was created. */
+    COST_CATEGORY_CREATED,
+
+    /** A cost category was updated. */
+    COST_CATEGORY_UPDATED,
+
+    /** A central overhead allocation rule version was recorded. */
+    ALLOCATION_RULE_SET,
+
+    /** An owner capital investment or withdrawal entry was recorded. */
+    CAPITAL_ENTRY_RECORDED,
+
+    /** A finance or product profitability CSV report was exported. */
+    REPORT_EXPORTED
 }

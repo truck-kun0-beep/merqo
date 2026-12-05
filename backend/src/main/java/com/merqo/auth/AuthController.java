@@ -116,7 +116,12 @@ public class AuthController {
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("setupRequired", ownerBootstrapService.setupRequired());
         body.put("demoMode", modeProperties.isDemoMode());
-        body.put("businessName", settingService.getString(SettingKey.BUSINESS_NAME));
+        String rawBusinessName = settingService.getString(SettingKey.BUSINESS_NAME);
+        body.put(
+                "businessName",
+                rawBusinessName == null || rawBusinessName.isBlank()
+                        ? "Merqo"
+                        : rawBusinessName.trim());
         body.put("paymentMode", paymentVerifierRegistry.getMode());
         body.put("providerCheckEnabled", paymentVerifierRegistry.isProviderCheckEnabled());
         String rawCourierMode = modeProperties.getCourierMode();

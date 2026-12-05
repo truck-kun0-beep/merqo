@@ -52,7 +52,9 @@ export function PackingSlip({
       ].join(' ')}
     >
       <header className="border-b border-dashed border-slate-300 pb-2 text-center">
-        <h2 className="text-sm font-bold tracking-tight uppercase">{businessName}</h2>
+        <h2 className="text-sm font-bold tracking-tight uppercase">
+          {businessName?.trim() || 'Merqo'}
+        </h2>
         <p className="text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
           Packing Slip
         </p>

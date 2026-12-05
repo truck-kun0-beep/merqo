@@ -248,7 +248,10 @@ export default function SettingsPage() {
         key={savedValuesKey(groups)}
         groups={groups}
         isOwner={isOwner}
-        onSaved={() => queryClient.invalidateQueries({ queryKey: ['settings'] })}
+        onSaved={() => {
+          queryClient.invalidateQueries({ queryKey: ['settings'] })
+          queryClient.invalidateQueries({ queryKey: ['auth', 'status'] })
+        }}
       />
     </div>
   )

@@ -1184,7 +1184,7 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
               </Button>
             </div>
             <PackingSlip
-              businessName={statusQuery.data?.businessName || 'Merqo'}
+              businessName={statusQuery.data?.businessName?.trim() || 'Merqo'}
               detail={detail}
               format={slipFormat}
             />

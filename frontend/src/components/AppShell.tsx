@@ -105,7 +105,7 @@ export default function AppShell() {
     staleTime: 60_000,
   })
 
-  const businessName = statusQuery.data?.businessName || 'Merqo'
+  const businessName = statusQuery.data?.businessName?.trim() || 'Merqo'
   const demoMode = statusQuery.data?.demoMode === true
   const isOffline = browserOffline || isBackendOffline
 
@@ -452,7 +452,7 @@ export default function AppShell() {
                 alt="Merqo"
                 className="h-7 w-auto shrink-0 object-contain sm:h-8"
               />
-              <span className="sr-only sm:not-sr-only sm:inline sm:truncate sm:border-l sm:border-slate-200 sm:pl-2.5 sm:text-sm sm:font-medium sm:text-slate-600">
+              <span className="min-w-0 max-w-[115px] truncate border-l border-slate-200 pl-2 text-xs font-medium text-slate-700 sm:max-w-none sm:pl-2.5 sm:text-sm sm:text-slate-600">
                 {businessName}
               </span>
             </NavLink>

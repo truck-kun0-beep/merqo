@@ -44,7 +44,9 @@ export function Receipt({ data, paperWidth = '80mm', className = '' }: ReceiptPr
       ].join(' ')}
     >
       <header className="border-b border-dashed border-slate-300 pb-2 text-center">
-        <h2 className="text-sm font-bold tracking-tight uppercase">{data.businessName}</h2>
+        <h2 className="text-sm font-bold tracking-tight uppercase">
+          {data.businessName?.trim() || 'Merqo'}
+        </h2>
         <p className="mt-0.5 font-semibold">{data.branchName}</p>
         {data.branchAddress ? (
           <p className="text-[11px] text-slate-600">{data.branchAddress}</p>

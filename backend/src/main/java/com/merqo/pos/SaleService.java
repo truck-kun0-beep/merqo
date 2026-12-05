@@ -897,7 +897,11 @@ public class SaleService {
             Location location,
             String cashierName,
             boolean isDuplicate) {
-        String businessName = settingService.getString(SettingKey.BUSINESS_NAME);
+        String rawBusinessName = settingService.getString(SettingKey.BUSINESS_NAME);
+        String businessName =
+                rawBusinessName == null || rawBusinessName.isBlank()
+                        ? "Merqo"
+                        : rawBusinessName.trim();
         String footerText = trimToNull(settingService.getString(SettingKey.RECEIPT_FOOTER));
         List<ReceiptLineItem> receiptLines = new ArrayList<>(lines.size());
         for (SaleLine line : lines) {

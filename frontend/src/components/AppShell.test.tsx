@@ -345,4 +345,27 @@ describe('AppShell', () => {
     await userEvent.click(storeHomeLink)
     expect(scrollToSpy).toHaveBeenCalledTimes(2)
   })
+
+  it('shows dynamic business name visibly across desktop and mobile and falls back when blank', async () => {
+    renderShell({
+      '/auth/status': {
+        body: { setupRequired: false, demoMode: true, businessName: '   ' },
+      },
+      '/auth/me': { body: staffUser },
+      '/health': {
+        body: {
+          status: 'UP',
+          service: 'merqo',
+          time: '2026-11-20T12:00:00Z',
+          businessTime: '2026-11-20T18:00:00',
+          database: { status: 'UP' },
+        },
+      },
+    })
+
+    const homeLink = await screen.findByRole('link', { name: 'Merqo — Home' })
+    expect(homeLink).toHaveTextContent('Merqo')
+    const nameSpan = homeLink.querySelector('span')
+    expect(nameSpan).not.toHaveClass('sr-only')
+  })
 })

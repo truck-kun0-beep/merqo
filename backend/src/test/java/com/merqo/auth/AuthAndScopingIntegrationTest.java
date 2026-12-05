@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -287,6 +288,46 @@ class AuthAndScopingIntegrationTest {
         assertTrue(
                 !templatesBody.contains("AI_USE"),
                 "Permission templates (after V15) must omit AI_USE");
+    }
+
+    @Test
+    @DisplayName("auth status reflects updated business.name setting and falls back when empty")
+    void authStatusReflectsDynamicBusinessNameAndFallback() throws Exception {
+        Cookie owner = signIn("owner");
+        try {
+            mockMvc.perform(
+                            put("/api/v1/settings")
+                                    .cookie(owner)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"values\":{\"business.name\":\"Monoform\"}}"))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/v1/auth/status"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.businessName").value("Monoform"));
+
+            mockMvc.perform(
+                            put("/api/v1/settings")
+                                    .cookie(owner)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"values\":{\"business.name\":\"   \"}}"))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/v1/auth/status"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.businessName").value("Merqo"));
+        } finally {
+            mockMvc.perform(
+                            put("/api/v1/settings")
+                                    .cookie(owner)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            "{\"values\":{\"business.name\":\"Merqo Demo Store\"}}"))
+                    .andExpect(status().isOk());
+        }
     }
 
     /**

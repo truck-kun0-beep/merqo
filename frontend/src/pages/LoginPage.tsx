@@ -34,7 +34,7 @@ export default function LoginPage() {
   })
 
   const demoMode = statusQuery.data?.demoMode === true
-  const businessName = statusQuery.data?.businessName || 'Merqo'
+  const businessName = statusQuery.data?.businessName?.trim() || 'Merqo'
   const setupRequired = statusQuery.data?.setupRequired === true
 
   const from = (location.state as { from?: string } | null)?.from ?? '/'

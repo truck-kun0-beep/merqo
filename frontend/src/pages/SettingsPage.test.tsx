@@ -386,4 +386,75 @@ describe('SettingsPage', () => {
       expect(screen.queryByText(rawKey)).not.toBeInTheDocument()
     }
   })
+
+  it('invalidates auth status when saving settings so navigation header updates to new business name', async () => {
+    const user = userEvent.setup()
+    let savedName = 'Merqo Demo Store'
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      let body: unknown = {}
+      if (url.includes('/settings') && init?.method === 'PUT') {
+        const parsed = JSON.parse(init.body as string) as { values: Record<string, string> }
+        if (parsed.values['business.name'] !== undefined) {
+          savedName = parsed.values['business.name']
+        }
+        body = { values: parsed.values }
+      } else if (url.includes('/settings')) {
+        body = {
+          groups: {
+            BUSINESS: [
+              {
+                key: 'business.name',
+                label: 'Name',
+                type: 'TEXT',
+                value: savedName,
+                defaultValue: 'Merqo Demo Store',
+                readOnly: false,
+              },
+            ],
+            RECEIPT: [],
+            TAX: [],
+            INVENTORY: [],
+            THRESHOLDS: [],
+          },
+        }
+      } else if (url.includes('/auth/me')) {
+        body = owner
+      } else if (url.includes('/auth/status')) {
+        body = { setupRequired: false, demoMode: true, businessName: savedName }
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        url,
+        text: async () => JSON.stringify(body),
+        json: async () => body,
+      } as unknown as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createTestQueryClient()
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+
+    render(
+      <QueryClientProvider client={client}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/settings']}>
+            <SettingsPage />
+          </MemoryRouter>
+        </SessionProvider>
+      </QueryClientProvider>,
+    )
+
+    const nameField = await screen.findByDisplayValue('Merqo Demo Store')
+    await user.clear(nameField)
+    await user.type(nameField, 'Monoform')
+    await user.click(screen.getByRole('button', { name: 'Save the settings' }))
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['auth', 'status'] })
+    })
+  })
 })

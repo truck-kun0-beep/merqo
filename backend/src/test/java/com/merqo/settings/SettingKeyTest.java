@@ -68,6 +68,15 @@ class SettingKeyTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> SettingKey.INTEGRATION_SIGNATURE_WINDOW_SECONDS.parse("901"));
+        assertEquals(5, SettingKey.THRESHOLD_MARGIN_MIN_UNITS.parse("5"));
+        assertEquals(1, SettingKey.THRESHOLD_MARGIN_MIN_UNITS.parse("1"));
+        assertEquals(1000, SettingKey.THRESHOLD_MARGIN_MIN_UNITS.parse("1000"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.THRESHOLD_MARGIN_MIN_UNITS.parse("0"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.THRESHOLD_MARGIN_MIN_UNITS.parse("1001"));
     }
 
     @Test
@@ -75,6 +84,14 @@ class SettingKeyTest {
     void aDecimalSettingAcceptsANumber() {
         assertEquals(new BigDecimal("5"), SettingKey.THRESHOLD_MARGIN_DROP_POINTS.parse("5"));
         assertEquals(new BigDecimal("5"), SettingKey.PROCUREMENT_PRICE_VARIANCE_PERCENT.parse("5"));
+        assertEquals(
+                new BigDecimal("500"), SettingKey.THRESHOLD_EXPENSE_GROWTH_PERCENT.parse("500"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.THRESHOLD_EXPENSE_GROWTH_PERCENT.parse("500.01"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SettingKey.THRESHOLD_EXPENSE_GROWTH_PERCENT.parse("-0.1"));
         assertEquals(
                 new BigDecimal("100"),
                 SettingKey.PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT.parse("100"));

@@ -295,6 +295,27 @@ public final class ErrorCodes {
     /** A supplier payment creating an advance requires an explanatory note. */
     public static final String PAYMENT_NOTE_REQUIRED = "PAYMENT_NOTE_REQUIRED";
 
+    /** The requested business date range is missing or inverted. */
+    public static final String INVALID_RANGE = "INVALID_RANGE";
+
+    /** The requested reporting date range exceeds the maximum allowed window of 366 days. */
+    public static final String RANGE_TOO_LARGE = "RANGE_TOO_LARGE";
+
+    /** A cost month text does not match YYYY-MM. */
+    public static final String COST_MONTH_INVALID = "COST_MONTH_INVALID";
+
+    /** A cost edit requires an explanatory note under the edit policy. */
+    public static final String COST_NOTE_REQUIRED = "COST_NOTE_REQUIRED";
+
+    /** The cost category does not exist or cannot be used for this entry. */
+    public static final String COST_CATEGORY_UNKNOWN = "COST_CATEGORY_UNKNOWN";
+
+    /** A central-cost allocation rule or custom split percentages are invalid. */
+    public static final String ALLOCATION_INVALID = "ALLOCATION_INVALID";
+
+    /** A capital entry type, amount, or note is invalid. */
+    public static final String CAPITAL_ENTRY_INVALID = "CAPITAL_ENTRY_INVALID";
+
     /** Something unexpected happened. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

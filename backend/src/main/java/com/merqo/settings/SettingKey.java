@@ -46,6 +46,8 @@ public enum SettingKey {
             "threshold.supplier_price_rise_percent", ValueType.DECIMAL, "10"),
     THRESHOLD_UNCONFIRMED_ORDER_HOURS("threshold.unconfirmed_order_hours", ValueType.INTEGER, "2"),
     THRESHOLD_REFUSAL_RISK_COUNT("threshold.refusal_risk_count", ValueType.INTEGER, "2"),
+    THRESHOLD_MARGIN_MIN_UNITS("threshold.margin_min_units", ValueType.INTEGER, "5"),
+    THRESHOLD_EXPENSE_GROWTH_PERCENT("threshold.expense_growth_percent", ValueType.DECIMAL, "10"),
     THRESHOLD_COD_GAP_DAYS("threshold.cod_gap_days", ValueType.INTEGER, "7"),
     THRESHOLD_UNUSUAL_ADJUSTMENT_VALUE(
             "threshold.unusual_adjustment_value", ValueType.AMOUNT, "5000.00"),
@@ -200,6 +202,9 @@ public enum SettingKey {
             if (this == SHIPPING_STALE_DAYS && (parsed < 1 || parsed > 30)) {
                 throw new IllegalArgumentException(getKey() + " must be between 1 and 30 days.");
             }
+            if (this == THRESHOLD_MARGIN_MIN_UNITS && (parsed < 1 || parsed > 1000)) {
+                throw new IllegalArgumentException(getKey() + " must be between 1 and 1000 units.");
+            }
             return parsed;
         } catch (NumberFormatException exception) {
             throw new IllegalArgumentException(getKey() + " must be a whole number.");
@@ -221,6 +226,10 @@ public enum SettingKey {
                             || this == PROCUREMENT_OVER_RECEIPT_TOLERANCE_PERCENT)
                     && parsed.compareTo(new BigDecimal("100")) > 0) {
                 throw new IllegalArgumentException(getKey() + " must be between 0 and 100.");
+            }
+            if (this == THRESHOLD_EXPENSE_GROWTH_PERCENT
+                    && parsed.compareTo(new BigDecimal("500")) > 0) {
+                throw new IllegalArgumentException(getKey() + " must be between 0 and 500.");
             }
             return parsed;
         } catch (NumberFormatException exception) {

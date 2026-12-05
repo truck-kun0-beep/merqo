@@ -82,9 +82,11 @@ export default function LoginPage() {
     <div className="flex min-h-full items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-merqo-700 text-base font-bold text-white shadow-sm">
-            {businessName.slice(0, 1).toUpperCase()}
-          </div>
+          <img
+            src="/logo.png"
+            alt="Merqo"
+            className="mx-auto mb-3 h-14 w-auto object-contain"
+          />
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{businessName}</h1>
           <p className="mt-1 text-sm text-slate-600">
             Sign in with your staff credentials to continue.

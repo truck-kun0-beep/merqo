@@ -230,4 +230,19 @@ describe('LoginPage', () => {
       expect(screen.getByText('This system has no owner yet.')).toBeInTheDocument()
     })
   })
+
+  it('displays logo.png in the sign-in header', async () => {
+    const fetchMock = createFetchMock({
+      '/auth/status': { body: { setupRequired: false, demoMode: false, businessName: 'Merqo Demo Store' } },
+      '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderLoginPage()
+
+    const logo = await screen.findByAltText('Merqo')
+    expect(logo).toHaveAttribute('src', '/logo.png')
+    expect(logo).toHaveClass('object-contain')
+    expect(await screen.findByRole('heading', { name: 'Merqo Demo Store' })).toBeInTheDocument()
+  })
 })

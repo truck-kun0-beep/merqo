@@ -1235,7 +1235,7 @@ function CloseCashSessionModal({
       title={closedReport ? 'Session closed · Reconciliation' : 'Close cash session'}
     >
       <div className="space-y-4">
-        <div className="overflow-hidden rounded-lg border border-slate-200">
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="min-w-full divide-y divide-slate-200 text-sm tabular-nums">
             <thead className="bg-slate-50 text-xs font-medium text-slate-500 uppercase">
               <tr>
@@ -1508,7 +1508,7 @@ function SaleLookupAndReturnModal({
 
             {canRefund ? (
               <form noValidate onSubmit={handleReturnSubmit} className="space-y-3">
-                <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
                   <table className="min-w-full divide-y divide-slate-200 text-xs">
                     <thead className="bg-slate-50 text-slate-500 uppercase">
                       <tr>

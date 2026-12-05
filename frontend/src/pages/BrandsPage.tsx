@@ -108,7 +108,7 @@ export default function BrandsPage() {
           <FormField
             label="New brand name"
             error={createError ?? undefined}
-            className="min-w-[240px] flex-1"
+            className="w-full sm:min-w-[240px] sm:flex-1"
             required
           >
             <Input

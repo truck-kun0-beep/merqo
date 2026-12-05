@@ -93,7 +93,32 @@ const SECTIONS: SectionDef[] = [
   },
 ]
 
-const KEY_HELPERS: Record<string, { help?: string; unit?: string }> = {
+const KEY_HELPERS: Record<string, { label?: string; help?: string; unit?: string }> = {
+  'business.name': {
+    help: 'Display name shown in the navigation header and printed on customer receipts.',
+  },
+  'business.legal_name': {
+    help: 'Registered legal business name printed on tax invoices and official documents.',
+  },
+  'business.phone': {
+    help: 'Primary store support phone number shown on receipts.',
+  },
+  'business.email': {
+    help: 'Store contact email address shown on customer documents.',
+  },
+  'business.address': {
+    help: 'Main store street address printed on receipts and invoices.',
+  },
+  'receipt.footer': {
+    help: 'Closing message printed at the bottom of customer receipts.',
+  },
+  'receipt.paper_width_mm': {
+    label: 'Receipt paper width',
+    help: 'Thermal printer roll width used when printing counter receipts.',
+  },
+  'tax.inclusive': {
+    help: 'Choose whether listed prices already include VAT or add VAT on top at checkout.',
+  },
   'inventory.default_reorder_point': {
     help: 'Used when a product variant has no location policy of its own.',
     unit: 'pcs',
@@ -287,6 +312,9 @@ function SettingsForm({
   const resolvedSections = SECTIONS.map((section) => {
     const entries: SettingEntry[] = []
     for (const key of section.keys) {
+      if (assignedKeys.has(key)) {
+        continue
+      }
       const entry = entryMap.get(key)
       if (entry) {
         entries.push(entry)
@@ -359,7 +387,7 @@ function SettingsForm({
             aria-labelledby={`settings-${section.id}`}
             className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
               <div>
                 <div className="flex items-center gap-2">
                   <h2 id={`settings-${section.id}`} className="text-sm font-semibold text-slate-900">
@@ -405,7 +433,7 @@ function SettingsForm({
                 </div>
 
                 {isOwner ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:px-5">
                     <span className="text-xs text-slate-500">
                       {sectionChangeCount === 0
                         ? 'No changes in this section.'
@@ -434,7 +462,7 @@ function SettingsForm({
       })}
 
       {isOwner ? (
-        <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
+        <div className="sticky bottom-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white/95 p-3.5 shadow-sm backdrop-blur sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:p-4">
           <Button
             onClick={() => {
               setSavingSectionId('all')
@@ -443,6 +471,7 @@ function SettingsForm({
             disabled={changeCount === 0 || mutation.isPending}
             isLoading={mutation.isPending && savingSectionId === 'all'}
             loadingText="Saving..."
+            className="w-full sm:w-auto"
           >
             Save the settings
           </Button>
@@ -450,10 +479,11 @@ function SettingsForm({
             variant="outline"
             onClick={handleReset}
             disabled={changeCount === 0 || mutation.isPending}
+            className="w-full sm:w-auto"
           >
             Undo the changes
           </Button>
-          <span className="text-xs text-slate-500">
+          <span className="text-center text-xs text-slate-500 sm:text-left">
             {changeCount === 0 ? 'No change to save.' : `${changeCount} value(s) changed.`}
           </span>
         </div>
@@ -475,17 +505,18 @@ function SettingRow({
 }) {
   const inputId = `setting-${entry.key.replaceAll('.', '-')}`
   const meta = KEY_HELPERS[entry.key]
+  const displayLabel =
+    meta?.label && entry.label === 'Paper Width Mm' ? meta.label : entry.label
 
   return (
-    <div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="sm:mr-6">
+    <div className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+      <div className="min-w-0 sm:mr-6">
         <label htmlFor={inputId} className="block text-sm font-medium text-slate-800">
-          {entry.label}
+          {displayLabel}
         </label>
         {meta?.help ? <p className="mt-0.5 text-xs text-slate-600">{meta.help}</p> : null}
-        <p className="mt-0.5 font-mono text-xs text-slate-400">{entry.key}</p>
       </div>
-      <div className="flex items-center gap-2 sm:w-72">
+      <div className="flex w-full items-center gap-2 sm:w-72">
         <div className="flex-1">
           <SettingInput
             id={inputId}

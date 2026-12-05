@@ -103,7 +103,7 @@ export default function WarehouseAvailabilityPage() {
             placeholder="Search SKU or product..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-64"
+            className="w-full sm:w-64"
           />
         }
       />

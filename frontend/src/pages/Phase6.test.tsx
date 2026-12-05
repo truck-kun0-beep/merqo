@@ -944,11 +944,13 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
     expect(simulatePayload).toMatchObject({ consignmentId: 'MOCK-SF-1234', advanceNext: true })
     unmountDemo()
 
-    // 5. SettingsPage shows and saves the 3 new shipping settings keys
+    // 5. SettingsPage shows and saves the 3 new shipping settings without raw technical keys
     renderWithApp(<SettingsPage />)
     const staleInput = await screen.findByLabelText('Stale active shipment threshold (days)')
-    expect(screen.getByText('courier.default_weight_kg')).toBeInTheDocument()
-    expect(screen.getByText('shipping.status_poll_minutes')).toBeInTheDocument()
+    expect(screen.getByLabelText('Default courier parcel weight (kg)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Courier status poll interval (minutes)')).toBeInTheDocument()
+    expect(screen.queryByText('courier.default_weight_kg')).not.toBeInTheDocument()
+    expect(screen.queryByText('shipping.status_poll_minutes')).not.toBeInTheDocument()
     await userEvent.clear(staleInput)
     await userEvent.type(staleInput, '7')
     await userEvent.click(screen.getByRole('button', { name: 'Save the settings' }))

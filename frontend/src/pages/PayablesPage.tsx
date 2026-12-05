@@ -168,7 +168,7 @@ export default function PayablesPage() {
       ) : null}
 
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <FormField label="Filter supplier" className="min-w-[220px] flex-1">
+        <FormField label="Filter supplier" className="w-full sm:min-w-[220px] sm:flex-1">
           <Input
             type="search"
             value={q}

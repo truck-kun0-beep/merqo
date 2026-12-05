@@ -233,4 +233,116 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Integration keys' })).toHaveClass('bg-merqo-50')
     expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveClass('bg-merqo-50')
   })
+
+  it('renders brand logos, closes mobile drawer on navigation/backdrop/Escape, locks scroll, and scrolls home on store button click', async () => {
+    const ownerUser: CurrentUser = {
+      id: 'u-owner',
+      username: 'owner',
+      fullName: 'Demo Owner',
+      email: null,
+      accountType: 'OWNER',
+      mustChangePassword: false,
+      isDemo: true,
+      employeeCode: null,
+      maxDiscountPercent: '100.00',
+      locations: [{ id: 'loc-1' }],
+      permissions: [
+        'SHIPMENT_VIEW',
+        'PAYMENT_VIEW',
+        'SETTINGS_VIEW',
+      ].map((code) => ({
+        code,
+        module: 'ALL',
+        description: code,
+        scope: 'ALL',
+        locationIds: [],
+      })),
+    }
+
+    const scrollToSpy = vi.fn()
+    vi.stubGlobal('scrollTo', scrollToSpy)
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      const body = url.includes('/auth/me')
+        ? ownerUser
+        : url.includes('/auth/status')
+          ? { setupRequired: false, demoMode: true, businessName: 'Merqo Demo Store' }
+          : url.includes('/health')
+            ? {
+                status: 'UP',
+                service: 'merqo',
+                time: '2026-12-04T00:00:00Z',
+                businessTime: '2026-12-04T06:00:00',
+                database: { status: 'UP' },
+              }
+            : {}
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: async () => JSON.stringify(body),
+        json: async () => body,
+      } as unknown as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } },
+    })
+
+    render(
+      <QueryClientProvider client={client}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/shipping?tab=IN_TRANSIT']}>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route index element={<p>Dashboard view</p>} />
+                <Route path="shipping" element={<p>Shipping view</p>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </QueryClientProvider>,
+    )
+
+    // Store button image and sidebar logo present
+    const storeHomeLink = await screen.findByRole('link', { name: 'Merqo Demo Store — Home' })
+    const storeImg = storeHomeLink.querySelector('img')
+    expect(storeImg).toHaveAttribute('src', '/store-button.png')
+    expect(screen.getByAltText('Merqo logo')).toHaveAttribute('src', '/logo.png')
+
+    // Open mobile drawer
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }))
+    const drawer = screen.getByRole('dialog', { name: 'Mobile navigation' })
+    expect(drawer).toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('hidden')
+    const scrollContainer = drawer.querySelector('.overflow-y-auto')
+    expect(scrollContainer).toHaveClass('touch-pan-y', 'overscroll-contain')
+
+    // Clicking backdrop closes drawer and unlocks body scroll
+    await userEvent.click(screen.getByTestId('mobile-sidebar-backdrop'))
+    expect(screen.queryByRole('dialog', { name: 'Mobile navigation' })).not.toBeInTheDocument()
+    expect(document.body.style.overflow).toBe('')
+
+    // Re-open and close with Escape
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }))
+    expect(screen.getByRole('dialog', { name: 'Mobile navigation' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Mobile navigation' })).not.toBeInTheDocument()
+
+    // Re-open and click same-path query tab link inside mobile drawer -> closes drawer
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }))
+    const drawerLinks = screen.getAllByRole('link', { name: 'Ready to ship' })
+    await userEvent.click(drawerLinks[drawerLinks.length - 1])
+    expect(screen.queryByRole('dialog', { name: 'Mobile navigation' })).not.toBeInTheDocument()
+
+    // Clicking store button from another route navigates to "/" and scrolls to top; clicking again on "/" also scrolls to top
+    await userEvent.click(storeHomeLink)
+    expect(await screen.findByText('Dashboard view')).toBeInTheDocument()
+    expect(scrollToSpy).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(storeHomeLink)
+    expect(scrollToSpy).toHaveBeenCalledTimes(2)
+  })
 })

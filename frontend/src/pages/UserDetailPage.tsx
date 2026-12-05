@@ -748,7 +748,7 @@ function AssignmentsSection({
         )}
 
         <div className="flex flex-wrap items-end gap-3">
-          <FormField label="Location" className="min-w-[200px]">
+          <FormField label="Location" className="w-full sm:w-auto sm:min-w-[200px]">
             <Select
               value={locationId}
               onChange={(e) => {

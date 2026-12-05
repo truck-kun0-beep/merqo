@@ -75,6 +75,29 @@ export default function AppShell() {
     typeof navigator !== 'undefined' ? navigator.onLine === false : false,
   )
   const menuRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!sidebarOpen) {
+      return
+    }
+    const previousBodyOverflow = document.body.style.overflow
+    const previousHtmlOverflow = document.documentElement.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setSidebarOpenPath(null)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousBodyOverflow
+      document.documentElement.style.overflow = previousHtmlOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [sidebarOpen])
 
   const statusQuery = useQuery({
     queryKey: ['auth', 'status'],
@@ -312,44 +335,68 @@ export default function AppShell() {
   const roleLabel =
     user?.accountType === 'OWNER' ? 'Owner' : user?.accountType === 'MANAGER' ? 'Manager' : 'Staff'
 
-  const sidebarContent = (
-    <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4">
-      {visibleGroups.map((group) => (
-        <div key={group.id}>
-          <p className="px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            {group.label}
-          </p>
-          <ul className="mt-1.5 space-y-0.5">
-            {group.items.map((item) => {
-              const active = isNavItemActive(
-                item,
-                allVisibleItems,
-                location.pathname,
-                location.search,
-              )
-              return (
-                <li key={item.to}>
-                  <Link
-                    to={item.to}
-                    aria-current={active ? 'page' : undefined}
-                    className={[
-                      'flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500',
-                      active
-                        ? 'bg-merqo-50 text-merqo-800'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                    ].join(' ')}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  )
+  function scrollPageToTop() {
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch {
+      window.scrollTo(0, 0)
+    }
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+    mainRef.current?.scrollTo?.(0, 0)
+  }
+
+  function handleBrandClick() {
+    setSidebarOpen(false)
+    setUserMenuOpen(false)
+    scrollPageToTop()
+  }
+
+  function renderSidebarNav(closeDrawerOnNavigate: boolean) {
+    return (
+      <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4 pb-8">
+        {visibleGroups.map((group) => (
+          <div key={group.id}>
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              {group.label}
+            </p>
+            <ul className="mt-1.5 space-y-0.5">
+              {group.items.map((item) => {
+                const active = isNavItemActive(
+                  item,
+                  allVisibleItems,
+                  location.pathname,
+                  location.search,
+                )
+                return (
+                  <li key={item.to}>
+                    <Link
+                      to={item.to}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => {
+                        if (closeDrawerOnNavigate) {
+                          setSidebarOpen(false)
+                        }
+                      }}
+                      className={[
+                        'flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500',
+                        active
+                          ? 'bg-merqo-50 text-merqo-800'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                      ].join(' ')}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    )
+  }
 
   return (
     <div className="flex min-h-full flex-col bg-slate-50">
@@ -380,15 +427,15 @@ export default function AppShell() {
       ) : null}
 
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen((open) => !open)}
               aria-expanded={sidebarOpen}
               aria-controls="mobile-sidebar"
               aria-label="Toggle navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500 lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500 lg:hidden"
             >
               <span aria-hidden="true" className="text-base leading-none">
                 {sidebarOpen ? '✕' : '☰'}
@@ -396,27 +443,37 @@ export default function AppShell() {
             </button>
             <NavLink
               to="/"
-              className="flex items-center gap-2 text-base font-semibold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500 rounded"
+              onClick={handleBrandClick}
+              aria-label={`${businessName} — Home`}
+              className="flex min-w-0 items-center gap-2.5 rounded-md py-1 pr-1 text-base font-semibold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-merqo-700 text-xs font-bold text-white">
-                {businessName.slice(0, 1).toUpperCase()}
+              <img
+                src="/store-button.png"
+                alt="Merqo"
+                className="h-7 w-auto shrink-0 object-contain sm:h-8"
+              />
+              <span className="sr-only sm:not-sr-only sm:inline sm:truncate sm:border-l sm:border-slate-200 sm:pl-2.5 sm:text-sm sm:font-medium sm:text-slate-600">
+                {businessName}
               </span>
-              <span>{businessName}</span>
             </NavLink>
-            {demoMode ? <Badge tone="warning">DEMO</Badge> : null}
+            {demoMode ? (
+              <Badge tone="warning" className="shrink-0">
+                DEMO
+              </Badge>
+            ) : null}
           </div>
 
           {user ? (
-            <div ref={menuRef} className="relative">
+            <div ref={menuRef} className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((open) => !open)}
                 aria-expanded={userMenuOpen}
                 aria-haspopup="menu"
-                className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
+                className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500 sm:gap-2.5 sm:px-3"
               >
-                <div className="leading-tight">
-                  <span className="block text-xs font-semibold text-slate-900">
+                <div className="min-w-0 leading-tight">
+                  <span className="block max-w-[115px] truncate text-xs font-semibold text-slate-900 sm:max-w-none">
                     {user.fullName}
                   </span>
                   <span className="block text-[11px] text-slate-500">{roleLabel}</span>
@@ -471,41 +528,64 @@ export default function AppShell() {
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-1">
-        <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
-          {sidebarContent}
+        <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white lg:flex lg:flex-col">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3">
+            <img src="/logo.png" alt="Merqo logo" className="h-6 w-auto shrink-0 object-contain" />
+            <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              Operations
+            </span>
+          </div>
+          {renderSidebarNav(false)}
         </aside>
 
         {sidebarOpen ? (
-          <div
-            className="fixed inset-0 z-40 flex bg-slate-950/35 lg:hidden"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                setSidebarOpen(false)
-              }
-            }}
-          >
+          <div className="fixed inset-0 z-50 flex h-[100dvh] lg:hidden">
+            <div
+              aria-hidden="true"
+              data-testid="mobile-sidebar-backdrop"
+              onClick={() => setSidebarOpen(false)}
+              className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
+            />
             <aside
               id="mobile-sidebar"
+              role="dialog"
+              aria-modal="true"
               aria-label="Mobile navigation"
-              className="h-full w-64 border-r border-slate-200 bg-white shadow-xl"
+              className="relative z-10 flex h-full max-h-[100dvh] w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-xl"
             >
-              <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-                <span className="text-sm font-semibold text-slate-900">{businessName}</span>
+              <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4">
+                <Link
+                  to="/"
+                  onClick={handleBrandClick}
+                  className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
+                >
+                  <img
+                    src="/logo.png"
+                    alt="Merqo logo"
+                    className="h-7 w-auto shrink-0 object-contain"
+                  />
+                  <span className="truncate text-sm font-semibold text-slate-900">
+                    {businessName}
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Close navigation menu"
-                  className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
                 >
                   ✕
                 </button>
               </div>
-              {sidebarContent}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y pb-[env(safe-area-inset-bottom,1rem)]">
+                {renderSidebarNav(true)}
+              </div>
             </aside>
           </div>
         ) : null}
 
         <main
+          ref={mainRef}
           id="main-content"
           tabIndex={-1}
           className="min-w-0 flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8"

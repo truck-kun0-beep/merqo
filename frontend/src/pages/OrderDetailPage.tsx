@@ -525,7 +525,7 @@ export default function OrderDetailPage() {
             </div>
 
             {order.phoneHistory ? (
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-6">
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3 md:grid-cols-6">
                 <div>
                   <p className="text-slate-500">Prior orders</p>
                   <p className="font-semibold">{order.phoneHistory.total}</p>

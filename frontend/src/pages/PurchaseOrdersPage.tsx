@@ -259,7 +259,7 @@ export default function PurchaseOrdersPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <form onSubmit={handleSearchSubmit} className="flex min-w-[220px] flex-1 items-end gap-2">
+        <form onSubmit={handleSearchSubmit} className="flex w-full min-w-0 flex-wrap items-end gap-2 sm:min-w-[220px] sm:flex-1">
           <FormField label="Search PO or product" className="flex-1">
             <Input
               type="search"

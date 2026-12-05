@@ -145,7 +145,7 @@ export default function CategoriesPage() {
           onSubmit={handleCreate}
           className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
         >
-          <FormField label="New category name" error={createError ?? undefined} className="min-w-[200px] flex-1" required>
+          <FormField label="New category name" error={createError ?? undefined} className="w-full sm:min-w-[200px] sm:flex-1" required>
             <Input
               aria-label="New category name"
               value={newName}

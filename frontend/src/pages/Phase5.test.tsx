@@ -687,10 +687,12 @@ describe('Phase 5 Payments, Refunds, COD & Finance UI', () => {
     expect(await within(actionsSection).findByText('2')).toBeInTheDocument()
     unmount()
 
-    // SettingsPage renders Phase 5 threshold settings
+    // SettingsPage renders Phase 5 threshold settings without raw technical keys
     const s = renderWithApp(<SettingsPage />)
-    expect(await screen.findByText('payments.require_separate_verifier')).toBeInTheDocument()
-    expect(screen.getByText('payments.verification_overdue_hours')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Require separate payment verifier')).toBeInTheDocument()
+    expect(screen.getByLabelText('Payment verification overdue hours')).toBeInTheDocument()
+    expect(screen.queryByText('payments.require_separate_verifier')).not.toBeInTheDocument()
+    expect(screen.queryByText('payments.verification_overdue_hours')).not.toBeInTheDocument()
     s.unmount()
 
     // DemoConsolePage calls simulate-payment

@@ -325,4 +325,65 @@ describe('SettingsPage', () => {
       expect(body).toEqual({ values: { 'shipping.stale_days': '9' } })
     })
   })
+
+  it('hides raw technical keys and renders receipt paper width once with a clean label', async () => {
+    const technicalSample = {
+      groups: {
+        BUSINESS: [
+          {
+            key: 'business.name',
+            label: 'Name',
+            type: 'TEXT',
+            value: 'Merqo Demo Store',
+            defaultValue: 'Merqo Demo Store',
+            readOnly: false,
+          },
+        ],
+        RECEIPT: [
+          {
+            key: 'receipt.paper_width_mm',
+            label: 'Paper Width Mm',
+            type: 'PAPER_WIDTH',
+            value: '80',
+            defaultValue: '80',
+            readOnly: false,
+          },
+        ],
+        TAX: [],
+        INVENTORY: [],
+        THRESHOLDS: [
+          {
+            key: 'threshold.refusal_risk_count',
+            label: 'Refusal Risk Count',
+            type: 'INTEGER',
+            value: '2',
+            defaultValue: '2',
+            readOnly: false,
+          },
+        ],
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      createFetchMock({
+        '/settings': { body: technicalSample },
+        '/auth/me': { body: owner },
+      }),
+    )
+
+    renderSettingsPage()
+
+    const paperWidthSelects = await screen.findAllByLabelText('Receipt paper width')
+    expect(paperWidthSelects).toHaveLength(1)
+    expect(screen.queryByLabelText('Paper Width Mm')).not.toBeInTheDocument()
+
+    for (const rawKey of [
+      'business.name',
+      'receipt.paper_width_mm',
+      'threshold.refusal_risk_count',
+    ]) {
+      expect(screen.queryByText(rawKey)).not.toBeInTheDocument()
+    }
+  })
 })

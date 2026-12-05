@@ -1,0 +1,24 @@
+# Merqo — Phase 8 Progress
+
+Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
+
+> Note: Per user correction in `docs/PHASE8_SPEC.md`, skip all `JAVA_GUIDE.md` and viva-question items. Includes **Dynamic Business Name in Navigation Header & Receipts** fix (`business.name`).
+
+## Slices
+- [ ] **Step 0**: Housekeeping (`git status`, `git log`, PostgreSQL on 5432, push prior commits to `main`, `scripts\check-live.ps1`, baseline `scripts\run-tests.bat`), verify/fix dynamic `business.name` across header, mobile/desktop, receipts, and settings invalidation.
+- [ ] **Slice A1**: Pure Java domain classes (`PeriodRange`, `CostMonth`, `CostKind`, `CostCategory`, `EffectiveCostResolver`, `CostEditPolicy`, `CostProrator`, `AllocationMethod`, `CostAllocator`, `LargestRemainder` refactor + Phase 3 `DiscountAllocator`, `ProfitFacts`, `ProfitCalculator`, `PeriodComparison`, `ProductProfitRow`, `BranchRanker`, `StockValuation`, `ReturnOnStock`, `FinanceVisibility`, `InsightRule`/`Insight`/`Severity`, 6 policy classes, `CsvWriter`) with framework-free unit tests, new `SettingKey` entries (`threshold.margin_min_units`, `threshold.expense_growth_percent`), and error codes.
+- [ ] **Slice A2**: Flyway migration (V15: `cost_categories`, `cost_entry_versions`, `cost_schedule_versions`, `allocation_rule_versions`, `allocation_rule_shares`, `capital_entries`, `order_lines.unit_cost_snapshot`, triggers & fact-query indexes), JPA entities & append-only repositories, audit actions, `order_lines.unit_cost_snapshot` set at `SHIPPED`, idempotent startup backfill, `docs/DEFINITIONS.md` draft, backfill & snapshot tests.
+- [ ] **Slice B**: Costs & Capital backend: categories CRUD, monthly cost grid (`GET /costs/grid`), cost entries (`PUT /costs/entries`), cost schedules (`POST /costs/schedules`), history (`GET /costs/history`), allocation rules & split preview (`GET/POST /costs/allocation`, `GET /costs/allocation/preview`), capital (`GET/POST /capital`), visibility & edit policy integration tests.
+- [ ] **Slice C**: Fact queries & Profit engine: aggregated SQL fact queries, `ProfitCalculator` wiring, `GET /reports/overview`, `GET /reports/profit-loss`, `GET /reports/definitions`, known-answer, oracle, Dhaka boundary, and SQL statement-count tests.
+- [ ] **Slice D**: Remaining reports & cost preview: `GET /reports/branches`, `GET /reports/products`, `GET /reports/staff`, `GET /reports/stock`, `GET /reports/debts`, `GET /reports/investment`, `GET /reports/orders-performance`, `GET /reports/profit.csv`, `GET /reports/products.csv`, `POST /costs/preview`, visibility & scope tests per endpoint family.
+- [ ] **Slice E**: Action Center: `InsightRule` framework + 15 rule classes + `GET /action-center` + per-rule positive/negative, threshold, scoping, cap & privacy tests.
+- [ ] **Slice F**: Hardening: append-only triggers, audit trail, Jackson whole-body privacy sweep across every new endpoint, concurrency tests, mathematical invariants, default-deny security enumeration, full suite run.
+- [ ] **Slice G**: Demo data: idempotent ~60-day demo history (~120 POS sales, ~40 online orders across all states/branches/deliveries/refusals, matching stock, 4-month cost schedules & entries, rent change, unconfirmed month, central cost with `CUSTOM_PERCENT` and `EQUAL` rules, 2 capital entries, coverage for all 15 Action Center rules; skipped when `DEMO_MODE=false`), full suite green.
+- [ ] **Slice H**: Frontend 1: Dashboard replacing Overview (period selector, location filter, 4 gated KPI cards with comparison + definition info button, SVG trend, branch ranking, top products, debts/investment/stock/orders-performance panels, Action Center list, cashier "today at my branch" strip), Definitions page, Settings UI for the 2 new thresholds, dynamic `business.name` header & receipt verification, Vitest tests.
+- [ ] **Slice I**: Frontend 2: Costs grid & inline edit modal + history drawer + debounced what-if preview, Allocation page, Capital page, Reports pages (`P&L`, `Products`, `Branches`, `Staff`, `Stock` with CSV downloads), full Action Center page with filters, permission-gated sidebar links, new error code mappings, Zod form schemas, Vitest tests.
+- [ ] **Slice J**: Smoke, docs & finish: `scripts/smoke-local.ps1` Phase 8 extensions + local run, `scripts/check-live.ps1` read-only Phase 8 extensions, final `docs/DEFINITIONS.md` + `ARCHITECTURE.md`, `ASSUMPTIONS.md`, `PERMISSIONS.md`, `SETUP.md`, `TROUBLESHOOTING.md` (skipping `JAVA_GUIDE.md` & viva questions), Supabase check, full `scripts\run-tests.bat` + Spotless + frontend checks, final commit, push, deploy live check.
+
+## Completed & Current Notes
+- Spec saved and progress tracker initialized.
+
+NEXT STEP: Commit docs/PHASE8_SPEC.md and docs/PHASE8_PROGRESS.md, then execute Step 0 (git check, PostgreSQL check, push main to origin/main, run scripts\check-live.ps1, and run scripts\run-tests.bat).

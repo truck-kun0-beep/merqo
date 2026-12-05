@@ -22,6 +22,7 @@ import com.merqo.access.AccessContext;
 import com.merqo.access.AccountType;
 import com.merqo.access.LocationAssignment;
 import com.merqo.access.LocationAssignmentRepository;
+import com.merqo.access.Permission;
 import com.merqo.audit.AuditAction;
 import com.merqo.audit.AuditEvent;
 import com.merqo.audit.AuditService;
@@ -380,6 +381,12 @@ public class CostService {
 
     @Transactional
     public CostWriteResultView setEntry(AccessContext context, SetEntryInput input) {
+        if (!context.isOwner()
+                && !context.can(Permission.COST_EDIT_FIXED)
+                && context.visibleLocationIds(Permission.COST_EDIT_VARIABLE).isEmpty()) {
+            throw new ForbiddenException(
+                    ErrorCodes.FORBIDDEN, "You do not have permission to edit costs.");
+        }
         if (input == null || input.categoryId() == null) {
             throw FinanceRuleException.validation(
                     ErrorCodes.COST_CATEGORY_UNKNOWN, "Cost category is required.");
@@ -497,6 +504,12 @@ public class CostService {
 
     @Transactional
     public CostWriteResultView setSchedule(AccessContext context, SetScheduleInput input) {
+        if (!context.isOwner()
+                && !context.can(Permission.COST_EDIT_FIXED)
+                && context.visibleLocationIds(Permission.COST_EDIT_VARIABLE).isEmpty()) {
+            throw new ForbiddenException(
+                    ErrorCodes.FORBIDDEN, "You do not have permission to edit costs.");
+        }
         if (input == null || input.categoryId() == null) {
             throw FinanceRuleException.validation(
                     ErrorCodes.COST_CATEGORY_UNKNOWN, "Cost category is required.");

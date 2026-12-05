@@ -273,7 +273,11 @@ class ReportEngineIntegrationTest {
         insertOrderStatus(ord1, "READY_TO_SHIP", "SHIPPED", owner.getId(), march12);
         insertOrderStatus(ord1, "SHIPPED", "DELIVERED", owner.getId(), march12.plusSeconds(86400));
 
-        // Verified advance payment on Order #1 (120.00 on 2024-03-11)
+        // Verified advance payment on Order #1 (120.00 on 2024-03-11; order is ADVANCE_COD with
+        // 300 COD)
+        jdbc.update(
+                "UPDATE orders SET payment_mode = 'ADVANCE_COD', advance_amount = 120.00, cod_amount = 300.00 WHERE id = ?",
+                ord1);
         UUID pay1 =
                 insertOrderPayment(
                         ord1,
@@ -336,6 +340,21 @@ class ReportEngineIntegrationTest {
                         owner.getId(),
                         march12);
         insertOrderLine(ord4, 0, variantId, 4, bd("200.00"), bd("800.00"), bd("100.00"));
+
+        // Record COD collections before settling Ord1 (300) and Ord3 (30) so PaymentHardening
+        // invariants hold
+        jdbc.update(
+                "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', 300.00, ?, ?)",
+                UUID.randomUUID(),
+                ord1,
+                java.sql.Date.valueOf(LocalDate.of(2024, 3, 14)),
+                owner.getId());
+        jdbc.update(
+                "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', 30.00, ?, ?)",
+                UUID.randomUUID(),
+                ord3,
+                java.sql.Date.valueOf(LocalDate.of(2024, 3, 14)),
+                owner.getId());
 
         // Courier settlement on 2024-03-15: Ord1 (cod 300, fee 25, net 275) + Ord3 (cod 30, fee 30,
         // net 0)? fee total = 55, net total = 275

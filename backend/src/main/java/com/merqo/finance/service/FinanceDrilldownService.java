@@ -1206,6 +1206,12 @@ public class FinanceDrilldownService {
 
     @Transactional(readOnly = true)
     public CostPreviewView previewCostChange(AccessContext context, CostPreviewInput input) {
+        if (!context.isOwner()
+                && !context.can(Permission.COST_EDIT_FIXED)
+                && context.visibleLocationIds(Permission.COST_EDIT_VARIABLE).isEmpty()) {
+            throw new ForbiddenException(
+                    ErrorCodes.FORBIDDEN, "You do not have permission to preview cost impact.");
+        }
         if (input == null || input.categoryId() == null) {
             throw FinanceRuleException.validation(
                     ErrorCodes.COST_CATEGORY_UNKNOWN, "Cost category is required.");

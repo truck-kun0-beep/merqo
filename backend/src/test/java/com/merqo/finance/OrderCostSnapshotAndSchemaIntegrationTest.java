@@ -9,7 +9,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -104,7 +106,22 @@ class OrderCostSnapshotAndSchemaIntegrationTest {
     @DisplayName("V17 seeds 10 cost categories and enforces append-only triggers on all 5 tables")
     void v17SeedCategoriesAndAppendOnlyTriggers() {
         List<CostCategoryEntity> seeded = categoryRepository.findAllByOrderBySortOrderAscLabelAsc();
-        assertEquals(10, seeded.size());
+        assertTrue(seeded.size() >= 10);
+        Set<String> codes =
+                seeded.stream().map(CostCategoryEntity::getCode).collect(Collectors.toSet());
+        assertTrue(
+                codes.containsAll(
+                        List.of(
+                                "RENT",
+                                "MANAGER_PAY",
+                                "STAFF_PAY",
+                                "ELECTRICITY",
+                                "INTERNET",
+                                "WATER",
+                                "PACKAGING",
+                                "TRANSPORT",
+                                "MARKETING",
+                                "OTHER")));
         CostCategoryEntity rent = categoryRepository.findByCodeIgnoreCase("RENT").orElseThrow();
         UUID ownerId = userRepository.findByDemoKey("owner").orElseThrow().getId();
         UUID dmId = locationRepository.findByCodeIgnoreCase("DM").orElseThrow().getId();

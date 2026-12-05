@@ -174,11 +174,14 @@ class ActionCenterIntegrationTest {
                 curPeriodTs);
 
         // 3. WEAK_BRANCH (negative operating profit at UT via shrinkage vs positive at DM)
+        UUID profitVar =
+                createVariant(
+                        "AC-PROFIT-" + uniq, new BigDecimal("80.00"), new BigDecimal("500.00"));
         insertSimpleSale(
                 dm.getId(),
                 csDm,
                 owner.getId(),
-                deadVar,
+                profitVar,
                 10,
                 bd("500.00"),
                 bd("80.00"),
@@ -281,35 +284,51 @@ class ActionCenterIntegrationTest {
                 owner.getId(),
                 now.minus(30, ChronoUnit.HOURS));
 
-        // Delivered order with COD collection 10 days old (COD_GAP) + unverified payment 40h old
-        // (PAYMENT_OVERDUE) + refund due (REFUND_DUE)
-        UUID ordCod =
-                insertOrder(
-                        "ORD-COD-" + uniq,
-                        dm.getId(),
-                        "DELIVERED",
-                        "+8801811111111",
-                        owner.getId(),
-                        now.minus(12, ChronoUnit.DAYS));
+        // Delivered WH order with COD collection 10 days old (COD_GAP, <= expected 560)
+        // + verified advance covering refund due (REFUND_DUE)
+        UUID ordCod = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO orders (id, order_number, channel, status, location_id, customer_name,
+                    phone_raw, phone_normalized, address, subtotal, discount_total, shipping_fee,
+                    total, payment_mode, advance_amount, cod_amount, created_by, created_at)
+                VALUES (?, ?, 'ONLINE', 'DELIVERED', ?, 'Cust', '+8801811111111', '+8801811111111',
+                    'Dhaka', 800, 0, 60, 860, 'ADVANCE_COD', 300, 560, ?, ?)
+                """,
+                ordCod,
+                "ORD-COD-" + uniq,
+                wh.getId(),
+                owner.getId(),
+                Timestamp.from(now.minus(12, ChronoUnit.DAYS)));
         jdbc.update(
                 """
                 INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by)
-                VALUES (?, ?, 'PATHAO', 850.00, ?, ?)
+                VALUES (?, ?, 'PATHAO', 560.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 ordCod,
                 Date.valueOf(today.minusDays(10)),
                 owner.getId());
+        UUID verPayId = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT INTO order_payments (id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
-                VALUES (?, ?, ?, 'BKASH', 300.00, 'WEBSITE_CLAIM', ?, ?)
+                VALUES (?, ?, ?, 'BKASH', 300.00, 'STAFF_ENTERED', ?, ?)
                 """,
-                UUID.randomUUID(),
-                "PAY-AC-" + uniq,
+                verPayId,
+                "PAY-VER-" + uniq,
                 ordCod,
                 owner.getId(),
-                Timestamp.from(now.minus(40, ChronoUnit.HOURS)));
+                Timestamp.from(now.minus(12, ChronoUnit.DAYS)));
+        jdbc.update(
+                """
+                INSERT INTO payment_decisions (id, payment_id, decision, decided_by, decider_kind, decided_at)
+                VALUES (?, ?, 'VERIFIED', ?, 'OWNER', ?)
+                """,
+                UUID.randomUUID(),
+                verPayId,
+                owner.getId(),
+                Timestamp.from(now.minus(11, ChronoUnit.DAYS)));
         jdbc.update(
                 """
                 INSERT INTO refund_requests (id, refund_number, order_id, amount, reason, requested_by, requested_at)
@@ -320,6 +339,26 @@ class ActionCenterIntegrationTest {
                 ordCod,
                 owner.getId(),
                 Timestamp.from(now.minus(5, ChronoUnit.HOURS)));
+
+        // Unverified WH order payment 40h old (PAYMENT_OVERDUE)
+        UUID ordPayOverdue =
+                insertOrder(
+                        "ORD-PAY-" + uniq,
+                        wh.getId(),
+                        "PENDING_CONFIRMATION",
+                        "+8801822222222",
+                        owner.getId(),
+                        now.minus(40, ChronoUnit.HOURS));
+        jdbc.update(
+                """
+                INSERT INTO order_payments (id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
+                VALUES (?, ?, ?, 'BKASH', 300.00, 'WEBSITE_CLAIM', ?, ?)
+                """,
+                UUID.randomUUID(),
+                "PAY-AC-" + uniq,
+                ordPayOverdue,
+                owner.getId(),
+                Timestamp.from(now.minus(40, ChronoUnit.HOURS)));
 
         // SHIPPING_EXCEPTION at UT (out of scope for manager-dm!)
         UUID ordShipUt =

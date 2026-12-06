@@ -95,7 +95,7 @@ function createFetchMock(options: { signOutFails?: boolean } = {}) {
     }
 
     if (url.includes('/auth/status')) {
-      return answer(200, { setupRequired: false, demoMode: true, businessName: 'Merqo' }, url)
+      return answer(200, { setupRequired: false, demoMode: true }, url)
     }
 
     if (url.includes('/health')) {

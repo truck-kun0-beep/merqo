@@ -13,6 +13,7 @@ export default function ServerWakingUp() {
       aria-live="polite"
       className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm"
     >
+      <img src="/logo.png" alt="Merqo" className="h-10 w-auto object-contain" />
       <div
         aria-hidden="true"
         className="h-10 w-10 animate-spin rounded-full border-4 border-merqo-100 border-t-merqo-600"
@@ -20,7 +21,7 @@ export default function ServerWakingUp() {
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Server is waking up</h2>
         <p className="mt-2 text-sm text-slate-600">
-          The free server sleeps when it is idle and needs a moment to start again. This page
+          Merqo sleeps when it is idle on the free tier and needs a moment to start again. This page
           retries automatically, so there is nothing to do.
         </p>
       </div>

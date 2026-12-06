@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { fetchAuthStatus } from '../api/auth'
 import type { OrderDetailView } from '../api/orders'
 import {
   bookOrderShipment,
@@ -66,20 +65,13 @@ function newIdempotencyKey(): string {
 }
 
 export function OrderShippingCard({ order }: { order: OrderDetailView }) {
-  const { can } = useSession()
+  const { can, user } = useSession()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
   const canView = can('SHIPMENT_VIEW')
   const canBook = can('SHIPMENT_BOOK')
   const canUpdate = can('SHIPMENT_UPDATE')
-
-  const statusQuery = useQuery({
-    queryKey: ['auth', 'status'],
-    queryFn: fetchAuthStatus,
-    staleTime: 60_000,
-    enabled: canView,
-  })
 
   const shipmentsQuery = useQuery({
     queryKey: ['orders', order.id, 'shipments'],
@@ -1184,7 +1176,7 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
               </Button>
             </div>
             <PackingSlip
-              businessName={statusQuery.data?.businessName?.trim() || 'Merqo'}
+              businessName={user?.businessName?.trim() || 'Merqo'}
               detail={detail}
               format={slipFormat}
             />

@@ -1,6 +1,7 @@
 package com.merqo.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,9 +10,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Iterator;
+import java.util.Map;
 
 import jakarta.servlet.http.Cookie;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,6 +78,8 @@ class AuthAndScopingIntegrationTest {
     @Autowired private LocationAssignmentRepository assignmentRepository;
 
     @Autowired private LoginAttemptRepository attemptRepository;
+
+    @Autowired private ObjectMapper objectMapper;
 
     @BeforeEach
     void clearTheThrottleStateOfTheDemoManager() {
@@ -291,22 +300,49 @@ class AuthAndScopingIntegrationTest {
     }
 
     @Test
-    @DisplayName("auth status reflects updated business.name setting and falls back when empty")
-    void authStatusReflectsDynamicBusinessNameAndFallback() throws Exception {
+    @DisplayName(
+            "business.name appears only on authenticated /auth/me (with Merqo fallback) and never on public /auth/status or /demo/accounts")
+    void businessNameNeverLeaksOnPublicEndpointsAndAppearsOnAuthMe() throws Exception {
         Cookie owner = signIn("owner");
+        String distinctiveName = "Monoform-Probe-8B";
         try {
             mockMvc.perform(
                             put("/api/v1/settings")
                                     .cookie(owner)
                                     .with(csrf())
                                     .contentType(MediaType.APPLICATION_JSON)
-                                    .content("{\"values\":{\"business.name\":\"Monoform\"}}"))
+                                    .content(
+                                            "{\"values\":{\"business.name\":\""
+                                                    + distinctiveName
+                                                    + "\"}}"))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(get("/api/v1/auth/status"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.businessName").value("Monoform"));
+            for (String publicUrl :
+                    java.util.List.of(
+                            "/api/v1/auth/status",
+                            "/api/v1/demo/accounts",
+                            "/api/v1/health",
+                            "/api/v1/health/ping")) {
+                String raw =
+                        mockMvc.perform(get(publicUrl))
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString(StandardCharsets.UTF_8);
+                assertFalse(
+                        raw.contains(distinctiveName),
+                        "Distinctive business name leaked on public endpoint " + publicUrl);
+                JsonNode tree = objectMapper.readTree(raw);
+                assertNoKeyRecursive(tree, "businessName", publicUrl, "$");
+            }
 
+            // Authenticated /auth/me includes the updated business name
+            mockMvc.perform(get("/api/v1/auth/me").cookie(owner))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.businessName").value(distinctiveName));
+
+            // Blank business.name falls back to "Merqo" on /auth/me and stays absent on
+            // /auth/status
             mockMvc.perform(
                             put("/api/v1/settings")
                                     .cookie(owner)
@@ -315,7 +351,16 @@ class AuthAndScopingIntegrationTest {
                                     .content("{\"values\":{\"business.name\":\"   \"}}"))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(get("/api/v1/auth/status"))
+            String statusRaw =
+                    mockMvc.perform(get("/api/v1/auth/status"))
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString(StandardCharsets.UTF_8);
+            assertNoKeyRecursive(
+                    objectMapper.readTree(statusRaw), "businessName", "/api/v1/auth/status", "$");
+
+            mockMvc.perform(get("/api/v1/auth/me").cookie(owner))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.businessName").value("Merqo"));
         } finally {
@@ -327,6 +372,26 @@ class AuthAndScopingIntegrationTest {
                                     .content(
                                             "{\"values\":{\"business.name\":\"Merqo Demo Store\"}}"))
                     .andExpect(status().isOk());
+        }
+    }
+
+    private static void assertNoKeyRecursive(
+            JsonNode node, String forbiddenKey, String url, String path) {
+        if (node == null || node.isNull()) return;
+        if (node.isObject()) {
+            Iterator<Map.Entry<String, JsonNode>> fields = node.properties().iterator();
+            while (fields.hasNext()) {
+                Map.Entry<String, JsonNode> entry = fields.next();
+                String key = entry.getKey();
+                assertFalse(
+                        forbiddenKey.equals(key),
+                        "Forbidden key '" + forbiddenKey + "' found at " + path + " on " + url);
+                assertNoKeyRecursive(entry.getValue(), forbiddenKey, url, path + "." + key);
+            }
+        } else if (node.isArray()) {
+            for (int i = 0; i < node.size(); i++) {
+                assertNoKeyRecursive(node.get(i), forbiddenKey, url, path + "[" + i + "]");
+            }
         }
     }
 

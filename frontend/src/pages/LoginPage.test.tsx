@@ -98,7 +98,7 @@ describe('LoginPage', () => {
 
   it('signs a user in with a username and a password', async () => {
     const fetchMock = createFetchMock({
-      '/auth/status': { body: { setupRequired: false, demoMode: false, businessName: 'Merqo' } },
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
       '/auth/login': { body: manager },
       '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
     })
@@ -127,7 +127,7 @@ describe('LoginPage', () => {
 
   it('sends the CSRF token in the header of a request that changes something', async () => {
     const fetchMock = createFetchMock({
-      '/auth/status': { body: { setupRequired: false, demoMode: false, businessName: 'Merqo' } },
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
       '/auth/login': { body: manager },
       '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
     })
@@ -155,7 +155,7 @@ describe('LoginPage', () => {
   it('shows the demo accounts when demo mode is on and signs in with one click', async () => {
     const fetchMock = createFetchMock({
       '/auth/status': {
-        body: { setupRequired: false, demoMode: true, businessName: 'Merqo Demo' },
+        body: { setupRequired: false, demoMode: true },
       },
       '/demo/accounts': {
         body: [
@@ -186,7 +186,7 @@ describe('LoginPage', () => {
 
   it('shows a clear message when the credentials are wrong', async () => {
     const fetchMock = createFetchMock({
-      '/auth/status': { body: { setupRequired: false, demoMode: false, businessName: 'Merqo' } },
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
       '/auth/login': {
         status: 401,
         body: {
@@ -219,7 +219,7 @@ describe('LoginPage', () => {
 
   it('warns when the system has no owner yet', async () => {
     const fetchMock = createFetchMock({
-      '/auth/status': { body: { setupRequired: true, demoMode: false, businessName: 'Merqo' } },
+      '/auth/status': { body: { setupRequired: true, demoMode: false } },
       '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -231,9 +231,9 @@ describe('LoginPage', () => {
     })
   })
 
-  it('displays logo.png in the sign-in header', async () => {
+  it('always displays Merqo branding and logo.png on the login page', async () => {
     const fetchMock = createFetchMock({
-      '/auth/status': { body: { setupRequired: false, demoMode: false, businessName: 'Merqo Demo Store' } },
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
       '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -243,6 +243,24 @@ describe('LoginPage', () => {
     const logo = await screen.findByAltText('Merqo')
     expect(logo).toHaveAttribute('src', '/logo.png')
     expect(logo).toHaveClass('object-contain')
-    expect(await screen.findByRole('heading', { name: 'Merqo Demo Store' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Merqo' })).toBeInTheDocument()
+    expect(screen.queryByText('Monoform')).not.toBeInTheDocument()
+  })
+
+  it('ignores any businessName even if an unexpected status payload included it', async () => {
+    document.title = 'Merqo'
+    const fetchMock = createFetchMock({
+      '/auth/status': {
+        body: { setupRequired: false, demoMode: false, businessName: 'Monoform' },
+      },
+      '/auth/me': { status: 200, body: { ...manager, businessName: 'Monoform' } },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderLoginPage()
+
+    expect(await screen.findByRole('heading', { name: 'Merqo' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Monoform' })).not.toBeInTheDocument()
+    expect(document.title).toBe('Merqo')
   })
 })

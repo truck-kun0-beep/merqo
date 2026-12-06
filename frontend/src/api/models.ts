@@ -78,6 +78,7 @@ export interface CurrentUser {
   isDemo: boolean
   employeeCode: string | null
   maxDiscountPercent: string
+  businessName?: string
   locations: Array<{ id: string }>
   permissions: EffectivePermission[]
 }
@@ -88,7 +89,6 @@ export interface CurrentUser {
 export interface AuthStatus {
   setupRequired: boolean
   demoMode: boolean
-  businessName: string
   paymentMode?: string
   providerCheckEnabled?: boolean
   courierMode?: string

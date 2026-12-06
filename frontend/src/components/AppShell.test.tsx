@@ -69,12 +69,12 @@ describe('AppShell', () => {
     vi.restoreAllMocks()
   })
 
-  it('displays business name from /auth/status, demo banner when enabled, and permission-filtered nav', async () => {
+  it('displays business name from /auth/me, demo banner when enabled, and permission-filtered nav', async () => {
     renderShell({
       '/auth/status': {
-        body: { setupRequired: false, demoMode: true, businessName: 'Northline Outfitters' },
+        body: { setupRequired: false, demoMode: true },
       },
-      '/auth/me': { body: staffUser },
+      '/auth/me': { body: { ...staffUser, businessName: 'Northline Outfitters' } },
       '/health': {
         body: {
           status: 'UP',
@@ -102,9 +102,9 @@ describe('AppShell', () => {
   it('shows offline banner when browser loses connection', async () => {
     renderShell({
       '/auth/status': {
-        body: { setupRequired: false, demoMode: false, businessName: 'Northline Outfitters' },
+        body: { setupRequired: false, demoMode: false },
       },
-      '/auth/me': { body: staffUser },
+      '/auth/me': { body: { ...staffUser, businessName: 'Northline Outfitters' } },
       '/health': {
         body: {
           status: 'UP',
@@ -265,9 +265,9 @@ describe('AppShell', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       const body = url.includes('/auth/me')
-        ? ownerUser
+        ? { ...ownerUser, businessName: 'Merqo Demo Store' }
         : url.includes('/auth/status')
-          ? { setupRequired: false, demoMode: true, businessName: 'Merqo Demo Store' }
+          ? { setupRequired: false, demoMode: true }
           : url.includes('/health')
             ? {
                 status: 'UP',
@@ -346,12 +346,12 @@ describe('AppShell', () => {
     expect(scrollToSpy).toHaveBeenCalledTimes(2)
   })
 
-  it('shows dynamic business name visibly across desktop and mobile and falls back when blank', async () => {
+  it('shows dynamic business name from /auth/me visibly across desktop and mobile and falls back when blank', async () => {
     renderShell({
       '/auth/status': {
-        body: { setupRequired: false, demoMode: true, businessName: '   ' },
+        body: { setupRequired: false, demoMode: true },
       },
-      '/auth/me': { body: staffUser },
+      '/auth/me': { body: { ...staffUser, businessName: '   ' } },
       '/health': {
         body: {
           status: 'UP',
@@ -367,5 +367,40 @@ describe('AppShell', () => {
     expect(homeLink).toHaveTextContent('Merqo')
     const nameSpan = homeLink.querySelector('span')
     expect(nameSpan).not.toHaveClass('sr-only')
+  })
+
+  it('shows Monoform in the signed-in header when /auth/me returns Monoform, and fixed Merqo during forced password change or logged-out NotFound', async () => {
+    const first = renderShell({
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
+      '/auth/me': { body: { ...staffUser, businessName: 'Monoform' } },
+      '/health': { body: { status: 'UP', database: { status: 'UP' } } },
+    })
+
+    expect(await screen.findByRole('link', { name: 'Monoform — Home' })).toHaveTextContent('Monoform')
+    first.unmount()
+
+    // Forced password change never displays the business setting
+    const second = renderShell({
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
+      '/auth/me': { body: { ...staffUser, mustChangePassword: true, businessName: 'Monoform' } },
+      '/health': { body: { status: 'UP', database: { status: 'UP' } } },
+    })
+
+    await screen.findByText('Ayesha Rahman')
+    expect(screen.getAllByRole('link', { name: 'Merqo — Home' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('link', { name: 'Monoform — Home' })).not.toBeInTheDocument()
+    second.unmount()
+
+    // Logged-out view inside shell never displays the business setting
+    renderShell({
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
+      '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
+      '/health': { body: { status: 'UP', database: { status: 'UP' } } },
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'Monoform — Home' })).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('link', { name: 'Merqo — Home' })).toBeInTheDocument()
   })
 })

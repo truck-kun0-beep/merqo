@@ -1,10 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import SettingsPage from '../pages/SettingsPage'
+import LoginPage from '../pages/LoginPage'
+import AppShell from '../components/AppShell'
 import { SessionProvider } from '../session/SessionProvider'
+import { SESSION_QUERY_KEY } from '../session/sessionContext'
 import type { CurrentUser } from '../api/models'
 
 /**
@@ -387,12 +390,14 @@ describe('SettingsPage', () => {
     }
   })
 
-  it('invalidates auth status when saving settings so navigation header updates to new business name', async () => {
+  it('invalidates /auth/me when saving settings so navigation header updates immediately to Monoform and returns to Merqo after logout', async () => {
     const user = userEvent.setup()
     let savedName = 'Merqo Demo Store'
+    let signedIn = true
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       let body: unknown = {}
+      let status = 200
       if (url.includes('/settings') && init?.method === 'PUT') {
         const parsed = JSON.parse(init.body as string) as { values: Record<string, string> }
         if (parsed.values['business.name'] !== undefined) {
@@ -418,18 +423,29 @@ describe('SettingsPage', () => {
             THRESHOLDS: [],
           },
         }
+      } else if (url.includes('/auth/logout')) {
+        signedIn = false
+        status = 204
+        body = {}
       } else if (url.includes('/auth/me')) {
-        body = owner
+        if (!signedIn) {
+          status = 401
+          body = { errorCode: 'UNAUTHENTICATED' }
+        } else {
+          body = { ...owner, businessName: savedName }
+        }
       } else if (url.includes('/auth/status')) {
-        body = { setupRequired: false, demoMode: true, businessName: savedName }
+        body = { setupRequired: false, demoMode: true }
+      } else if (url.includes('/health')) {
+        body = { status: 'UP', database: { status: 'UP' } }
       }
       return {
-        ok: true,
-        status: 200,
-        statusText: 'OK',
+        ok: status >= 200 && status < 300,
+        status,
+        statusText: status >= 200 && status < 300 ? 'OK' : 'Error',
         headers: new Headers(),
         url,
-        text: async () => JSON.stringify(body),
+        text: async () => (status === 204 ? '' : JSON.stringify(body)),
         json: async () => body,
       } as unknown as Response
     })
@@ -442,11 +458,18 @@ describe('SettingsPage', () => {
       <QueryClientProvider client={client}>
         <SessionProvider>
           <MemoryRouter initialEntries={['/settings']}>
-            <SettingsPage />
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route element={<AppShell />}>
+                <Route path="settings" element={<SettingsPage />} />
+              </Route>
+            </Routes>
           </MemoryRouter>
         </SessionProvider>
       </QueryClientProvider>,
     )
+
+    expect(await screen.findByRole('link', { name: 'Merqo Demo Store — Home' })).toBeInTheDocument()
 
     const nameField = await screen.findByDisplayValue('Merqo Demo Store')
     await user.clear(nameField)
@@ -454,7 +477,12 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save the settings' }))
 
     await waitFor(() => {
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['auth', 'status'] })
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: SESSION_QUERY_KEY })
     })
+    expect(await screen.findByRole('link', { name: 'Monoform — Home' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Demo Owner/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Merqo' })).toBeInTheDocument()
   })
 })

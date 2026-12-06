@@ -51,7 +51,8 @@ function isNavItemActive(
 
 /**
  * Application shell with module-grouped sidebar, top bar with business name
- * from GET /auth/status, demo banner, offline banner, and user menu.
+ * from GET /auth/me (fixed "Merqo" when logged out or forced password change),
+ * demo banner, offline banner, and user menu.
  */
 export default function AppShell() {
   const { isOffline: isBackendOffline } = useBackendHealth()
@@ -105,7 +106,8 @@ export default function AppShell() {
     staleTime: 60_000,
   })
 
-  const businessName = statusQuery.data?.businessName?.trim() || 'Merqo'
+  const showFixedMerqoBranding = !user || user.mustChangePassword
+  const businessName = showFixedMerqoBranding ? 'Merqo' : user.businessName?.trim() || 'Merqo'
   const demoMode = statusQuery.data?.demoMode === true
   const isOffline = browserOffline || isBackendOffline
 
@@ -494,7 +496,7 @@ export default function AppShell() {
               className="flex min-w-0 items-center gap-2.5 rounded-md py-1 pr-1 text-base font-semibold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
             >
               <img
-                src="/store-button.png"
+                src={showFixedMerqoBranding ? '/logo.png' : '/store-button.png'}
                 alt="Merqo"
                 className="h-7 w-auto shrink-0 object-contain sm:h-8"
               />

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchSettings, saveSettings } from '../api/business'
 import { ApiError } from '../api/types'
 import type { SettingEntry, SettingsGroups } from '../api/models'
-import { useSession } from '../session/sessionContext'
+import { SESSION_QUERY_KEY, useSession } from '../session/sessionContext'
 import { Badge, Button, ErrorState, Input, PageHeader, Select, Skeleton } from '../components/ui'
 
 interface SectionDef {
@@ -260,7 +260,7 @@ export default function SettingsPage() {
         isOwner={isOwner}
         onSaved={() => {
           queryClient.invalidateQueries({ queryKey: ['settings'] })
-          queryClient.invalidateQueries({ queryKey: ['auth', 'status'] })
+          queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
         }}
       />
     </div>

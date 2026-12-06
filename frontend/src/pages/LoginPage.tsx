@@ -34,7 +34,6 @@ export default function LoginPage() {
   })
 
   const demoMode = statusQuery.data?.demoMode === true
-  const businessName = statusQuery.data?.businessName?.trim() || 'Merqo'
   const setupRequired = statusQuery.data?.setupRequired === true
 
   const from = (location.state as { from?: string } | null)?.from ?? '/'
@@ -87,7 +86,7 @@ export default function LoginPage() {
             alt="Merqo"
             className="mx-auto mb-3 h-14 w-auto object-contain"
           />
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{businessName}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Merqo</h1>
           <p className="mt-1 text-sm text-slate-600">
             Sign in with your staff credentials to continue.
           </p>

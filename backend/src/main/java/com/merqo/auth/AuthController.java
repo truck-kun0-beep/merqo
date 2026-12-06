@@ -106,22 +106,17 @@ public class AuthController {
     /**
      * Reports what the login page needs to know.
      *
-     * <p>This is the only endpoint that is public and says something about the system.
+     * <p>This is the only endpoint that is public and says something about the system configuration
+     * modes. It deliberately exposes no business settings such as the business name.
      *
-     * @return the setup state
+     * @return the setup state and runtime modes
      */
     @GetMapping("/auth/status")
-    @Operation(summary = "Whether the system still needs an owner, and the business name")
+    @Operation(summary = "Whether the system still needs an owner and current runtime modes")
     public Map<String, Object> status() {
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("setupRequired", ownerBootstrapService.setupRequired());
         body.put("demoMode", modeProperties.isDemoMode());
-        String rawBusinessName = settingService.getString(SettingKey.BUSINESS_NAME);
-        body.put(
-                "businessName",
-                rawBusinessName == null || rawBusinessName.isBlank()
-                        ? "Merqo"
-                        : rawBusinessName.trim());
         body.put("paymentMode", paymentVerifierRegistry.getMode());
         body.put("providerCheckEnabled", paymentVerifierRegistry.isProviderCheckEnabled());
         String rawCourierMode = modeProperties.getCourierMode();
@@ -172,10 +167,12 @@ public class AuthController {
     /**
      * The signed in user with everything the interface needs.
      *
-     * @return the user, the scope and the effective permissions
+     * @return the user, the business name, the scope and the effective permissions
      */
     @GetMapping("/auth/me")
-    @Operation(summary = "The signed in user, the assigned locations and the effective permissions")
+    @Operation(
+            summary =
+                    "The signed in user, the business name, the assigned locations and the effective permissions")
     public Map<String, Object> me() {
         AppUser user = currentUserService.requireCurrentUser();
         AccessContext context = currentUserService.requireAccessContext();
@@ -189,6 +186,12 @@ public class AuthController {
         body.put("isDemo", user.isDemo());
         body.put("employeeCode", user.getEmployeeCode());
         body.put("maxDiscountPercent", user.getMaxDiscountPercent());
+        String rawBusinessName = settingService.getString(SettingKey.BUSINESS_NAME);
+        body.put(
+                "businessName",
+                rawBusinessName == null || rawBusinessName.isBlank()
+                        ? "Merqo"
+                        : rawBusinessName.trim());
         body.put("locations", assignedLocations(user));
         body.put("permissions", permissionList(context.getPermissions()));
         return body;

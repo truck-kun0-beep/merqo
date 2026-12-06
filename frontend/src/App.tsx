@@ -43,6 +43,11 @@ import RestockSuggestionsPage from './pages/RestockSuggestionsPage'
 import QuickPurchasePage from './pages/QuickPurchasePage'
 import DevReceiptPreviewPage from './pages/DevReceiptPreviewPage'
 import DefinitionsPage from './pages/DefinitionsPage'
+import CostsPage from './pages/CostsPage'
+import AllocationPage from './pages/AllocationPage'
+import CapitalPage from './pages/CapitalPage'
+import ReportsPage from './pages/ReportsPage'
+import ActionCenterPage from './pages/ActionCenterPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RequireSession, { RequireSignedOut } from './session/RequireSession'
 
@@ -74,6 +79,56 @@ export default function App() {
           element={
             <RequireSession permission="FINANCE_REPORT_VIEW">
               <DefinitionsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <RequireSession permission="FINANCE_REPORT_VIEW">
+              <ReportsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="costs"
+          element={
+            <RequireSession permission="COST_VIEW">
+              <CostsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="costs/allocation"
+          element={
+            <RequireSession anyPermission={['DASHBOARD_COMPANY_VIEW', 'COST_EDIT_FIXED']}>
+              <AllocationPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="capital"
+          element={
+            <RequireSession>
+              <CapitalPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="action-center"
+          element={
+            <RequireSession
+              anyPermission={[
+                'ACTION_CENTER_VIEW',
+                'INVENTORY_VIEW',
+                'ORDER_VIEW',
+                'PAYMENT_VERIFY',
+                'SHIPMENT_VIEW',
+                'SUPPLIER_VIEW',
+                'PO_APPROVE',
+              ]}
+            >
+              <ActionCenterPage />
             </RequireSession>
           }
         />

@@ -166,14 +166,55 @@ export default function AppShell() {
       items: [
         { to: '/', label: 'Overview', end: true, visible: true },
         {
+          to: '/demo/console',
+          label: 'Demo console',
+          visible: demoMode && user?.accountType === 'OWNER',
+        },
+      ],
+    },
+    {
+      id: 'finance',
+      label: 'Finance & reports',
+      items: [
+        {
+          to: '/reports',
+          label: 'Reports',
+          end: true,
+          visible: can('FINANCE_REPORT_VIEW') || user?.accountType === 'OWNER',
+        },
+        {
           to: '/reports/definitions',
           label: 'Definitions',
           visible: can('FINANCE_REPORT_VIEW') || user?.accountType === 'OWNER',
         },
         {
-          to: '/demo/console',
-          label: 'Demo console',
-          visible: demoMode && user?.accountType === 'OWNER',
+          to: '/action-center',
+          label: 'Action center',
+          visible:
+            user?.accountType === 'OWNER' ||
+            can('ACTION_CENTER_VIEW') ||
+            can('INVENTORY_VIEW') ||
+            can('ORDER_VIEW') ||
+            can('PAYMENT_VERIFY') ||
+            can('SHIPMENT_VIEW') ||
+            can('SUPPLIER_VIEW') ||
+            can('PO_APPROVE'),
+        },
+        {
+          to: '/costs',
+          label: 'Monthly costs',
+          end: true,
+          visible: can('COST_VIEW') || user?.accountType === 'OWNER',
+        },
+        {
+          to: '/costs/allocation',
+          label: 'Cost allocation',
+          visible: can('DASHBOARD_COMPANY_VIEW') || user?.accountType === 'OWNER',
+        },
+        {
+          to: '/capital',
+          label: 'Capital ledger',
+          visible: user?.accountType === 'OWNER',
         },
       ],
     },

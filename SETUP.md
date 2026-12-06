@@ -374,3 +374,21 @@ No live supplier accounts, WhatsApp Business API credentials, or physical scanne
 - **Branch online fulfilment demo orders (`DEMO_MODE=true`):** `DemoOrdersContributor` seeds `demo-ord-21` (CONFIRMED at Dhanmondi `DM`) and `demo-ord-22` (`PENDING_CONFIRMATION` for stock held only at `DM`), so confirming or inspecting availability immediately shows per-location stock pools and branch preselection without exposures on `onHand`/`reserved`.
 - **Website stock sources:** Under **Settings → Orders and returns**, `online.stock_sources` defaults to `DESK_ONLY` (Main Warehouse `WH`). To aggregate online availability across selected branches, switch `online.stock_sources` to `ALL_FLAGGED` and toggle **Sells online** on branches under **Locations** (owner only).
 - **Organized settings sections:** Settings are grouped into 7 business sections (`Inventory and profit alerts`, `Orders and returns`, `Payments and COD`, `Shipping`, `Procurement`, `Business and receipt`, plus collapsed **Advanced** for webhook settings). Save individual sections independently or use the sticky save bar.
+
+---
+
+## 13. Reading the dashboard with demo data (Phase 8)
+
+When `DEMO_MODE=true`, `DemoFinanceContributor` extends demo history to ~60 days so every chart, report, and alert looks realistic on first sign-in:
+
+1. **Sign in as Owner (`owner`)**:
+   - Open **Overview** (`/`): compare **This month** vs **Last 30 days** across company totals (**Sales**, **Gross profit**, **Operating profit**, **Cash received** — always separated), inspect the SVG daily/weekly trend, click any `(?)` info icon to view formulas or open **Definitions** (`/reports/definitions`), sort the **Branch ranking** table (notice Uttara `UT` sits below Dhanmondi `DM` and Mirpur `MP` due to higher lease + flagged shrinkage), and browse all **15 Action Center rule types**.
+   - Open **Monthly costs** (`/costs`): inspect confirmed monthly entries vs yellow **Unconfirmed** schedule badges on the current month, click **Edit** on a cell to adjust an amount and watch the live debounced **What-if profit preview** calculate operating profit before/after without saving, or open **Version history** to verify immutable audit versions. Notice **Dhanmondi Rent** steps up from `45,000` to `52,000` in month `M-1` while earlier months preserve `45,000`.
+   - Open **Cost allocation** (`/costs/allocation`) and **Capital ledger** (`/capital`) to view the `CUSTOM_PERCENT` -> `EQUAL` allocation rule history, monthly paisa-exact split preview across `DM`/`MP`/`UT`/`WH`, and the `15,00,000` initial capital investment + `1,20,000` owner draw.
+   - Open **Reports** (`/reports`) to explore **Profit & Loss** (including `Export P&L CSV`), **Products** (including `Export Products CSV`), **Branches**, **Staff**, and **Stock**.
+2. **Sign in as Dhanmondi Manager (`manager-dm`)**:
+   - Verify **Overview**, **Reports**, and **Monthly costs** are automatically scoped to assigned branches (`DM` and `MP`) with `UT` hidden, and **no company totals, central overhead rules, owner capital ledger, or per-employee salary lines** appear anywhere.
+3. **Sign in as Cashier (`cashier`)**:
+   - Verify **Overview** shows only the **Today at my branch** shift/receipt strip with zero financial/profit cards or finance sidebar links.
+4. **Update Business Name (`business.name`)**:
+   - Under **Settings → Business and receipt**, edit **Name** (e.g. `"Monoform"`) and click **Save**; both the top navigation header and customer POS receipts update immediately.

@@ -757,6 +757,147 @@ try {
     $hasAiEntry = ($permsResp.Raw -match '"AI_USE"' -or $permsResp.Raw -match '"AI"')
     Assert-Step "Permission catalogue contains no AI entry" ($permsResp.Status -eq 200 -and -not $hasAiEntry)
 
+    # -------------------------------------------------------------------------
+    # Phase 8: Costs, allocation, capital, profit reports, CSV & Action Center
+    # -------------------------------------------------------------------------
+    # P8-1: Owner reads overview for a far-past empty range, then TODAY
+    $pastOverview = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/overview?from=2010-01-01&to=2010-01-31" -Session $ownerSession
+    Assert-Step "Overview far-past empty range returns 200 and zero sales" ($pastOverview.Status -eq 200 -and [decimal]$pastOverview.Body.kpis.netSales.current -eq 0)
+
+    $todayBefore = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/overview?preset=TODAY" -Session $ownerSession
+    Assert-Step "Overview TODAY returns 200 with KPI & profit fields" ($todayBefore.Status -eq 200 -and $null -ne $todayBefore.Body.kpis.grossProfit -and $null -ne $todayBefore.Body.kpis.operatingProfit)
+    $netSalesBefore = [decimal]$todayBefore.Body.kpis.netSales.current
+    $grossBefore = [decimal]$todayBefore.Body.kpis.grossProfit.current
+    $curMonthStr = ([string]$todayBefore.Body.range.from).Substring(0, 7)
+
+    # P8-2: Cashier completes a live POS sale at DM -> netSales rises by line net amount and grossProfit by (net - cost)
+    $cashierSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $null = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/auth/status" -Session $cashierSession
+    $cashierLogin = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/login" -Session $cashierSession -Body '{"accountKey":"cashier"}'
+    Assert-Step "Demo cashier login for Phase 8 POS check" ($cashierLogin.Status -eq 200)
+
+    $sessCheck = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/pos/sessions/current?locationId=$dmId" -Session $cashierSession
+    if ($sessCheck.Status -eq 200 -and $null -eq $sessCheck.Body.session) {
+        $openSess = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/pos/sessions" -Session $cashierSession -Body (@{
+            locationId = $dmId
+            openingCash = 2000.00
+        } | ConvertTo-Json -Compress)
+        Assert-Step "Open DM cash session for cashier (201)" ($openSess.Status -eq 201) "status=$($openSess.Status) body=$($openSess.Raw)"
+    }
+
+    $posKey = "smk-p8-pos-$smkSuffix"
+    $posSale = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/pos/sales" -Session $cashierSession -Headers @{ "Idempotency-Key" = $posKey } -Body (@{
+        locationId = $dmId
+        lines = @(@{ variantId = $brVarId; quantity = 1 })
+        payment = @{ method = "CASH"; tendered = 1200.00 }
+        idempotencyKey = $posKey
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Cashier records live POS sale on DM-stocked variant (201)" ($posSale.Status -eq 201) "status=$($posSale.Status) body=$($posSale.Raw)"
+    $soldLine = $posSale.Body.lines[0]
+    $expectedNetDelta = [decimal]$soldLine.lineTotal - [decimal]$soldLine.taxAmount
+    $expectedGrossDelta = $expectedNetDelta - 600.00
+
+    $todayAfterSale = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/overview?preset=TODAY" -Session $ownerSession
+    $netSalesAfter = [decimal]$todayAfterSale.Body.kpis.netSales.current
+    $grossAfter = [decimal]$todayAfterSale.Body.kpis.grossProfit.current
+    Assert-Step "Overview TODAY netSales rises by exact net line amount and grossProfit by (net - cost)" (
+        [Math]::Abs(($netSalesAfter - $netSalesBefore) - $expectedNetDelta) -lt 0.01 -and
+        [Math]::Abs(($grossAfter - $grossBefore) - $expectedGrossDelta) -lt 0.01
+    ) "netDelta=$($netSalesAfter - $netSalesBefore) expectedNet=$expectedNetDelta grossDelta=$($grossAfter - $grossBefore) expectedGross=$expectedGrossDelta"
+
+    # P8-3: Monthly cost entry + schedule update reflect in P&L operating expenses
+    $catsResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/categories" -Session $ownerSession
+    $otherCat = @($catsResp.Body) | Where-Object { $_.code -eq "OTHER" } | Select-Object -First 1
+    $waterCat = @($catsResp.Body) | Where-Object { $_.code -eq "WATER" } | Select-Object -First 1
+    Assert-Step "Cost categories loaded (>= 10)" ($catsResp.Status -eq 200 -and $null -ne $otherCat -and $null -ne $waterCat)
+
+    $pnlBeforeCost = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/profit-loss?preset=TODAY&locationId=$dmId" -Session $ownerSession
+    $dmGridBefore = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/grid?month=$curMonthStr&locationId=$dmId" -Session $ownerSession
+    $otherCellBefore = @($dmGridBefore.Body.rows) | Where-Object { $_.categoryId -eq $otherCat.id } | Select-Object -First 1
+    $waterCellBefore = @($dmGridBefore.Body.rows) | Where-Object { $_.categoryId -eq $waterCat.id } | Select-Object -First 1
+    $newOtherAmt = [decimal]$otherCellBefore.amount + 310.00
+    $newWaterAmt = [decimal]$waterCellBefore.amount + 620.00
+
+    $entrySet = Invoke-ApiJson -Method "Put" -Url "$base/api/v1/costs/entries" -Session $ownerSession -Body (@{
+        locationId = $dmId
+        categoryId = $otherCat.id
+        month      = $curMonthStr
+        amount     = $newOtherAmt
+        note       = "Smoke P8 cost entry bump"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Set monthly cost entry (200)" ($entrySet.Status -eq 200)
+
+    $schedSet = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/schedules" -Session $ownerSession -Body (@{
+        locationId     = $dmId
+        categoryId     = $waterCat.id
+        effectiveMonth = $curMonthStr
+        amount         = $newWaterAmt
+        note           = "Smoke P8 water schedule bump"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Set monthly cost schedule (201)" ($schedSet.Status -eq 201)
+
+    $pnlAfterCost = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/profit-loss?preset=TODAY&locationId=$dmId" -Session $ownerSession
+    Assert-Step "P&L operating expenses increases after cost writes" ([decimal]$pnlAfterCost.Body.current.operatingExpenses -gt [decimal]$pnlBeforeCost.Body.current.operatingExpenses)
+
+    # P8-4: Cost preview is non-mutating
+    $gridPrePreview = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/grid?month=$curMonthStr&locationId=$dmId" -Session $ownerSession
+    $otherPreAmt = [decimal](@($gridPrePreview.Body.rows) | Where-Object { $_.categoryId -eq $otherCat.id } | Select-Object -First 1).amount
+    $previewResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/preview" -Session $ownerSession -Body (@{
+        preset     = "TODAY"
+        locationId = $dmId
+        categoryId = $otherCat.id
+        month      = $curMonthStr
+        amount     = ($otherPreAmt + 5000.00)
+    } | ConvertTo-Json -Compress)
+    $gridPostPreview = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/grid?month=$curMonthStr&locationId=$dmId" -Session $ownerSession
+    $otherPostAmt = [decimal](@($gridPostPreview.Body.rows) | Where-Object { $_.categoryId -eq $otherCat.id } | Select-Object -First 1).amount
+    Assert-Step "POST /costs/preview simulates delta and writes nothing" ($previewResp.Status -eq 200 -and [decimal]$previewResp.Body.deltaOperatingExpenses -gt 0 -and $otherPostAmt -eq $otherPreAmt)
+
+    # P8-5: Allocation rule & split sum verification
+    $allocSave = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/allocation" -Session $ownerSession -Body (@{
+        effectiveMonth = $curMonthStr
+        method         = "EQUAL"
+        shares         = @()
+        note           = "Smoke equal allocation check"
+    } | ConvertTo-Json -Depth 3 -Compress)
+    $allocPrev = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/allocation/preview?month=$curMonthStr" -Session $ownerSession
+    $allocSum = 0.0
+    foreach ($a in @($allocPrev.Body.allocations)) { $allocSum += [decimal]$a.amount }
+    Assert-Step "Allocation rule saved (201) and split parts sum strictly to centralTotal" ($allocSave.Status -eq 201 -and $allocPrev.Status -eq 200 -and [Math]::Abs($allocSum - [decimal]$allocPrev.Body.centralTotal) -lt 0.01)
+
+    # P8-6: Capital entry, profit.csv export, Action Center
+    $capPost = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/capital" -Session $ownerSession -Body (@{
+        entryType = "INVESTMENT"
+        amount    = 1000.00
+        note      = "Smoke capital check $smkSuffix"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Record owner capital entry (201)" ($capPost.Status -eq 201)
+
+    $csvResp = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "$base/api/v1/reports/profit.csv?preset=TODAY" -WebSession $ownerSession -ErrorAction Stop
+    Assert-Step "Download GET /reports/profit.csv (200)" ($csvResp.StatusCode -eq 200 -and $csvResp.Content -match "Net sales") "status=$($csvResp.StatusCode)"
+
+    $acOwnerResp = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/action-center" -Session $ownerSession
+    Assert-Step "Owner Action Center returns at least one insight (200)" ($acOwnerResp.Status -eq 200 -and [int]$acOwnerResp.Body.totalCount -ge 1) "status=$($acOwnerResp.Status) body=$($acOwnerResp.Raw)"
+
+    # P8-7: Branch manager scoping & company-total/central-cost privacy
+    $mgrSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $null = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/auth/status" -Session $mgrSession
+    $mgrLogin = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/demo/login" -Session $mgrSession -Body '{"accountKey":"manager-dm"}'
+    Assert-Step "DM manager login for Phase 8 privacy check" ($mgrLogin.Status -eq 200)
+
+    $utLoc = @($locsResp.Body) | Where-Object { $_.code -eq "UT" } | Select-Object -First 1
+    $mgrOverview = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/overview?preset=TODAY" -Session $mgrSession
+    $mgrUtOverview = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/reports/overview?preset=TODAY&locationId=$($utLoc.id)" -Session $mgrSession
+    $mgrCap = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/capital" -Session $mgrSession
+    $mgrAlloc = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/allocation" -Session $mgrSession
+    Assert-Step "Manager overview hides company scope (false), returns 404 on UT, 403 on capital & allocation" (
+        $mgrOverview.Status -eq 200 -and
+        $mgrOverview.Body.scope.companyScope -eq $false -and
+        $mgrUtOverview.Status -eq 404 -and
+        $mgrCap.Status -eq 403 -and
+        $mgrAlloc.Status -eq 403
+    ) "overview=$($mgrOverview.Status) companyScope=$($mgrOverview.Body.scope.companyScope) ut=$($mgrUtOverview.Status) cap=$($mgrCap.Status) alloc=$($mgrAlloc.Status)"
+
     Write-Host ""
     Write-Host ("All {0} local smoke checks passed." -f $passed) -ForegroundColor Cyan
 } finally {

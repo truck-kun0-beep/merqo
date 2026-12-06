@@ -777,3 +777,51 @@ scripts now report the same thing about the same deployment.
 **Decision:** `V13__dedupe_user_permission_overrides.sql` cleans historical duplicates and enforces partial unique indexes over `(user_id, permission, location_id)` ignoring `effect`, while `UserService.replaceOverrides` validates pairs upfront with `422 VALIDATION_FAILED`.
 
 **Reason:** prevents a user from accumulating duplicate rows or simultaneous `ALLOW` and `DENY` overrides on the same permission and scope.
+
+---
+
+## A63 - Costs Monthly with Daily Proration; No Payroll Run or Expense Disbursements
+
+**Decision:** Direct and central operating costs (including `MANAGER_PAY` and `STAFF_PAY` per-employee amounts) are stored monthly and prorated across any report date range proportionally by `days_of_range_in_month / days_in_month` (`CostProrator`). Merqo does not model individual payroll disbursements, salary payment ledgers, expense cash-outflows, tax filing, or a double-entry general ledger. Cash received tracks money-in minus customer refunds only and explicitly states on the UI and `/reports/definitions` that expense payouts are excluded.
+
+**Reason:** owners edit monthly rent, utilities, and pay schedules cleanly without building a separate payroll or AP disbursements module while keeping accrual operating profit and cash inflows strictly separated.
+
+---
+
+## A64 - Central Shared Overhead Allocated Across Active Branches and the Online Warehouse
+
+**Decision:** Central (`location_id = NULL`) costs are split every calendar month across **all active locations eligible in the organization** (`BRANCH` locations plus `WAREHOUSE` locations — i.e., branches and the online warehouse) using the latest `allocation_rule_versions` row (`EQUAL`, `PROPORTIONAL_SALES`, or `CUSTOM_PERCENT`), rounded strictly to the paisa via shared `common.money.LargestRemainder`. Branch managers see only their assigned branch rows including that branch's allocated share, never raw central cost items, rules, or company totals.
+
+**Reason:** online fulfillment uses warehouse space and central marketing overhead alongside brick-and-mortar branches, so including active warehouses prevents central overhead from vanishing or distorting branch margins, while preserving manager branch isolation.
+
+---
+
+## A65 - Current Cost Basis for Stock Valuation & Return on Stock (`RoS`)
+
+**Decision:** Stock valuation (`on_hand + in_inspection` plus `in_transit` transfers) uses each variant's latest `variant_cost_history` row, while goods currently held by couriers use each shipped order line's frozen `unit_cost_snapshot`. **Return on Stock %** divides period gross profit by **current** stock valuation at cost (`null` when 0), not a period-average inventory snapshot.
+
+**Reason:** avoids maintaining heavy historical daily stock valuation snapshots on a 500 MB database while providing a real-time capital-efficiency ratio.
+
+---
+
+## A66 - Inventory Shrinkage, Delivery Income & Courier Fees Rules
+
+**Decision:** Inventory shrinkage counts `ADJUSTMENT_OUT` (loss), `ADJUSTMENT_IN` (negative/gain), `COUNT_CORRECTION`, and `INSPECTION_WRITE_OFF` stock movements at movement/variant cost, explicitly excluding `OPENING_BALANCE` rows and adjustments carrying reason `DATA_CORRECTION`. Courier delivery income (`orders.shipping_fee`) is recognized on the `DELIVERED` transition date (allocated to `fulfillment_location_id`) and displayed on its own P&L line outside net sales; courier fees (`courier_settlement_lines.fee`) are recognized on the settlement's `received_on` date as operating expenses.
+
+**Reason:** keeps net sales strictly focused on product demand while giving full visibility into logistics cost recovery vs courier commissions and true physical shrinkage vs clerical data fixes.
+
+---
+
+## A67 - Rules-Based Action Center Without Dismissals or Forecasting
+
+**Decision:** All 15 Action Center alerts derive dynamically on read from live operational/financial state and `settings` thresholds (including new `threshold.margin_min_units` and `threshold.expense_growth_percent`), ordered `HIGH -> MEDIUM -> LOW` and capped at 20 items per type. Alerts have no persistent dismiss, snooze, forecasting, scheduled email/SMS, or AI synthesis state — resolving the underlying condition (restocking, approving a PO, confirming an order, settling COD, verifying a payment, adjusting margin/price) clears the alert automatically.
+
+**Reason:** avoids stale alert tables and guarantees the Action Center always reflects current facts and caller permissions (`COST_VIEW`-gated insights never leak to staff without cost access).
+
+---
+
+## A68 - Phase 8 Demo Data Preserves Phase 2 Variant Costs
+
+**Decision:** `DemoFinanceContributor` (`DEMO_MODE=true`) back-dates ~60 days of POS sales (~125 total), online orders across `WH` and `DM`/`MP`/`UT` branches (~51 total), 4 months of cost schedules/entries (with rent change, unconfirmed current month, `CUSTOM_PERCENT` -> `EQUAL` allocation, and 2 capital entries), plus stock adjustments without mutating Phase 2 `variant_cost_history` rows. Dedicated clearance (`CL-900-BELT`), slow-archive (`AR-800-SCARF`), and low-stock (`SK-700-BLK`) demo variants satisfy `BELOW_COST_PRICE`, `DEAD_STOCK`, and `RESTOCK_NOW` so existing Phase 2–7 procurement/catalog cost assertions stay completely untouched.
+
+**Reason:** lets reviewers inspect realistic multi-month charts and all 15 Action Center alerts out of the box without interfering with automated regression tests.

@@ -718,6 +718,32 @@ if (-not $script:SignedIn) {
 }
 
 # ---------------------------------------------------------------------------
+# Step 8e - Read-only Phase 8 finance, reports, costs, and Action Center
+# ---------------------------------------------------------------------------
+Write-Head 'Step 8e - Phase 8 finance and reporting endpoints (read-only)'
+
+if (-not $script:SignedIn) {
+    Write-Fail 'cannot check Phase 8 endpoints because login did not succeed'
+} else {
+    foreach ($ep in @(
+        '/api/v1/reports/overview',
+        '/api/v1/reports/profit-loss',
+        '/api/v1/reports/branches',
+        '/api/v1/action-center',
+        '/api/v1/costs/grid',
+        '/api/v1/reports/definitions'
+    )) {
+        Invoke-Check -Uri ($FrontendUrl + $ep) -Session $script:StrictSession
+        if ($script:Status -eq 200) {
+            Write-Pass ("GET $ep worked (200)")
+        } else {
+            Write-Fail ("GET $ep answered " + $script:Status)
+            Write-Info $script:Body
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
 # Step 9 - the sign out works. This is the third POST.
 # ---------------------------------------------------------------------------
 Write-Head 'Step 9 - the sign out works'

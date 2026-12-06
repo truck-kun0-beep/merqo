@@ -422,3 +422,30 @@ Once a parcel has been booked (`shipments` row exists), `PUT /api/v1/orders/{id}
 ### Technical webhook settings missing in Settings screen
 
 `integration.signature_window_seconds` lives under the **Advanced** section at the bottom of **Settings**, collapsed by default to keep business settings focused. Click **Show Advanced** to view or adjust it.
+
+---
+
+## 11. Costs, Profit Reports & Action Center (Phase 8)
+
+### `422 COST_NOTE_REQUIRED` when saving a cost entry or schedule
+
+Merqo requires a non-blank explanatory `note` whenever editing a calendar month earlier than the current `Asia/Dhaka` month, or when changing an existing positive monthly cost by more than 50%. Enter a short note explaining the variance or late invoice and resubmit.
+
+### `422 RANGE_TOO_LARGE` on Overview or Reports
+
+Reporting queries are bounded to at most **366 inclusive Asia/Dhaka days** per request to keep constant-memory `GROUP BY` execution predictable on 512 MB hosts. Narrow your custom `from..to` date window or split the comparison across months.
+
+### `422 ALLOCATION_INVALID` when saving a `CUSTOM_PERCENT` rule
+
+All eligible locations (`BRANCH` + active `WAREHOUSE` locations) must be included with non-negative percentages that sum strictly to **`100.00%`**. Check the live total badge on **Cost allocation** before saving.
+
+### Managers cannot see employee pay, central costs, or `Profit & Loss` CSV export
+
+By design (`FinanceVisibility`):
+- **Employee salaries** (`MANAGER_PAY`, `STAFF_PAY`) and **Capital ledger** require owner / `COST_EDIT_FIXED`.
+- **Company-wide totals and Central costs** require `DASHBOARD_COMPANY_VIEW` / `OWNER`.
+- **Gross/Operating profit & `profit.csv`** require both `FINANCE_REPORT_VIEW` and `COST_VIEW`.
+
+### Custom Business Name missing in header after editing Settings
+
+Ensure the latest Flyway migration (`V16__fix_settings_text_value_type.sql`) has been applied so `business.name` allows arbitrary shop names instead of integer-typed defaults (`"Merqo"` fallback is shown when blank).

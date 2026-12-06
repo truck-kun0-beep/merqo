@@ -3,6 +3,8 @@
 **Goal:** one public URL that the instructor can open in a browser and use
 immediately, with nothing to install.
 
+> **Deploying a separate real store?** Keep your demo deployment untouched and follow the step-by-step real production guide in [docs/GO_LIVE.md](docs/GO_LIVE.md).
+
 **Time needed:** about 45 minutes the first time, most of it waiting for
 builds.
 
@@ -200,18 +202,21 @@ Tomcat started on port 10000
 ### Add the backend URL as an environment variable
 
 1. Stay in the Cloudflare project → **Settings** → **Environment variables**.
-2. Add for **Production** (and **Preview** if you want previews to work):
+2. Set `BACKEND_ORIGIN` for **Production** (and **Preview** if you want previews to work) — or omit it for the default demo backend (`https://merqo.onrender.com`):
 
    | Key | Value |
    | --- | --- |
-   | `API_BASE_URL` | `https://merqo.onrender.com` |
+   | `BACKEND_ORIGIN` | `https://merqo.onrender.com` *(bare `https://` origin, no trailing slash)* |
+
+   *(Legacy `API_BASE_URL` continues to work if `BACKEND_ORIGIN` is unset; setting `BACKEND_ORIGIN` is recommended for all new deployments and required for a second store.)*
 
 3. Click **Save**.
 4. Go to **Deployments** → **Trigger deploy** (or push an empty commit) so the
    new variable is picked up.
 
-> **This variable is what makes the same-origin proxy work.** Without it the
-> Pages Function answers `500 PROXY_NOT_CONFIGURED`.
+> **This variable is what makes the same-origin proxy work cleanly.** If
+> `BACKEND_ORIGIN` is set to an invalid value (not `https://` or includes a path/slash),
+> the Pages Function answers `503 INVALID_BACKEND_ORIGIN`.
 
 ---
 
@@ -362,6 +367,20 @@ git push origin main
 
 Then check `https://merqo.pages.dev` again. This is part of the definition of
 done for every prompt.
+
+## Demo vs Real Deployment Differences
+
+| Setting | Demo Deployment (`merqo`) | Real Deployment (see [docs/GO_LIVE.md](docs/GO_LIVE.md)) |
+| --- | --- | --- |
+| Supabase project | Demo DB | **Separate new Supabase project** (never share DB) |
+| `DEMO_MODE` | `true` | **`false`** |
+| `INITIAL_OWNER_USERNAME` / `PASSWORD` | Unused (demo seeder creates demo accounts) | **Required** (fresh owner, password >= 10 chars) |
+| `PUBLIC_ORIGIN` / `CORS_ORIGINS` | `https://merqo.pages.dev` | Real Pages URL (e.g. `https://monoform.pages.dev`) |
+| Cloudflare `BACKEND_ORIGIN` | Unset (defaults to `https://merqo.onrender.com`) or demo URL | Real Render backend origin (`https://...onrender.com`) |
+| `PAYMENT_MODE` | `mock` | **`manual`** |
+| `WEBSITE_MODE` | `mock` | `generic` (when live webshop is wired) or `mock` |
+| `INTEGRATION_SECRET_KEY` | Demo key | **Fresh local 32+ char secret** |
+| Uptime monitor | **Off** (save Render free hours) | **On** (`/api/v1/health/ping` every 10 min) |
 
 ## Phase 6 Shipping Configuration & Verification
 

@@ -354,6 +354,11 @@ if (-not $frontendDns) {
         } else {
             Write-Fail 'the page has no root element, so it is not the Merqo application'
         }
+        if ($script:Body -match '<title>Merqo</title>') {
+            Write-Pass 'the page title is fixed to Merqo'
+        } else {
+            Write-Fail 'the page title is not fixed to Merqo'
+        }
     } else {
         Write-Fail ('the frontend answered ' + $script:Status)
         Write-Info $script:Body
@@ -395,7 +400,7 @@ if (-not $backendDns) {
     } else {
         Write-Info ('the direct call answered ' + $script:Status + ', so it is skipped.')
         Write-Info 'The direct check is only a diagnosis. The proxy check in step 3 is the one that matters.'
-        Write-Info 'Check API_BASE_URL in the Cloudflare dashboard if the proxy check fails too.'
+        Write-Info 'Check BACKEND_ORIGIN in the Cloudflare dashboard if the proxy check fails too.'
     }
 }
 
@@ -407,9 +412,12 @@ Write-Head 'Step 3 - the proxy forwards /api to the backend'
 Invoke-Check -Uri ($FrontendUrl + '/api/v1/health/ping') -Session $FrontendSession
 if ($script:Status -eq 200 -and $script:Body -match '"pong"\s*:\s*true') {
     Write-Pass 'the frontend proxy reaches the backend'
+} elseif ($script:Status -eq 503 -and $script:Body -match 'INVALID_BACKEND_ORIGIN') {
+    Write-Fail 'the Pages project has an invalid BACKEND_ORIGIN'
+    Write-Info 'Set BACKEND_ORIGIN to a bare https:// origin (no trailing slash) in Cloudflare Pages, then trigger a new deploy.'
 } elseif ($script:Status -eq 500 -and $script:Body -match 'PROXY_NOT_CONFIGURED') {
-    Write-Fail 'the Pages project has no API_BASE_URL'
-    Write-Info 'Set API_BASE_URL in the Cloudflare dashboard, then trigger a new deploy.'
+    Write-Fail 'the Pages project has no BACKEND_ORIGIN or API_BASE_URL'
+    Write-Info 'Set BACKEND_ORIGIN in the Cloudflare dashboard, then trigger a new deploy.'
 } elseif ($script:Status -in @(502, 503, 504)) {
     Write-Fail ('the proxy could not reach the backend (' + $script:Status + ')')
     Write-Info 'The backend is probably asleep. Wait a minute and run this script again.'
@@ -427,6 +435,12 @@ Write-Head 'Step 4 - demo mode is on'
 Invoke-Check -Uri ($FrontendUrl + '/api/v1/auth/status') -Session $FrontendSession
 if ($script:Status -eq 200) {
     Write-Pass 'the setup status answers'
+    if ($script:Body -notmatch '"businessName"') {
+        Write-Pass 'GET /auth/status omits businessName'
+    } else {
+        Write-Fail 'GET /auth/status unexpectedly included businessName'
+        Write-Info $script:Body
+    }
     if ($script:Body -match '"demoMode"\s*:\s*true') {
         Write-Pass 'demo mode is on'
     } else {

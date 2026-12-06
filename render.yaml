@@ -34,6 +34,12 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: INTEGRATION_SECRET_KEY
+        sync: false
+      # Demo deployment uses DEMO_MODE=true and PAYMENT_MODE=mock.
+      # For a separate real deployment, set DEMO_MODE=false, PAYMENT_MODE=manual,
+      # PUBLIC_ORIGIN, and INITIAL_OWNER_USERNAME / INITIAL_OWNER_PASSWORD (plus
+      # BACKEND_ORIGIN on the second Cloudflare Pages project). See docs/GO_LIVE.md.
       - key: DEMO_MODE
         value: "true"
       - key: COURIER_MODE

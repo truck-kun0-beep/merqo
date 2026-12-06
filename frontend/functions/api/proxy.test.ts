@@ -1,19 +1,13 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { onRequest } from './[[path]]'
+import { DEFAULT_BACKEND_ORIGIN, onRequest, resolveBackendOrigin, type Env } from './[[path]]'
 
 /**
- * The environment the function runs in.
+ * Default environment uses unset BACKEND_ORIGIN -> falls back to demo backend.
  */
-const ENV = { API_BASE_URL: 'https://merqo.onrender.com' }
+const DEFAULT_ENV: Env = {}
 
-/**
- * Builds the request of the browser.
- *
- * @param headers the headers of the request
- * @param method the method of the request
- * @returns the request
- */
 function browserRequest(headers: Record<string, string> = {}, method = 'GET'): Request {
   return new Request('https://merqo.pages.dev/api/v1/auth/login?x=1', {
     method,
@@ -21,16 +15,10 @@ function browserRequest(headers: Record<string, string> = {}, method = 'GET'): R
   })
 }
 
-/**
- * Runs the function with a backend double.
- *
- * @param upstream the answer of the backend
- * @param request the request of the browser
- * @returns the answer of the function and the request it sent to the backend
- */
 async function run(
   upstream: { status?: number; headers?: Record<string, string> } | Error,
   request: Request = browserRequest(),
+  env: Env = DEFAULT_ENV,
 ): Promise<{ response: Response; upstreamRequest: Request | undefined }> {
   const upstreamRequest = { value: undefined as Request | undefined }
 
@@ -48,7 +36,7 @@ async function run(
   vi.stubGlobal('fetch', fetchMock)
 
   try {
-    const response = await onRequest({ request, env: ENV })
+    const response = await onRequest({ request, env })
     return { response, upstreamRequest: upstreamRequest.value }
   } finally {
     vi.unstubAllGlobals()
@@ -57,9 +45,6 @@ async function run(
 
 describe('the Cloudflare proxy', () => {
   it('drops the forwarded address the browser sent and writes the real one', async () => {
-    // The browser must not be able to say where the request came from. The
-    // backend writes that address into the audit log and counts it in the
-    // login throttle, so a caller could otherwise lock every account.
     const { upstreamRequest } = await run(
       { status: 200 },
       browserRequest({
@@ -76,8 +61,6 @@ describe('the Cloudflare proxy', () => {
   })
 
   it('leaves the forwarded address out when Cloudflare did not send one', async () => {
-    // Without the header the backend falls back to the address of the socket,
-    // which is better than a value the caller chose.
     const { upstreamRequest } = await run(
       { status: 200 },
       browserRequest({ 'x-forwarded-for': '1.2.3.4' }),
@@ -86,10 +69,59 @@ describe('the Cloudflare proxy', () => {
     expect(upstreamRequest?.headers.get('x-forwarded-for')).toBeNull()
   })
 
-  it('sends the path and the query to the configured backend', async () => {
+  it('falls back to the default Merqo demo origin when BACKEND_ORIGIN is unset', async () => {
+    expect(resolveBackendOrigin(undefined)).toEqual({ ok: true, origin: DEFAULT_BACKEND_ORIGIN })
     const { upstreamRequest } = await run({ status: 200 })
 
     expect(upstreamRequest?.url).toBe('https://merqo.onrender.com/api/v1/auth/login?x=1')
+  })
+
+  it('forwards to custom BACKEND_ORIGIN and never lets client headers pick the upstream host', async () => {
+    const customOrigin = 'https://monoform-api.onrender.com'
+    expect(resolveBackendOrigin(customOrigin)).toEqual({ ok: true, origin: customOrigin })
+
+    const { upstreamRequest } = await run(
+      { status: 200 },
+      browserRequest({ 'x-forwarded-host': 'evil.example.com' }),
+      { BACKEND_ORIGIN: customOrigin },
+    )
+
+    expect(upstreamRequest?.url).toBe(`${customOrigin}/api/v1/auth/login?x=1`)
+    expect(upstreamRequest?.headers.get('x-forwarded-host')).toBe('merqo.pages.dev')
+  })
+
+  it('rejects invalid BACKEND_ORIGIN values with a clean 503 problem body and never calls fetch', async () => {
+    const invalidValues = [
+      '',
+      '   ',
+      'http://monoform-api.onrender.com',
+      'https://monoform-api.onrender.com/',
+      'https://monoform-api.onrender.com/api',
+      'https://monoform-api.onrender.com?foo=bar',
+      'https://user:pass@monoform-api.onrender.com',
+      'not-a-url',
+    ]
+
+    for (const bad of invalidValues) {
+      expect(resolveBackendOrigin(bad).ok).toBe(false)
+
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      try {
+        const response = await onRequest({
+          request: browserRequest(),
+          env: { BACKEND_ORIGIN: bad },
+        })
+        expect(response.status).toBe(503)
+        expect(response.headers.get('content-type')).toBe('application/problem+json')
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        const body = await response.json()
+        expect(body.errorCode).toBe('INVALID_BACKEND_ORIGIN')
+        expect(fetchMock).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    }
   })
 
   it('never lets the answer be stored', async () => {
@@ -99,8 +131,6 @@ describe('the Cloudflare proxy', () => {
   })
 
   it('turns a gateway status of the backend into a problem detail', async () => {
-    // A 502, 503 or 504 means the backend is asleep or busy. The browser must
-    // get the same problem shape, so it can show the waking screen.
     const { response } = await run({ status: 503 })
 
     expect(response.status).toBe(503)
@@ -126,27 +156,7 @@ describe('the Cloudflare proxy', () => {
     expect(response.status).toBe(401)
   })
 
-  it('says so when the backend URL is not set', async () => {
-    vi.stubGlobal('fetch', vi.fn())
-    try {
-      const response = await onRequest({
-        request: browserRequest(),
-        env: { API_BASE_URL: '' },
-      })
-
-      expect(response.status).toBe(500)
-      const body = await response.json()
-      expect(body.errorCode).toBe('PROXY_NOT_CONFIGURED')
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
   it('keeps every Set-Cookie header of the answer on its own', async () => {
-    // The answer of a sign in carries two cookies: the session cookie and the
-    // CSRF cookie. If they were joined into one header, the browser would keep
-    // only the first one and every request that changes something would be
-    // refused with a 403. This is the bug that broke the live site.
     const upstream = new Headers()
     upstream.append('Set-Cookie', 'MERQO_SESSION=abc; Path=/; HttpOnly; SameSite=Lax')
     upstream.append('Set-Cookie', 'XSRF-TOKEN=def; Path=/')
@@ -155,7 +165,7 @@ describe('the Cloudflare proxy', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     try {
-      const response = await onRequest({ request: browserRequest(), env: ENV })
+      const response = await onRequest({ request: browserRequest(), env: DEFAULT_ENV })
 
       const cookies = response.headers.getSetCookie()
       expect(cookies).toHaveLength(2)
@@ -174,7 +184,7 @@ describe('the Cloudflare proxy', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     try {
-      const response = await onRequest({ request: browserRequest(), env: ENV })
+      const response = await onRequest({ request: browserRequest(), env: DEFAULT_ENV })
 
       const cookies = response.headers.getSetCookie()
       expect(cookies).toHaveLength(1)
@@ -182,5 +192,11 @@ describe('the Cloudflare proxy', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('keeps index.html title and favicon fixed to Merqo', () => {
+    const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+    expect(indexHtml).toContain('<title>Merqo</title>')
+    expect(indexHtml).toContain('href="/logo.png"')
   })
 })

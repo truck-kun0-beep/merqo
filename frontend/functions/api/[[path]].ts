@@ -23,12 +23,81 @@
  * The answers are never cached. A cached answer would be handed to the next
  * caller, and the answers carry the session of the person who asked.
  *
- * The backend URL is read from the environment variable `API_BASE_URL`, which
- * is set in the Cloudflare Pages dashboard.
+ * The backend origin is read from the environment variable `BACKEND_ORIGIN`
+ * configured in Cloudflare Pages (falling back to `API_BASE_URL` for legacy
+ * configurations or `https://merqo.onrender.com` when unset).
  */
 
-interface Env {
-  API_BASE_URL: string
+export interface Env {
+  BACKEND_ORIGIN?: string
+  API_BASE_URL?: string
+}
+
+export const DEFAULT_BACKEND_ORIGIN = 'https://merqo.onrender.com'
+
+export type BackendOriginResult =
+  | { ok: true; origin: string }
+  | { ok: false; detail: string }
+
+/**
+ * Resolves and validates the upstream backend origin.
+ *
+ * When `BACKEND_ORIGIN` is unset (`undefined`), falls back to a configured
+ * `API_BASE_URL` (if non-blank) or {@link DEFAULT_BACKEND_ORIGIN}. When set, it
+ * must be an `https://` bare origin with no path, query, fragment, trailing
+ * slash, or credentials.
+ */
+export function resolveBackendOrigin(
+  rawBackendOrigin?: string,
+  legacyApiBaseUrl?: string,
+): BackendOriginResult {
+  const candidate =
+    rawBackendOrigin !== undefined
+      ? rawBackendOrigin
+      : legacyApiBaseUrl && legacyApiBaseUrl.trim().length > 0
+        ? legacyApiBaseUrl
+        : DEFAULT_BACKEND_ORIGIN
+
+  const trimmed = candidate.trim()
+  if (!trimmed) {
+    return {
+      ok: false,
+      detail: 'BACKEND_ORIGIN is empty. Set an https:// bare origin (for example https://api.example.com).',
+    }
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return {
+      ok: false,
+      detail: 'BACKEND_ORIGIN is not a valid URL. Use an https:// bare origin.',
+    }
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return {
+      ok: false,
+      detail: 'BACKEND_ORIGIN must use https://.',
+    }
+  }
+
+  if (parsed.username || parsed.password) {
+    return {
+      ok: false,
+      detail: 'BACKEND_ORIGIN must not include credentials.',
+    }
+  }
+
+  if (!parsed.hostname || trimmed !== parsed.origin) {
+    return {
+      ok: false,
+      detail: 'BACKEND_ORIGIN must be a bare https:// origin with no trailing slash, path, query, or fragment.',
+    }
+  }
+
+  return { ok: true, origin: parsed.origin }
 }
 
 /** How long the backend is given to answer before the function gives up. */
@@ -85,20 +154,24 @@ const DROPPED_RESPONSE_HEADERS = [
 const GATEWAY_STATUSES = [502, 503, 504]
 
 export async function onRequest(context: { request: Request; env: Env }): Promise<Response> {
-  const backendUrl = context.env.API_BASE_URL
+  const incomingUrl = new URL(context.request.url)
+  const correlationIdFromReq = context.request.headers.get('X-Correlation-Id') ?? 'unknown'
+  const originResolution = resolveBackendOrigin(
+    context.env.BACKEND_ORIGIN,
+    context.env.API_BASE_URL,
+  )
 
-  if (!backendUrl) {
+  if (!originResolution.ok) {
     return problemResponse(
-      500,
-      'PROXY_NOT_CONFIGURED',
-      'The API_BASE_URL environment variable is not set on this Pages project.',
-      new URL(context.request.url).pathname,
-      'unknown',
+      503,
+      'INVALID_BACKEND_ORIGIN',
+      originResolution.detail,
+      incomingUrl.pathname,
+      correlationIdFromReq,
     )
   }
 
-  const incomingUrl = new URL(context.request.url)
-  const targetUrl = buildTargetUrl(backendUrl, incomingUrl)
+  const targetUrl = buildTargetUrl(originResolution.origin, incomingUrl)
   const headers = buildUpstreamHeaders(context.request, incomingUrl)
   const correlationId = headers.get('X-Correlation-Id') ?? 'unknown'
 

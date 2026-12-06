@@ -94,7 +94,7 @@ merqo:
   integration:
     secret-key: ${INTEGRATION_SECRET_KEY:}
   cors:
-    origins: ${CORS_ORIGINS:http://localhost:5173}
+    origins: ${CORS_ORIGINS:${PUBLIC_ORIGIN:http://localhost:5173}}
   # Session settings. The cookie is host only and carries no Domain attribute.
   cookie-name: ${SESSION_COOKIE_NAME:MERQO_SESSION}
   idle-timeout-minutes: ${SESSION_IDLE_TIMEOUT_MINUTES:480}

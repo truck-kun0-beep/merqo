@@ -42,6 +42,7 @@ import PurchaseOrderReceivePage from './pages/PurchaseOrderReceivePage'
 import RestockSuggestionsPage from './pages/RestockSuggestionsPage'
 import QuickPurchasePage from './pages/QuickPurchasePage'
 import DevReceiptPreviewPage from './pages/DevReceiptPreviewPage'
+import DefinitionsPage from './pages/DefinitionsPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RequireSession, { RequireSignedOut } from './session/RequireSession'
 
@@ -65,6 +66,14 @@ export default function App() {
           element={
             <RequireSession>
               <HomePage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="reports/definitions"
+          element={
+            <RequireSession permission="FINANCE_REPORT_VIEW">
+              <DefinitionsPage />
             </RequireSession>
           }
         />

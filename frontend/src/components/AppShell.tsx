@@ -166,6 +166,11 @@ export default function AppShell() {
       items: [
         { to: '/', label: 'Overview', end: true, visible: true },
         {
+          to: '/reports/definitions',
+          label: 'Definitions',
+          visible: can('FINANCE_REPORT_VIEW') || user?.accountType === 'OWNER',
+        },
+        {
           to: '/demo/console',
           label: 'Demo console',
           visible: demoMode && user?.accountType === 'OWNER',

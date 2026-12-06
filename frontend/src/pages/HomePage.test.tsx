@@ -222,23 +222,15 @@ describe('HomePage', () => {
       </QueryClientProvider>,
     )
 
-    const metricsSection = screen.getByRole('region', { name: 'Financial summary' })
-    expect(within(metricsSection).getByText('Sales')).toBeInTheDocument()
-    expect(within(metricsSection).getByText('Gross profit')).toBeInTheDocument()
-    expect(within(metricsSection).getByText('Operating profit')).toBeInTheDocument()
-    expect(within(metricsSection).getByText('Cash received')).toBeInTheDocument()
-
-    expect(screen.getByRole('region', { name: 'Branch comparison' })).toBeInTheDocument()
-    expect(screen.getByText('Branch reporting pending')).toBeInTheDocument()
-
-    const actionsSection = screen.getByRole('region', { name: 'Action center' })
-    expect(within(actionsSection).getByText('Low-stock alerts')).toBeInTheDocument()
-    expect(within(actionsSection).getByText('Pending inspections')).toBeInTheDocument()
-    expect(within(actionsSection).getByText('Overdue transfers')).toBeInTheDocument()
-
     const todaySection = await screen.findByRole('region', { name: 'Today at my branch' })
     expect(await within(todaySection).findByText('CS-2026-0001')).toBeInTheDocument()
     expect(await within(todaySection).findByText('MQ-2026-000777')).toBeInTheDocument()
     expect(await within(todaySection).findByText('৳ 1,500.00')).toBeInTheDocument()
+
+    // Restricted cashier without FINANCE_REPORT_VIEW / COST_VIEW must not see financial cards or 0 placeholders
+    expect(screen.queryByRole('region', { name: 'Financial summary' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Gross profit')).not.toBeInTheDocument()
+    expect(screen.queryByText('Operating profit')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Branch ranking' })).not.toBeInTheDocument()
   })
 })

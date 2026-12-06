@@ -87,6 +87,15 @@ const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_TRANSITION: 'This action is not allowed in the current purchase order status.',
   PRIMARY_MANAGER_EXISTS:
     'This location already has a primary manager. Confirm replacement to assign this manager.',
+  INVALID_RANGE: 'Check the selected date range: start date must not be after end date.',
+  RANGE_TOO_LARGE: 'Date range cannot exceed 366 days.',
+  COST_MONTH_INVALID: 'Enter a valid billing month (YYYY-MM).',
+  COST_NOTE_REQUIRED:
+    'An explanatory note is required when changing a cost by more than 50% or editing an older month.',
+  COST_CATEGORY_UNKNOWN: 'Selected cost category was not found.',
+  ALLOCATION_INVALID:
+    'Check the allocation rule: custom percentages across active locations must sum to 100.00%.',
+  CAPITAL_ENTRY_INVALID: 'Capital entries require a positive amount and an explanatory note.',
 }
 
 /**

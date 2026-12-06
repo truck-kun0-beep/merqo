@@ -24,6 +24,8 @@ const SECTIONS: SectionDef[] = [
       'inventory.default_reorder_point',
       'threshold.dead_stock_days',
       'threshold.margin_drop_points',
+      'threshold.margin_min_units',
+      'threshold.expense_growth_percent',
       'threshold.supplier_price_rise_percent',
       'threshold.unusual_adjustment_value',
     ],
@@ -130,6 +132,14 @@ const KEY_HELPERS: Record<string, { label?: string; help?: string; unit?: string
   'threshold.margin_drop_points': {
     help: 'Percentage-point margin drop that triggers a profitability warning.',
     unit: 'pts',
+  },
+  'threshold.margin_min_units': {
+    help: 'Minimum net units sold in both current and previous windows before margin-drop alerts fire.',
+    unit: 'units',
+  },
+  'threshold.expense_growth_percent': {
+    help: 'Period-over-period expense increase threshold contributing to weak-branch alerts.',
+    unit: '%',
   },
   'threshold.supplier_price_rise_percent': {
     help: 'Minimum supplier cost increase highlighted on purchase history.',

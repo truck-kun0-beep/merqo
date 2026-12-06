@@ -648,7 +648,7 @@ describe('Phase 7 Part 2 — POs, receiving, restock suggestions & overview', ()
     })
 
     renderWithApp(<HomePage />)
-    await screen.findByText('Financial summary')
+    await screen.findByRole('heading', { name: 'Overview' })
     expect(screen.queryByText('Purchase orders awaiting approval')).not.toBeInTheDocument()
     expect(screen.queryByText('Suppliers overdue')).not.toBeInTheDocument()
     expect(requestedUrls.some((u) => u.includes('/procurement/summary'))).toBe(false)

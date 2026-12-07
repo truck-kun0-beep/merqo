@@ -34,6 +34,7 @@ import { calculateCartTotals, validatePayment, type PosCartLine } from '../lib/p
 import { filterLocationsByPermission, hasLocationPermission } from '../lib/scopes'
 import { useSession } from '../session/sessionContext'
 import { ScanInput } from '../components/ScanInput'
+import { HelpHint } from '../components/help/HelpHint'
 import { Receipt } from '../components/Receipt'
 import {
   Badge,
@@ -715,6 +716,12 @@ export default function PosPage() {
                 <p className="text-xs font-medium text-slate-700">
                   Whole-bill discount (limit: {maxDiscountPercent}%)
                 </p>
+                <p>
+                  <HelpHint
+                    text="Higher discounts require a manager Approval PIN."
+                    topicId="pos-discounts-and-pin"
+                  />
+                </p>
                 <div className="flex items-center gap-2">
                   <Select
                     aria-label="Bill discount type"
@@ -1012,7 +1019,16 @@ function PaymentModal({
         ) : null}
 
         {method === 'BKASH' || method === 'NAGAD' ? (
-          <FormField label={`${method === 'BKASH' ? 'bKash' : 'Nagad'} TrxID`} required>
+          <FormField
+            label={`${method === 'BKASH' ? 'bKash' : 'Nagad'} TrxID`}
+            hint={
+              <HelpHint
+                text="Each mobile TrxID can be used on one sale or order only."
+                topicId="pos-payment-references"
+              />
+            }
+            required
+          >
             <Input
               autoFocus
               value={reference}
@@ -1290,7 +1306,16 @@ function CloseCashSessionModal({
             }}
             className="space-y-3"
           >
-            <FormField label="Counted cash in drawer (৳)" required>
+            <FormField
+              label="Counted cash in drawer (৳)"
+              hint={
+                <HelpHint
+                  text="Count physical notes and coins; closing locks the shift permanently."
+                  topicId="cash-sessions-guide"
+                />
+              }
+              required
+            >
               <Input
                 autoFocus
                 type="number"

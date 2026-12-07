@@ -213,7 +213,7 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping & Threshold Settings', () =>
     await user.click(screen.getByRole('button', { name: 'About Gross profit' }))
     const dialog = await screen.findByRole('dialog', { name: 'Gross profit' })
     expect(within(dialog).getByText(/purchase cost of the goods/i)).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/about')
+    expect(within(dialog).getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/about/reports-numbers')
 
     // Branch ranking sort toggle calls backend with sort=NET_SALES
     await user.click(screen.getByRole('button', { name: /Net sales/i }))

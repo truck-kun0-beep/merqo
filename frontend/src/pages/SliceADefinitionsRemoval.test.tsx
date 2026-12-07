@@ -122,7 +122,7 @@ describe('Phase 10 Slice A: Definitions page removal', () => {
     await user.click(screen.getByRole('button', { name: 'About Sales' }))
     const dialog = await screen.findByRole('dialog', { name: 'Sales' })
     expect(within(dialog).getByText(/completed counter sales/i)).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/about')
+    expect(within(dialog).getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/about/reports-numbers')
     expect(requestedUrls.some((u) => u.includes('/definitions'))).toBe(false)
   })
 
@@ -146,7 +146,7 @@ describe('Phase 10 Slice A: Definitions page removal', () => {
       )
 
       const probe = await screen.findByTestId('current-path')
-      expect(probe.textContent).toBe('/about')
+      expect(probe.textContent).toBe('/about/reports-numbers')
       rendered.unmount()
     }
   })

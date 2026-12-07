@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchAuthStatus, fetchDemoAccounts } from '../api/auth'
 import { ApiError, BackendUnreachableError } from '../api/types'
@@ -157,6 +157,14 @@ export default function LoginPage() {
           >
             Sign in
           </Button>
+          <div className="pt-1 text-center">
+            <Link
+              to="/about"
+              className="text-xs font-medium text-merqo-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-merqo-500"
+            >
+              How Merqo works
+            </Link>
+          </div>
         </form>
 
         {demoMode ? (

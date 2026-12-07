@@ -17,6 +17,7 @@ import type {
   VariantSummary,
 } from '../api/models'
 import { ApiError, type PromotionConflictDetail } from '../api/types'
+import { HelpHint } from '../components/help/HelpHint'
 import { filterLocationsByPermission } from '../lib/scopes'
 import { promotionFormSchema } from '../lib/validation'
 import { useSession } from '../session/sessionContext'
@@ -432,7 +433,16 @@ function CreatePromotionModal({
             <FormField label="Promotion name" error={fieldErrors.name} required>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </FormField>
-            <FormField label="Channel scope" required>
+            <FormField
+              label="Channel scope"
+              hint={
+                <HelpHint
+                  text="Online and Both scopes require owner access."
+                  topicId="promotions-guide"
+                />
+              }
+              required
+            >
               <Select value={scope} onChange={(e) => setScope(e.target.value as PromotionScope)}>
                 <option value="POS">POS</option>
                 {isOwner ? <option value="ONLINE">Online</option> : null}

@@ -43,6 +43,7 @@ import {
   toFormString,
   verifyPaymentFormSchema,
 } from '../lib/validation'
+import { HelpHint } from './help/HelpHint'
 import { useSession } from '../session/sessionContext'
 
 const METHODS: OnlinePaymentMethod[] = ['BKASH', 'NAGAD', 'CARD', 'BANK']
@@ -664,7 +665,16 @@ export function OrderPaymentsCard({ orderId }: { orderId: string }) {
               onChange={(e) => setRecAmount(e.target.value)}
             />
           </FormField>
-          <FormField label="Transaction reference / TrxID" required>
+          <FormField
+            label="Transaction reference / TrxID"
+            hint={
+              <HelpHint
+                text="Unique TrxID or terminal approval code (never full card number)."
+                topicId="pos-payment-references"
+              />
+            }
+            required
+          >
             <Input
               aria-label="Payment reference"
               value={recReference}

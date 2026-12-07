@@ -7,17 +7,17 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 ## Slices
 - [x] **Step 0**: Verify `docs/PHASE9_PROGRESS.md`, check Phase 9 live deployment via `scripts\check-live.ps1`, save `docs/PHASE10_SPEC.md`, create and commit `docs/PHASE10_PROGRESS.md`
 - [x] **Slice A**: Remove the Definitions page (`DefinitionsPage.tsx`, `/definitions` redirect -> `/about/reports-numbers` / `/about`, remove `GET /reports/definitions` + tests + OpenAPI + script checks, keep `docs/DEFINITIONS.md` intact, static dashboard info popovers linking to Help, `grep -ri "definitions"` verification)
-- [ ] **Slice B**: Help center foundation (routes `/about`, `/about/:topicId`, `/about/glossary`, `/about/faq`, `/about/tours`, `/about/print` signed-in + signed-out lightweight shell + `"How Merqo works"` login link, typed model in `frontend/src/help/`, pure TS search engine `search.ts`, Home/Topic/Print/Glossary/FAQ/Tours pages, 5 inline SVG diagrams, accessibility & responsive layout)
-- [ ] **Slice C**: Help center content (written accurately against current code & docs in batches)
-  - [ ] C1: Start here and basics
-  - [ ] C2: Catalog and stock
-  - [ ] C3: Selling
-  - [ ] C4: Online orders, payments, shipping
-  - [ ] C5: Suppliers and money
-  - [ ] C6: People, settings, safety
-  - [ ] C7: Glossary (60+), FAQ (30+), 7 tours, 6 role paths, and complete Error code table
-- [ ] **Slice D**: Contextual help (`?` header button + route-to-topic map across main screens, tricky-field inline hints with `"Learn more"`, Help link in user menu & sidebar footer, zero blocking popups)
-- [ ] **Slice E**: Quality & integrity tests (all content integrity assertions, 40-query search suite, signed-out zero-network test, role chips / permission filter / disabled button reason, accessibility DOM assertions, print/diagrams, lazy bundle size < 150 KB gzipped)
+- [x] **Slice B**: Help center foundation (routes `/about`, `/about/:topicId`, `/about/glossary`, `/about/faq`, `/about/tours`, `/about/print` signed-in + signed-out lightweight shell + `"How Merqo works"` login link, typed model in `frontend/src/help/`, pure TS search engine `search.ts`, Home/Topic/Print/Glossary/FAQ/Tours pages, 5 inline SVG diagrams, accessibility & responsive layout)
+- [x] **Slice C**: Help center content (written accurately against current code & docs in batches)
+  - [x] C1: Start here and basics
+  - [x] C2: Catalog and stock
+  - [x] C3: Selling
+  - [x] C4: Online orders, payments, shipping
+  - [x] C5: Suppliers and money
+  - [x] C6: People, settings, safety
+  - [x] C7: Glossary (60+), FAQ (30+), 7 tours, 6 role paths, and complete Error code table
+- [x] **Slice D**: Contextual help (`?` header button + route-to-topic map across main screens, tricky-field inline hints with `"Learn more"`, Help link in user menu & sidebar footer, zero blocking popups)
+- [x] **Slice E**: Quality & integrity tests (all content integrity assertions, 40-query search suite, signed-out zero-network test, role chips / permission filter / disabled button reason, accessibility DOM assertions, print/diagrams, lazy bundle size < 150 KB gzipped)
 - [ ] **Slice F**: Finish (`docs/HELP_CENTER.md`, update `README.md`/`ARCHITECTURE.md`/`ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for `/about`, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check)
 
 ## Slice A Summary
@@ -27,4 +27,11 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - Fixed Cloudflare Pages `frontend/public/_headers` comment syntax (`/* ... */` -> `#`) spotted during live check.
 - `grep` over `frontend/src` & `backend/src`: only `/definitions` redirect routes, removal tests (`SliceADefinitionsRemoval.test.tsx`, `FinanceZeroDataIntegrationTest.java`, `ReportEngineIntegrationTest.java`), and 2 unrelated internal domain comments (`ProfitLines.java`, `FinanceCostCalculatorService.java`).
 
-NEXT STEP: Build Slice B (Help center foundation: routes, shell, content model, search engine, Home/Topic/Print/Glossary/FAQ/Tours pages, and 5 SVG diagrams).
+## Slices B–E Summary
+- Built lazy-loaded Help center at `/about/*` (`/about`, `/about/:topicId`, `/about/glossary`, `/about/faq`, `/about/tours`, `/about/print`) with signed-in `AppShell` integration and signed-out `PublicHelpShell` making zero API requests (plus `"How Merqo works"` link on `LoginPage.tsx`).
+- Added pure TypeScript content model, integrity validator, deterministic search engine (`search.ts` with synonyms, prefix matching, and 1-edit typo tolerance for 5+ chars), and 5 accessible inline SVG diagrams (`HelpDiagrams.tsx`).
+- Authored 36 accurate topics across all 6 areas covering every sidebar route, 67 glossary terms, 32 FAQ entries, 7 guided tours, 6 role paths, and 103 backend/frontend error code entries.
+- Wired contextual `?` button in `PageHeader`, sidebar footer + user menu Help links, and inline `"Learn more"` hints on `PromotionsPage`, `OrderPaymentsCard`, `CostsPage`, `AllocationPage`, and `PosPage`.
+- Verified `HelpCenter.test.tsx` (all integrity, sidebar, error-code, 42-query search, UI permission/public zero-network, accessibility, and diagram assertions) and measured lazy `HelpRoutes` chunk at `52.02 kB` gzipped (`< 150 KB` budget).
+
+NEXT STEP: Execute Slice F — add `docs/HELP_CENTER.md`, update `README.md`, `docs/ARCHITECTURE.md`, and `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for `/about`, run full `scripts\run-tests.bat` + Spotless, commit, push to `origin main`, and run `scripts\check-live.ps1` after deploy.

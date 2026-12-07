@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchAuthStatus } from '../api/auth'
@@ -54,7 +54,7 @@ function isNavItemActive(
  * from GET /auth/me (fixed "Merqo" when logged out or forced password change),
  * demo banner, offline banner, and user menu.
  */
-export default function AppShell() {
+export default function AppShell({ children }: { children?: ReactNode }) {
   const { isOffline: isBackendOffline } = useBackendHealth()
   const { user, can, signOut } = useSession()
   const navigate = useNavigate()
@@ -538,6 +538,14 @@ export default function AppShell() {
                     </p>
                   </div>
                   <NavLink
+                    to="/about"
+                    role="menuitem"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="block px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    Help center
+                  </NavLink>
+                  <NavLink
                     to="/change-password"
                     role="menuitem"
                     onClick={() => setUserMenuOpen(false)}
@@ -579,6 +587,20 @@ export default function AppShell() {
             </span>
           </div>
           {renderSidebarNav(false)}
+          <div className="mt-auto border-t border-slate-100 p-3">
+            <Link
+              to="/about"
+              className="flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <span
+                aria-hidden="true"
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold"
+              >
+                ?
+              </span>
+              Help center
+            </Link>
+          </div>
         </aside>
 
         {sidebarOpen ? (
@@ -622,6 +644,21 @@ export default function AppShell() {
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y pb-[env(safe-area-inset-bottom,1rem)]">
                 {renderSidebarNav(true)}
+                <div className="border-t border-slate-100 p-3">
+                  <Link
+                    to="/about"
+                    onClick={() => setSidebarOpen(false)}
+                    className="flex min-h-9 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold"
+                    >
+                      ?
+                    </span>
+                    Help center
+                  </Link>
+                </div>
               </div>
             </aside>
           </div>
@@ -633,7 +670,7 @@ export default function AppShell() {
           tabIndex={-1}
           className="min-w-0 flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8"
         >
-          <Outlet />
+          {children ?? <Outlet />}
         </main>
       </div>
     </div>

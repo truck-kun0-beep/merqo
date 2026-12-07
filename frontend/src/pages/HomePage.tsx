@@ -806,7 +806,7 @@ export default function HomePage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    to="/about"
+                    to="/about/reports-numbers"
                     className="text-xs font-semibold text-merqo-700 hover:underline"
                   >
                     Learn more

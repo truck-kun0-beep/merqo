@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import HomePage from './pages/HomePage'
@@ -50,6 +51,8 @@ import ActionCenterPage from './pages/ActionCenterPage'
 import NotFoundPage from './pages/NotFoundPage'
 import RequireSession, { RequireSignedOut } from './session/RequireSession'
 
+const HelpRoutes = lazy(() => import('./pages/help/HelpRoutes'))
+
 /**
  * The route table of the Merqo web client.
  */
@@ -64,6 +67,20 @@ export default function App() {
           </RequireSignedOut>
         }
       />
+      <Route
+        path="/about/*"
+        element={
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-slate-600">
+                Loading Help center...
+              </div>
+            }
+          >
+            <HelpRoutes />
+          </Suspense>
+        }
+      />
       <Route element={<AppShell />}>
         <Route
           index
@@ -73,8 +90,8 @@ export default function App() {
             </RequireSession>
           }
         />
-        <Route path="definitions" element={<Navigate to="/about" replace />} />
-        <Route path="reports/definitions" element={<Navigate to="/about" replace />} />
+        <Route path="definitions" element={<Navigate to="/about/reports-numbers" replace />} />
+        <Route path="reports/definitions" element={<Navigate to="/about/reports-numbers" replace />} />
         <Route
           path="reports"
           element={

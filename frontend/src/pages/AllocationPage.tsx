@@ -17,6 +17,7 @@ import {
   Select,
   Skeleton,
 } from '../components/ui'
+import { HelpHint } from '../components/help/HelpHint'
 import { dhakaCurrentMonth, validateAllocationForm } from '../lib/financeValidation'
 import { formatDateTime, formatMoney, readErrorDetails } from '../lib/format'
 
@@ -154,7 +155,15 @@ export default function AllocationPage() {
                     onChange={(e) => setEffectiveMonth(e.target.value)}
                   />
                 </FormField>
-                <FormField label="Method">
+                <FormField
+                  label="Method"
+                  hint={
+                    <HelpHint
+                      text="Splits central costs across active branches and warehouse."
+                      topicId="central-allocation-guide"
+                    />
+                  }
+                >
                   <Select
                     value={method}
                     onChange={(e) => setMethod(e.target.value as AllocationMethod)}

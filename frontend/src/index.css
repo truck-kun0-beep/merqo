@@ -88,3 +88,21 @@ button,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  .help-no-print {
+    display: none !important;
+  }
+
+  .help-print-section {
+    break-inside: avoid;
+  }
+
+  .help-print-break {
+    break-before: page;
+  }
+}

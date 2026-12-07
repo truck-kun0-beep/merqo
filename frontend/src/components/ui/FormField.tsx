@@ -3,7 +3,7 @@ import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode 
 export interface FormFieldProps {
   label: string
   htmlFor?: string
-  hint?: string
+  hint?: ReactNode
   error?: string
   required?: boolean
   className?: string

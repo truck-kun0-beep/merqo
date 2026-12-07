@@ -26,6 +26,7 @@ import {
   Select,
   Skeleton,
 } from '../components/ui'
+import { HelpHint } from '../components/help/HelpHint'
 import {
   costCategoryFormSchema,
   dhakaCurrentMonth,
@@ -646,7 +647,11 @@ export default function CostsPage() {
                   />
                   <span>
                     <strong className="block text-slate-900">Effective from this month onward</strong>
-                    <span className="text-slate-500">Recurring schedule starting {month}</span>
+                    <HelpHint
+                      text={`Recurring schedule starting ${month}.`}
+                      topicId="monthly-costs-guide"
+                      className="text-slate-500"
+                    />
                   </span>
                 </label>
               </div>

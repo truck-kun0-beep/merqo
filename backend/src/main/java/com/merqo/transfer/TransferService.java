@@ -285,7 +285,7 @@ public class TransferService {
     public StockTransfer approve(
             AccessContext context, StockTransfer transfer, List<TransferLineApproval> lines) {
         context.require(Permission.TRANSFER_APPROVE, transfer.getSourceLocationId());
-        requireStatus(transfer, TransferStatus.REQUESTED);
+        requireStatus(transfer, TransferStatus.APPROVED);
 
         Map<UUID, Integer> approved = new LinkedHashMap<>();
         for (TransferLineApproval approval : lines) {
@@ -338,7 +338,7 @@ public class TransferService {
     @Transactional
     public StockTransfer reject(AccessContext context, StockTransfer transfer, String note) {
         context.require(Permission.TRANSFER_APPROVE, transfer.getSourceLocationId());
-        requireStatus(transfer, TransferStatus.REQUESTED);
+        requireStatus(transfer, TransferStatus.REJECTED);
 
         transfer.setStatus(TransferStatus.REJECTED);
         transfer.setUpdatedAt(Instant.now(clock));
@@ -373,7 +373,7 @@ public class TransferService {
     public StockTransfer dispatch(
             AccessContext context, StockTransfer transfer, List<TransferLineApproval> lines) {
         context.require(Permission.TRANSFER_DISPATCH, transfer.getSourceLocationId());
-        requireStatus(transfer, TransferStatus.APPROVED);
+        requireStatus(transfer, TransferStatus.DISPATCHED);
 
         Map<UUID, Integer> dispatched = new LinkedHashMap<>();
         for (TransferLineApproval approval : lines) {
@@ -716,9 +716,9 @@ public class TransferService {
         return context.visibleLocationIds(permission);
     }
 
-    private void requireStatus(StockTransfer transfer, TransferStatus expected) {
+    private void requireStatus(StockTransfer transfer, TransferStatus target) {
         try {
-            TransferTransitions.require(transfer.getStatus(), expected);
+            TransferTransitions.require(transfer.getStatus(), target);
         } catch (InvalidTransitionException exception) {
             throw new ConflictException(ErrorCodes.INVALID_TRANSITION, exception.getMessage());
         }

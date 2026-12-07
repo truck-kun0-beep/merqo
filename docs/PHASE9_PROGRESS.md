@@ -8,7 +8,7 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - [x] **Step 0**: Housekeeping (`git status`, `git log --oneline -5`, PostgreSQL on 5432, verify Phase 8B committed/pushed in `docs/PHASE8B_PROGRESS.md`, baseline `scripts\run-tests.bat`)
 - [x] **Slice A**: Security & robustness sweep (items 1–8: security headers + CSP, cookies/timeouts/logout replay, DB-backed throttles & rate limits, generic RFC 7807 error bodies, size/nesting limits, Hikari DB recovery + `/health/ping` DOWN/UP, direct dependencies inventory in `docs/ARCHITECTURE.md`, secrets-in-git audit)
 - [x] **Slice B**: Zero-data screens (empty dashboard/reports/Action Center rendering + next-action empty states on 11 list screens + backend empty-DB/far-year report tests + frontend zero-data tests)
-- [ ] **Slice C**: Fresh-start check (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`, local run against `merqo_fresh`, bug fixes + tests, cleanup)
+- [x] **Slice C**: Fresh-start check (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`, local run against `merqo_fresh`, bug fixes + tests, cleanup)
 - [ ] **Finish**: Update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for security headers, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check (`scripts\check-live.ps1`)
 
 ## Security Sweep Results (Slice A)
@@ -26,4 +26,9 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - Added backend `FinanceZeroDataIntegrationTest` (isolated empty schema `DEMO_MODE=false` across all report, CSV, and Action Center endpoints) and `FarYearEmptyReportsIntegrationTest` (`2099-01-01..2099-01-31` across existing locations & catalog).
 - Updated `HomePage`, `ReportsPage`, `ActionCenterPage`, and all 11 list screens (`LocationsPage`, `ProductsPage`, `InventoryPage`, `TransfersPage`, `SuppliersPage`, `PurchaseOrdersPage`, `OrdersPage`, `ShippingPage`, `PaymentsPage`, `SalesHistoryPage`, `UsersPage`) with next-action empty states and `Phase9ZeroData.test.tsx`.
 
-NEXT STEP: Implement Slice C (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`) and run the fresh-start verification locally against `merqo_fresh`.
+## Fresh-Start Check Results (Slice C)
+- Created `scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, and `scripts/smoke-fresh.ps1` to launch an isolated empty `merqo_fresh` PostgreSQL database with `DEMO_MODE=false` and drive the full owner -> locations -> catalog CSV import -> transfer -> staff scoping -> POS sale -> integration website order -> advance payment -> costs -> P&L/CSV/Action Center flow.
+- Caught and fixed real state-transition bug in `TransferService.approve`/`reject`/`dispatch`: `requireStatus` previously passed the current state (`REQUESTED`/`APPROVED`) instead of the target state (`APPROVED`/`REJECTED`/`DISPATCHED`) to `TransferTransitions.require`, causing `/approve`, `/reject`, and `/dispatch` to fail with `409 INVALID_TRANSITION`. Added regression suite `TransferLifecycleIntegrationTest` (`18` transfer tests passing with `TransferDomainTest`).
+- Verified `smoke-fresh.ps1` end-to-end against `merqo_fresh`: `ALL 26 FRESH-START SMOKE CHECKS PASSED.`, followed by `stop-fresh.bat -y` cleanup.
+
+NEXT STEP: Finish Phase 9-lite — update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, add read-only security-header verification to `scripts/check-live.ps1`, run full `scripts\run-tests.bat`, commit, push to `origin main`, and run `scripts\check-live.ps1` against the live deploy.

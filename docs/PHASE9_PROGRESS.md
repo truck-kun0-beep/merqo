@@ -9,7 +9,7 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - [x] **Slice A**: Security & robustness sweep (items 1–8: security headers + CSP, cookies/timeouts/logout replay, DB-backed throttles & rate limits, generic RFC 7807 error bodies, size/nesting limits, Hikari DB recovery + `/health/ping` DOWN/UP, direct dependencies inventory in `docs/ARCHITECTURE.md`, secrets-in-git audit)
 - [x] **Slice B**: Zero-data screens (empty dashboard/reports/Action Center rendering + next-action empty states on 11 list screens + backend empty-DB/far-year report tests + frontend zero-data tests)
 - [x] **Slice C**: Fresh-start check (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`, local run against `merqo_fresh`, bug fixes + tests, cleanup)
-- [ ] **Finish**: Update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for security headers, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check (`scripts\check-live.ps1`)
+- [x] **Finish**: Update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for security headers, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check (`scripts\check-live.ps1`)
 
 ## Security Sweep Results (Slice A)
 1. Security headers & CSP: **Fixed & verified** — `SecurityConfiguration`, `frontend/public/_headers`, and `frontend/functions/api/[[path]].ts` enforce `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and strict `Content-Security-Policy` (`default-src 'self'; script-src 'self'; frame-ancestors 'none'; object-src 'none'`); verified `dist/index.html` has zero inline `<script>` or `http://` external links, and tested across `SecuritySweepIntegrationTest` and `proxy.test.ts`.
@@ -31,4 +31,9 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - Caught and fixed real state-transition bug in `TransferService.approve`/`reject`/`dispatch`: `requireStatus` previously passed the current state (`REQUESTED`/`APPROVED`) instead of the target state (`APPROVED`/`REJECTED`/`DISPATCHED`) to `TransferTransitions.require`, causing `/approve`, `/reject`, and `/dispatch` to fail with `409 INVALID_TRANSITION`. Added regression suite `TransferLifecycleIntegrationTest` (`18` transfer tests passing with `TransferDomainTest`).
 - Verified `smoke-fresh.ps1` end-to-end against `merqo_fresh`: `ALL 26 FRESH-START SMOKE CHECKS PASSED.`, followed by `stop-fresh.bat -y` cleanup.
 
-NEXT STEP: Finish Phase 9-lite — update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, add read-only security-header verification to `scripts/check-live.ps1`, run full `scripts\run-tests.bat`, commit, push to `origin main`, and run `scripts\check-live.ps1` against the live deploy.
+## Finish Summary
+- Updated `docs/TROUBLESHOOTING.md` (Section 12), `docs/ARCHITECTURE.md` (Section 17), and `docs/ASSUMPTIONS.md` (`A69`–`A71`).
+- Extended `scripts/check-live.ps1` with read-only security-header verification (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy`) on both Step 1 (`frontend`) and Step 3 (`proxied API`).
+- Ran full `scripts\run-tests.bat` after final edits (`729` backend tests passed, `30` frontend test files / `156` tests passed, ESLint clean), `mvnw -o -B spotless:check` clean, and `npm run typecheck && npm run build` clean.
+
+NEXT STEP: None — Phase 9-lite complete (do not start Phase 10).

@@ -703,6 +703,15 @@ the prompts that need them arrive.
 - **Whole-body key-absence privacy (`FinanceVisibility` + `@JsonInclude(NON_NULL)`):** Restricted users receive neither zeros nor placeholders for hidden costs, COGS, shrinkage, margins, company totals, central overhead shares, capital, or employee salary rows — sensitive JSON keys are omitted completely, verified recursively across every Phase 8 endpoint with Jackson.
 - **Strategy-pattern Action Center & Dynamic Business Name:** All 15 `InsightRule` `@Component` beans plug into `ActionCenterService` behind `ActionCenterReadPort`, scoped to caller locations/permissions (`404` out-of-scope), capped at 20 items per type, and ordered `HIGH -> MEDIUM -> LOW`. `V16` fixes `settings.value_type` for `TEXT` settings so updating `business.name` updates the navigation header (`AppShell.tsx`) and customer receipts (`Receipt.tsx`, `PackingSlip.tsx`, `OrderShippingCard.tsx`) with `'Merqo'` blank fallback.
 
+---
+
+## 17. Phase 9-lite Security Hardening, Zero-Data Safety & Fresh-Start Mode
+
+- **Defence-in-depth edge & API security headers:** `SecurityConfiguration`, `frontend/public/_headers`, and `frontend/functions/api/[[path]].ts` enforce `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and `Content-Security-Policy` (`default-src 'self'; script-src 'self'; frame-ancestors 'none'; object-src 'none'`). Cookies are host-only `HttpOnly` (`SameSite=Lax`), sessions invalidate cleanly in `SPRING_SESSION`, and auth/PIN/integration throttles persist in PostgreSQL tables.
+- **Bounded input & sanitised RFC 7807 errors:** `RequestSizeLimitFilter` (`1 MB` JSON limit), `CachedBodyHttpServletRequest` (`256 KB` integration cap), and `CommonConfiguration` Jackson `StreamReadConstraints` (max depth `100`, max document `1 MB`, max string `1 MB`) protect JVM memory alongside sanitised `GlobalExceptionHandler` responses free of Java class names, SQL statements, or stack traces.
+- **Free-tier connection recovery:** `application.yml` bounds Hikari lifetimes/validation and pgJDBC socket timeouts below free-host idle cut-offs; `HealthController` executes a single-retry `SELECT 1` probe to flush stale pooled sockets and keep top-level `status`/`pong` aligned with `database.status`.
+- **Zero-data & fresh-start (`DEMO_MODE=false`) guarantees:** `FinanceDrilldownService` handles zero-location installations cleanly without false `403`s for company-wide roles, every report/CSV/Action Center endpoint handles zero rows and far-future empty date ranges without `500`/`NaN`, `TransferService` enforces accurate target-state transitions across request/approve/dispatch/receive/reject, and all 11 operational frontend list screens present action-oriented empty states. `scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, and `scripts/smoke-fresh.ps1` automate isolated empty-database verification (`merqo_fresh`).
+
 
 ---
 

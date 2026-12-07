@@ -180,6 +180,7 @@ function Invoke-Check {
     $script:Status = 0
     $script:Body = ''
     $script:SetCookies = @()
+    $script:ResponseHeaders = $null
 
     $requestHeaders = @{ 'Accept' = 'application/json, text/plain, */*' }
     foreach ($key in $Headers.Keys) {
@@ -207,6 +208,7 @@ function Invoke-Check {
         $script:Status = [int] $response.StatusCode
         $script:Body = $response.Content
         $script:SetCookies = Get-SetCookieHeaders -Response $response
+        $script:ResponseHeaders = $response.Headers
     } catch {
         # Invoke-WebRequest throws for every status above 299. The answer is
         # still in the exception, so the body is read from there.
@@ -216,6 +218,11 @@ function Invoke-Check {
                 $script:Status = [int] $exception.Response.StatusCode
             } catch {
                 $script:Status = 0
+            }
+            try {
+                $script:ResponseHeaders = $exception.Response.Headers
+            } catch {
+                $script:ResponseHeaders = $null
             }
             try {
                 $reader = New-Object System.IO.StreamReader($exception.Response.GetResponseStream())
@@ -327,6 +334,59 @@ function New-StrictSession {
     return $jar
 }
 
+function Get-HeaderValue {
+    param(
+        $Headers,
+        [string] $Name
+    )
+
+    if (-not $Headers) {
+        return ''
+    }
+    foreach ($key in $Headers.Keys) {
+        if ($key -and $key.ToString().Equals($Name, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $val = $Headers[$key]
+            if ($val -is [System.Array]) {
+                return ($val -join ', ')
+            }
+            return [string] $val
+        }
+    }
+    return ''
+}
+
+function Assert-SecurityHeaders {
+    param([string] $Label)
+
+    $nosniff = Get-HeaderValue -Headers $script:ResponseHeaders -Name 'X-Content-Type-Options'
+    if ($nosniff -eq 'nosniff') {
+        Write-Pass ($Label + ' sends X-Content-Type-Options: nosniff')
+    } else {
+        Write-Fail ($Label + ' missing X-Content-Type-Options: nosniff (got: ' + $nosniff + ')')
+    }
+
+    $referrer = Get-HeaderValue -Headers $script:ResponseHeaders -Name 'Referrer-Policy'
+    if ($referrer -match 'strict-origin-when-cross-origin') {
+        Write-Pass ($Label + ' sends Referrer-Policy: strict-origin-when-cross-origin')
+    } else {
+        Write-Fail ($Label + ' missing Referrer-Policy strict-origin-when-cross-origin (got: ' + $referrer + ')')
+    }
+
+    $frame = Get-HeaderValue -Headers $script:ResponseHeaders -Name 'X-Frame-Options'
+    if ($frame -eq 'DENY') {
+        Write-Pass ($Label + ' sends X-Frame-Options: DENY')
+    } else {
+        Write-Fail ($Label + ' missing X-Frame-Options: DENY (got: ' + $frame + ')')
+    }
+
+    $csp = Get-HeaderValue -Headers $script:ResponseHeaders -Name 'Content-Security-Policy'
+    if ($csp -match "default-src 'self'" -and $csp -match "script-src 'self'" -and $csp -match "frame-ancestors 'none'") {
+        Write-Pass ($Label + ' sends strict Content-Security-Policy')
+    } else {
+        Write-Fail ($Label + ' missing strict Content-Security-Policy (got: ' + $csp + ')')
+    }
+}
+
 Write-Head 'Merqo live check'
 Write-Output ("  Frontend : " + $FrontendUrl)
 Write-Output ("  Backend  : " + $BackendUrl)
@@ -359,6 +419,7 @@ if (-not $frontendDns) {
         } else {
             Write-Fail 'the page title is not fixed to Merqo'
         }
+        Assert-SecurityHeaders -Label 'frontend'
     } else {
         Write-Fail ('the frontend answered ' + $script:Status)
         Write-Info $script:Body
@@ -412,6 +473,7 @@ Write-Head 'Step 3 - the proxy forwards /api to the backend'
 Invoke-Check -Uri ($FrontendUrl + '/api/v1/health/ping') -Session $FrontendSession
 if ($script:Status -eq 200 -and $script:Body -match '"pong"\s*:\s*true') {
     Write-Pass 'the frontend proxy reaches the backend'
+    Assert-SecurityHeaders -Label 'proxied API'
 } elseif ($script:Status -eq 503 -and $script:Body -match 'INVALID_BACKEND_ORIGIN') {
     Write-Fail 'the Pages project has an invalid BACKEND_ORIGIN'
     Write-Info 'Set BACKEND_ORIGIN to a bare https:// origin (no trailing slash) in Cloudflare Pages, then trigger a new deploy.'

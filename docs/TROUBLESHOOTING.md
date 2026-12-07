@@ -449,3 +449,25 @@ By design (`FinanceVisibility`):
 ### Custom Business Name missing in header after editing Settings
 
 Ensure the latest Flyway migration (`V16__fix_settings_text_value_type.sql`) has been applied so `business.name` allows arbitrary shop names instead of integer-typed defaults (`"Merqo"` fallback is shown when blank).
+
+---
+
+## 12. Database Connection Recovery & Security Hardening (Phase 9-lite)
+
+### `/api/v1/health/ping` reports `503` (`DOWN`) after free-tier PostgreSQL idle sleep
+
+Free-tier PostgreSQL hosts (e.g. Supabase) close idle TCP connections between requests. Merqo configures HikariCP (`maxLifetime: 240000`, `keepaliveTime: 60000`, `connectionTimeout: 5000`, `validationTimeout: 2000`) plus pgJDBC `connectTimeout=5`, `socketTimeout=15`, and `tcpKeepAlive=true`, and `HealthController.ping()` retries the lightweight `SELECT 1` probe once to evict a stale socket before reporting `DOWN`. If `/api/v1/health/ping` still returns `503`, wait 30–60 seconds for the database instance to wake and retry. Never bypass or weaken the health probe.
+
+### CSP violation or missing security header behind Cloudflare Pages
+
+`SecurityConfiguration` sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and `Content-Security-Policy` on backend responses, while `frontend/public/_headers` (for static assets) and `frontend/functions/api/[[path]].ts` (for proxied `/api/*` calls) enforce the same headers at the Cloudflare Pages edge. If a browser reports blocked inline scripts or styles:
+- Confirm `frontend/dist/index.html` contains zero inline `<script>` tags (`style-src 'self' 'unsafe-inline'` is retained only for print components).
+- Verify `scripts/check-live.ps1` passes the Step 1 (`frontend`) and Step 3 (`proxied API`) header assertions.
+
+### `413 PAYLOAD_TOO_LARGE` or `400 BAD_REQUEST` on deep/large JSON payloads
+
+`RequestSizeLimitFilter` rejects non-multipart bodies over **1 MB** (`413`), `/integration/**` raw-body verification caps payloads at **256 KB** (`413`), and Jackson `StreamReadConstraints` caps JSON nesting depth at **100**, document length at **1 MB**, and string length at **1 MB** (`400 BAD_REQUEST` with no Java class names or stack trace in RFC 7807 `ProblemDetail`). For large catalog uploads, use multipart CSV import (`/api/v1/imports/catalog`, `1 MB` cap).
+
+### Fresh local run against an empty database (`DEMO_MODE=false`)
+
+Use `scripts\start-fresh.bat` (creates empty PostgreSQL `merqo_fresh`, starts backend with `DEMO_MODE=false`), `powershell -ExecutionPolicy Bypass -File scripts\smoke-fresh.ps1` (verifies onboarding, locations, CSV catalog import, stock transfer, branch-scoped POS sale, signed website order, advance payment, costs, and P&L reports end to end), and `scripts\stop-fresh.bat` (stops port `8080` and drops `merqo_fresh`).

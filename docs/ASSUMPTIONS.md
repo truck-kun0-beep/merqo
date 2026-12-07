@@ -825,3 +825,27 @@ scripts now report the same thing about the same deployment.
 **Decision:** `DemoFinanceContributor` (`DEMO_MODE=true`) back-dates ~60 days of POS sales (~125 total), online orders across `WH` and `DM`/`MP`/`UT` branches (~51 total), 4 months of cost schedules/entries (with rent change, unconfirmed current month, `CUSTOM_PERCENT` -> `EQUAL` allocation, and 2 capital entries), plus stock adjustments without mutating Phase 2 `variant_cost_history` rows. Dedicated clearance (`CL-900-BELT`), slow-archive (`AR-800-SCARF`), and low-stock (`SK-700-BLK`) demo variants satisfy `BELOW_COST_PRICE`, `DEAD_STOCK`, and `RESTOCK_NOW` so existing Phase 2–7 procurement/catalog cost assertions stay completely untouched.
 
 **Reason:** lets reviewers inspect realistic multi-month charts and all 15 Action Center alerts out of the box without interfering with automated regression tests.
+
+---
+
+## A69 - Content Security Policy Retains `'unsafe-inline'` for Styles Only
+
+**Decision:** Backend (`SecurityConfiguration`), Cloudflare Pages static `_headers`, and the Pages API proxy enforce `script-src 'self'`, `object-src 'none'`, and `frame-ancestors 'none'` while keeping `style-src 'self' 'unsafe-inline'` and `img-src 'self' data: blob:` so Tailwind utility/print styling and barcode/logo SVG rendering continue functioning without inline script execution (`dist/index.html` contains zero inline `<script>` tags).
+
+**Reason:** delivers strong XSS and clickjacking protection on single-origin Cloudflare Pages deployments without breaking thermal receipt printing or barcode rendering.
+
+---
+
+## A70 - Request Payload, JSON Nesting & String Size Caps
+
+**Decision:** Non-multipart JSON requests are bounded to **1 MB** (`RequestSizeLimitFilter`, returning `413 PAYLOAD_TOO_LARGE`), signed `/integration/**` raw requests are capped at **256 KB** (`CachedBodyHttpServletRequest`), multipart uploads are capped at **1 MB**, and Jackson `StreamReadConstraints` limits JSON depth to **100** levels and document/string lengths to **1 MB** (`400 BAD_REQUEST`).
+
+**Reason:** bounds heap allocation against malformed deep/oversized payloads on 512 MB hosts far above any legitimate Merqo business document or catalog CSV batch.
+
+---
+
+## A71 - Free-Tier Hikari Recovery Timeouts & Fresh-Start (`DEMO_MODE=false`) Baseline
+
+**Decision:** HikariCP (`maxLifetime: 240s`, `keepaliveTime: 60s`, `connectionTimeout: 5s`, `validationTimeout: 2s`, `maximumPoolSize: 5`) and pgJDBC (`connectTimeout=5s`, `socketTimeout=15s`, `tcpKeepAlive=true`) expire and probe sockets conservatively inside free-tier host timeouts, paired with a single retry in `HealthController.ping()` (`GET /api/v1/health/ping`). Fresh installations (`DEMO_MODE=false`) seed only `owner` (with forced initial password change), cost categories, and default settings with zero sample locations or catalog rows, verified locally via `scripts/start-fresh.bat` + `scripts/smoke-fresh.ps1`.
+
+**Reason:** keeps connection pools resilient across idle PostgreSQL pauses while proving a clean non-demo onboarding path without introducing a separate setup-token wizard or Getting Started module.

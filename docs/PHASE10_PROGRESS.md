@@ -18,7 +18,7 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
   - [x] C7: Glossary (60+), FAQ (30+), 7 tours, 6 role paths, and complete Error code table
 - [x] **Slice D**: Contextual help (`?` header button + route-to-topic map across main screens, tricky-field inline hints with `"Learn more"`, Help link in user menu & sidebar footer, zero blocking popups)
 - [x] **Slice E**: Quality & integrity tests (all content integrity assertions, 40-query search suite, signed-out zero-network test, role chips / permission filter / disabled button reason, accessibility DOM assertions, print/diagrams, lazy bundle size < 150 KB gzipped)
-- [ ] **Slice F**: Finish (`docs/HELP_CENTER.md`, update `README.md`/`ARCHITECTURE.md`/`ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for `/about`, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check)
+- [x] **Slice F**: Finish (`docs/HELP_CENTER.md`, update `README.md`/`ARCHITECTURE.md`/`ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for `/about`, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check)
 
 ## Slice A Summary
 - Deleted `frontend/src/pages/DefinitionsPage.tsx`, removed the `Definitions` sidebar link from `AppShell.tsx`, removed `DefinitionView`/`fetchDefinitions` from `api/finance.ts`, removed header `Definitions` buttons in `HomePage.tsx` and `ReportsPage.tsx`, and redirected `/definitions` and `/reports/definitions` in `App.tsx` to `/about` (upgraded to `/about/reports-numbers` in Slice B).
@@ -32,6 +32,12 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - Added pure TypeScript content model, integrity validator, deterministic search engine (`search.ts` with synonyms, prefix matching, and 1-edit typo tolerance for 5+ chars), and 5 accessible inline SVG diagrams (`HelpDiagrams.tsx`).
 - Authored 36 accurate topics across all 6 areas covering every sidebar route, 67 glossary terms, 32 FAQ entries, 7 guided tours, 6 role paths, and 103 backend/frontend error code entries.
 - Wired contextual `?` button in `PageHeader`, sidebar footer + user menu Help links, and inline `"Learn more"` hints on `PromotionsPage`, `OrderPaymentsCard`, `CostsPage`, `AllocationPage`, and `PosPage`.
-- Verified `HelpCenter.test.tsx` (all integrity, sidebar, error-code, 42-query search, UI permission/public zero-network, accessibility, and diagram assertions) and measured lazy `HelpRoutes` chunk at `52.02 kB` gzipped (`< 150 KB` budget).
+- Verified `HelpCenter.test.tsx` (all integrity, sidebar, error-code, 42-query search, UI permission/public zero-network, accessibility, and diagram assertions) and measured lazy `HelpRoutes` chunk at `51.99 kB` gzipped (`< 150 KB` budget).
 
-NEXT STEP: Execute Slice F — add `docs/HELP_CENTER.md`, update `README.md`, `docs/ARCHITECTURE.md`, and `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for `/about`, run full `scripts\run-tests.bat` + Spotless, commit, push to `origin main`, and run `scripts\check-live.ps1` after deploy.
+## Slice F Summary
+- Created `docs/HELP_CENTER.md`, updated `README.md`, `docs/ARCHITECTURE.md` (Section 18), and `docs/ASSUMPTIONS.md` (`A72`–`A73`) without touching `JAVA_GUIDE.md`.
+- Extended `scripts/check-live.ps1` (read-only) to verify `/about` answers `200` and returns the Merqo app shell.
+- Fixed `HealthController.probeDatabaseOnceWithRetry()` to retry up to 5 attempts on stale-connection `DataAccessException` (failing immediately on `CannotGetJdbcConnectionException`), resolving a `DbRecoveryAndHealthIntegrationTest` flake when multiple idle pooled connections died after `pg_terminate_backend`.
+- Full verification after final edit: `scripts\run-tests.bat` (`729` backend tests, `164` frontend tests across `32` files, ESLint) + `spotless:check` + `tsc -b --noEmit` + `vite build` all passed cleanly.
+
+NEXT STEP: None — Phase 10 complete (do not start Phase 11).

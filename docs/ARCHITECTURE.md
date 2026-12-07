@@ -712,6 +712,14 @@ the prompts that need them arrive.
 - **Free-tier connection recovery:** `application.yml` bounds Hikari lifetimes/validation and pgJDBC socket timeouts below free-host idle cut-offs; `HealthController` executes a single-retry `SELECT 1` probe to flush stale pooled sockets and keep top-level `status`/`pong` aligned with `database.status`.
 - **Zero-data & fresh-start (`DEMO_MODE=false`) guarantees:** `FinanceDrilldownService` handles zero-location installations cleanly without false `403`s for company-wide roles, every report/CSV/Action Center endpoint handles zero rows and far-future empty date ranges without `500`/`NaN`, `TransferService` enforces accurate target-state transitions across request/approve/dispatch/receive/reject, and all 11 operational frontend list screens present action-oriented empty states. `scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, and `scripts/smoke-fresh.ps1` automate isolated empty-database verification (`merqo_fresh`).
 
+---
+
+## 18. Phase 10 Built-in Help Center (`/about/*`) & Removal of Definitions Page
+
+- **Removal of `/reports/definitions` and `DefinitionsPage.tsx`:** Removed `GET /api/v1/reports/definitions`, `DefinitionView`, `DefinitionsPage.tsx`, and the sidebar `Definitions` item (`docs/DEFINITIONS.md` remains preserved). Added explicit `NoResourceFoundException` -> `404 NOT_FOUND` mapping in `GlobalExceptionHandler`. Dashboard KPI `?` popovers use static plain-language sentences linking to `/about/reports-numbers`; `/definitions` and `/reports/definitions` redirect to `/about/reports-numbers`.
+- **Lazy-loaded zero-dependency Help center (`frontend/src/help/` & `pages/help/`):** Mounted via `React.lazy` at `/about/*` (~52 KB gzipped chunk), running inside `AppShell` when signed in and `PublicHelpShell` when signed out (zero API calls, zero business name/user leakage, accessible from `"How Merqo works"` on `LoginPage`).
+- **Typed content, deterministic search & integrity tests:** Covers all 36 topics across 6 areas, 5 accessible inline SVG diagrams, 67 glossary terms, 32 FAQs, 7 guided tours, 6 role start-here paths, and 103 error-code explanations, plus contextual `?` buttons in `PageHeader` (`routeMap.ts`) and inline `"Learn more"` hints on complex fields (`HelpHint`). Enforced by `validateHelpCatalog` and `HelpCenter.test.tsx`.
+
 
 ---
 

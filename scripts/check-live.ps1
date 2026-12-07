@@ -420,6 +420,13 @@ if (-not $frontendDns) {
             Write-Fail 'the page title is not fixed to Merqo'
         }
         Assert-SecurityHeaders -Label 'frontend'
+
+        Invoke-Check -Uri ($FrontendUrl + '/about') -Session $FrontendSession
+        if ($script:Status -eq 200 -and $script:Body -match '<div id="root">' -and $script:Body -match '<title>Merqo</title>') {
+            Write-Pass 'the frontend /about route answers 200 and returns the app shell'
+        } else {
+            Write-Fail ('the frontend /about route check failed (status ' + $script:Status + ')')
+        }
     } else {
         Write-Fail ('the frontend answered ' + $script:Status)
         Write-Info $script:Body

@@ -8,6 +8,8 @@ import java.util.Map;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -98,15 +100,24 @@ public class HealthController {
         return database;
     }
 
+    private static final int MAX_STALE_PROBE_ATTEMPTS = 5;
+
     /**
-     * Retries once if a pooled socket died server-side (e.g. Supabase idle pause) so Hikari evicts
-     * the broken connection and verifies a fresh one on the same health probe.
+     * Retries when a pooled socket died server-side inside Hikari's validation bypass window so
+     * Hikari evicts all stale pooled connections (up to pool max size) and verifies a fresh one on
+     * the same health probe. Connection acquisition failures fail immediately without retrying.
      */
     private Integer probeDatabaseOnceWithRetry() {
-        try {
-            return jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-        } catch (RuntimeException firstFailure) {
-            return jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+        DataAccessException lastFailure = null;
+        for (int attempt = 0; attempt < MAX_STALE_PROBE_ATTEMPTS; attempt++) {
+            try {
+                return jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+            } catch (CannotGetJdbcConnectionException connectionFailure) {
+                throw connectionFailure;
+            } catch (DataAccessException queryFailure) {
+                lastFailure = queryFailure;
+            }
         }
+        throw lastFailure;
     }
 }

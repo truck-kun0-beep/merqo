@@ -849,3 +849,19 @@ scripts now report the same thing about the same deployment.
 **Decision:** HikariCP (`maxLifetime: 240s`, `keepaliveTime: 60s`, `connectionTimeout: 5s`, `validationTimeout: 2s`, `maximumPoolSize: 5`) and pgJDBC (`connectTimeout=5s`, `socketTimeout=15s`, `tcpKeepAlive=true`) expire and probe sockets conservatively inside free-tier host timeouts, paired with a single retry in `HealthController.ping()` (`GET /api/v1/health/ping`). Fresh installations (`DEMO_MODE=false`) seed only `owner` (with forced initial password change), cost categories, and default settings with zero sample locations or catalog rows, verified locally via `scripts/start-fresh.bat` + `scripts/smoke-fresh.ps1`.
 
 **Reason:** keeps connection pools resilient across idle PostgreSQL pauses while proving a clean non-demo onboarding path without introducing a separate setup-token wizard or Getting Started module.
+
+---
+
+## A72 - Static Lazy-Loaded TypeScript Help Center Over External Docs / CMS
+
+**Decision:** Built the Help center (`/about/*`) as lazy-loaded TypeScript data, pure-TS search (`HelpSearchIndex` with synonyms, prefixes, and 1-edit typo matching on words >= 5 chars), and inline React SVG diagrams in `frontend/src/help/` without adding any markdown renderer, search dependency, or CMS backend endpoints. Public signed-out visits use `PublicHelpShell` and perform zero network requests; signed-in visits reuse `AppShell` to power `"Only things I can do"` filtering and permission-aware `"Open this screen"` links.
+
+**Reason:** guarantees zero broken links or drift against real routes/permissions via Vitest build-time validation (`validateHelpCatalog`), preserves free-tier bundle budgets (~52 KB gzipped chunk), and keeps signed-out browsing completely private.
+
+---
+
+## A73 - Help Content Excludes Unbuilt Phase 9 Optional Screens
+
+**Decision:** Per Phase 10 Step 0 scope accuracy rules, help topics omit unbuilt features (public web setup token wizard, Getting started checklist page, full-database owner data export page, and Hardware check page), documenting owner bootstrap accurately via `INITIAL_OWNER_*` environment variables and CSV downloads via **Reports**.
+
+**Reason:** ensures every sentence in `/about` accurately describes the real running Merqo application without misleading operators or reviewers.

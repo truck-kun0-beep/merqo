@@ -34,6 +34,7 @@ may do it is decided by the backend, never by the browser.
 | Screens: people, one account, permission templates, locations, audit, settings | Done |
 | Default deny: a test proves that no endpoint is open by accident | Done |
 | Business features (catalog, POS, orders, couriers, procurement, finance) | Implemented iteratively across phases |
+| Built-in Help center (`/about/*`) with public guide, offline search, SVG diagrams & contextual `?` help | Done |
 
 ---
 
@@ -49,6 +50,7 @@ may do it is decided by the backend, never by the browser.
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Every decision taken where the brief left room |
 | [docs/INTEGRATION_API.md](docs/INTEGRATION_API.md) | The website integration API, later prompts |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | What to do when something does not work |
+| [docs/HELP_CENTER.md](docs/HELP_CENTER.md) | Built-in Help center (`/about`), content rules, and search integrity tests |
 
 ---
 

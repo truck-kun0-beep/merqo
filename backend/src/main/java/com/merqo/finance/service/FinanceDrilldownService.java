@@ -382,8 +382,10 @@ public class FinanceDrilldownService {
                         "You do not have permission to view branch performance.");
             }
             targetIds = Set.of(locationId);
+        } else if (visibility.canSeeCompany()) {
+            targetIds = allIds;
         } else {
-            targetIds = visibility.canSeeCompany() ? allIds : visibility.salesLocations(allIds);
+            targetIds = visibility.salesLocations(allIds);
             if (targetIds.isEmpty()) {
                 throw new ForbiddenException(
                         ErrorCodes.FORBIDDEN,
@@ -799,7 +801,10 @@ public class FinanceDrilldownService {
                 context.isOwner() || context.can(Permission.COD_SETTLEMENT_MANAGE)
                         ? new LinkedHashSet<>(locationRepository.findAllIds())
                         : context.visibleLocationIds(Permission.PAYMENT_VIEW);
-        boolean canSeeCourier = !paymentLocs.isEmpty();
+        boolean canSeeCourier =
+                context.isOwner()
+                        || context.can(Permission.COD_SETTLEMENT_MANAGE)
+                        || !paymentLocs.isEmpty();
 
         if (!canSeeSuppliers && !canSeeCourier) {
             throw new ForbiddenException(

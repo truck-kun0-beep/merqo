@@ -363,7 +363,38 @@ export default function ProductsPage() {
                     getRowKey={(p) => p.id}
                     isLoading={productsQuery.isPending}
                     emptyTitle="No products found"
-                    emptyDescription="Try clearing your filters or add a new product."
+                    emptyDescription={
+                      appliedSearch || categoryId || brandId || activeOnly
+                        ? 'Try clearing your search or category/brand filters.'
+                        : 'Add your first product or import a catalog CSV to start selling.'
+                    }
+                    emptyAction={
+                      appliedSearch || categoryId || brandId || activeOnly ? (
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setSearch('')
+                            setAppliedSearch('')
+                            setCategoryId('')
+                            setBrandId('')
+                            setActiveOnly(false)
+                            setPage(0)
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      ) : canCreate ? (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button onClick={() => setCreateOpen(true)}>Add first product</Button>
+                          <Link
+                            to="/catalog/import"
+                            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                          >
+                            CSV import
+                          </Link>
+                        </div>
+                      ) : undefined
+                    }
                     pagination={
                       productsQuery.data
                         ? {

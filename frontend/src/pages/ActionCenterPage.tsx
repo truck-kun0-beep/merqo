@@ -147,10 +147,38 @@ export default function ActionCenterPage() {
           onRetry={() => void actionCenterQuery.refetch()}
         />
       ) : !actionCenterQuery.data || actionCenterQuery.data.items.length === 0 ? (
-        <EmptyState
-          title="No alerts match your filters"
-          description="Try selecting All alert types or All severities."
-        />
+        typeFilter || severityFilter || locationId ? (
+          <EmptyState
+            title="No alerts match your filters"
+            description="Try selecting All alert types, All severities, or clearing filters."
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter('')
+                  setSeverityFilter('')
+                  setLocationId('')
+                }}
+                className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="All clear"
+            description="No active alerts yet. Alerts appear automatically as sales, stock movements, and orders occur."
+            action={
+              <Link
+                to="/"
+                className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Back to Overview
+              </Link>
+            }
+          />
+        )
       ) : (
         <div className="space-y-3">
           {actionCenterQuery.data.items.map((item, idx) => (

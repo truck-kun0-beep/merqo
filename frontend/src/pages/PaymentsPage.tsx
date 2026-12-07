@@ -418,8 +418,38 @@ function HistoryTab() {
             rows={historyQuery.data?.items ?? []}
             getRowKey={(row, idx) => `${row.type}-${row.documentNumber}-${idx}`}
             isLoading={historyQuery.isPending}
-            emptyTitle="No matching payments"
-            emptyDescription="Try clearing filters or broadening the date range."
+            emptyTitle="No payment history yet"
+            emptyDescription={
+              q || type || method || status || locationId || fromDate || toDate
+                ? 'Try clearing filters or broadening the date range.'
+                : 'Completed POS sales, verified order payments, and COD settlements appear here.'
+            }
+            emptyAction={
+              q || type || method || status || locationId || fromDate || toDate ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQ('')
+                    setType('')
+                    setMethod('')
+                    setStatus('')
+                    setLocationId('')
+                    setFromDate('')
+                    setToDate('')
+                    setPage(0)
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : (
+                <Link
+                  to="/pos"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                >
+                  Open Point of sale
+                </Link>
+              )
+            }
             pagination={
               historyQuery.data
                 ? {
@@ -533,6 +563,14 @@ function PendingVerifyTab() {
         <EmptyState
           title="No payments waiting verification"
           description="All recorded advances and website claims have been decided."
+          action={
+            <Link
+              to="/orders"
+              className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              Open Online orders
+            </Link>
+          }
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -933,6 +971,14 @@ function RefundsTab() {
           <EmptyState
             title="No refund requests"
             description="Refund requests submitted from orders or Refunds due appear here."
+            action={
+              <Link
+                to="/orders"
+                className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Open Online orders
+              </Link>
+            }
           />
         )}
       </section>
@@ -1267,6 +1313,14 @@ function CodTab() {
             <EmptyState
               title="No outstanding COD balances"
               description="All delivered/shipped COD orders are collected and settled."
+              action={
+                <Link
+                  to="/shipping"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                >
+                  Open Shipping
+                </Link>
+              }
             />
           </div>
         ) : (

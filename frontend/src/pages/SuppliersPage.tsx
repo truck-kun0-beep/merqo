@@ -234,7 +234,28 @@ export default function SuppliersPage() {
           getRowKey={(s) => s.id}
           isLoading={suppliersQuery.isPending}
           emptyTitle="No suppliers found"
-          emptyDescription="Try clearing your filters or create a new supplier."
+          emptyDescription={
+            appliedSearch || categoryId || activeFilter !== 'active'
+              ? 'Try clearing search or category/status filters.'
+              : 'Add a supplier so you can create purchase orders and track payables.'
+          }
+          emptyAction={
+            appliedSearch || categoryId || activeFilter !== 'active' ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch('')
+                  setAppliedSearch('')
+                  setCategoryId('')
+                  setActiveFilter('active')
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : canManage ? (
+              <Button onClick={() => setCreateOpen(true)}>Add supplier</Button>
+            ) : undefined
+          }
         />
       )}
 

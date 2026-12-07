@@ -645,10 +645,42 @@ export default function HomePage() {
               {Number(overview.kpis.netSales.current) === 0 &&
               overview.kpis.posSalesCount === 0 &&
               overview.kpis.onlineOrdersShippedCount === 0 ? (
-                <EmptyState
-                  title="No sales activity in this range"
-                  description="Try choosing Last 30 days or Last month to view historical POS and delivered online sales."
-                />
+                scopedLocations.length === 0 && isOwner ? (
+                  <EmptyState
+                    title="No locations or sales yet"
+                    description="Create a warehouse and branch in Locations, then import or add products to start selling."
+                    action={
+                      <Link
+                        to="/locations"
+                        className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                      >
+                        Go to Locations
+                      </Link>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    title="No sales yet"
+                    description="No sales yet. Open a cash session in Point of sale to make the first sale, or choose another period."
+                    action={
+                      can('POS_SELL') || can('POS_CASH_SESSION') || isOwner ? (
+                        <Link
+                          to="/pos"
+                          className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                        >
+                          Open Point of sale
+                        </Link>
+                      ) : can('ORDER_VIEW') ? (
+                        <Link
+                          to="/orders"
+                          className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                        >
+                          Open Online orders
+                        </Link>
+                      ) : undefined
+                    }
+                  />
+                )
               ) : null}
 
               {/* Zero-dependency SVG Sales & Profit Trend Chart */}
@@ -862,7 +894,17 @@ export default function HomePage() {
                 branchesQuery.data.branches.length === 0 ? (
                 <EmptyState
                   title="No branches in this range"
-                  description="Adjust the date range or location scope to compare active locations."
+                  description="Add a branch or adjust the date range and location scope to compare active locations."
+                  action={
+                    isOwner ? (
+                      <Link
+                        to="/locations"
+                        className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                      >
+                        Manage locations
+                      </Link>
+                    ) : undefined
+                  }
                 />
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -995,6 +1037,16 @@ export default function HomePage() {
                 <EmptyState
                   title="No product sales in this range"
                   description="Product performance appears here once POS sales or delivered online orders exist in range."
+                  action={
+                    can('PRODUCT_CREATE') || isOwner ? (
+                      <Link
+                        to="/catalog"
+                        className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                      >
+                        Go to Catalog
+                      </Link>
+                    ) : undefined
+                  }
                 />
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">

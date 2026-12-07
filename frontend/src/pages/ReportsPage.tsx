@@ -520,7 +520,15 @@ export default function ReportsPage() {
           ) : !productsQuery.data || productsQuery.data.products.length === 0 ? (
             <EmptyState
               title="No matching product rows"
-              description="Try adjusting the date range or search query."
+              description="Open Point of sale to record sales, or adjust the date range and search query."
+              action={
+                <Link
+                  to="/pos"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                >
+                  Open Point of sale
+                </Link>
+              }
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -586,7 +594,20 @@ export default function ReportsPage() {
         ) : branchesQuery.isError ? (
           <ErrorState title="Could not load branch comparison." error={branchesQuery.error} />
         ) : !branchesQuery.data || branchesQuery.data.branches.length === 0 ? (
-          <EmptyState title="No branches in range" description="Adjust filters to compare branches." />
+          <EmptyState
+            title="No branches in range"
+            description="Create a branch or adjust filters to compare branches."
+            action={
+              isOwner ? (
+                <Link
+                  to="/locations"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                >
+                  Manage locations
+                </Link>
+              ) : undefined
+            }
+          />
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -668,7 +689,18 @@ export default function ReportsPage() {
         ) : staffQuery.isError ? (
           <ErrorState title="Could not load staff report." error={staffQuery.error} />
         ) : !staffQuery.data || staffQuery.data.staff.length === 0 ? (
-          <EmptyState title="No staff activity" description="No recorded sales or order actions in this period." />
+          <EmptyState
+            title="No staff activity"
+            description="No recorded sales or order actions in this period."
+            action={
+              <Link
+                to="/pos"
+                className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Open Point of sale
+              </Link>
+            }
+          />
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -796,6 +828,19 @@ export default function ReportsPage() {
                   </tbody>
                 </table>
               </div>
+            ) : stockQuery.data.onHandUnits === 0 && stockQuery.data.byLocation.length === 0 ? (
+              <EmptyState
+                title="No stock on hand yet"
+                description="Add a location and import products or receive a purchase order to track stock valuation."
+                action={
+                  <Link
+                    to="/inventory"
+                    className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+                  >
+                    Open Inventory
+                  </Link>
+                }
+              />
             ) : (
               <EmptyState
                 title="No dead or overstocked SKUs"

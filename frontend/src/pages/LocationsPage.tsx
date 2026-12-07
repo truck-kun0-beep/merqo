@@ -106,8 +106,15 @@ export default function LocationsPage() {
 
       {query.isSuccess && locations.length === 0 ? (
         <EmptyState
-          title="No locations assigned"
-          description="No location is assigned to your account yet. Ask the owner to assign you to a branch."
+          title={isOwner ? 'No locations yet' : 'No locations assigned'}
+          description={
+            isOwner
+              ? 'Add a warehouse for online fulfillment and at least one branch to start operating.'
+              : 'No location is assigned to your account yet. Ask the owner to assign you to a branch.'
+          }
+          action={
+            isOwner ? <Button onClick={() => setCreateOpen(true)}>Add a location</Button> : undefined
+          }
         />
       ) : null}
 

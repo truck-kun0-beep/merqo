@@ -149,7 +149,23 @@ export default function TransfersPage() {
           getRowKey={(t) => t.id}
           isLoading={transfersQuery.isPending}
           emptyTitle="No transfers found"
-          emptyDescription="Request a transfer to move stock between locations."
+          emptyDescription="Request a transfer to move stock between your warehouse and branches."
+          emptyAction={
+            statusFilter ? (
+              <Button variant="outline" onClick={() => setStatusFilter('')}>
+                Show all statuses
+              </Button>
+            ) : requestableDestinations.length > 0 ? (
+              <Button onClick={() => setRequestOpen(true)}>Request transfer</Button>
+            ) : (
+              <Link
+                to="/inventory"
+                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Open Inventory
+              </Link>
+            )
+          }
         />
       )}
 

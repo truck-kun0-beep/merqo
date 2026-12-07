@@ -7,7 +7,7 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 ## Slices
 - [x] **Step 0**: Housekeeping (`git status`, `git log --oneline -5`, PostgreSQL on 5432, verify Phase 8B committed/pushed in `docs/PHASE8B_PROGRESS.md`, baseline `scripts\run-tests.bat`)
 - [x] **Slice A**: Security & robustness sweep (items 1–8: security headers + CSP, cookies/timeouts/logout replay, DB-backed throttles & rate limits, generic RFC 7807 error bodies, size/nesting limits, Hikari DB recovery + `/health/ping` DOWN/UP, direct dependencies inventory in `docs/ARCHITECTURE.md`, secrets-in-git audit)
-- [ ] **Slice B**: Zero-data screens (empty dashboard/reports/Action Center rendering + next-action empty states on 11 list screens + backend empty-DB/far-year report tests + frontend zero-data tests)
+- [x] **Slice B**: Zero-data screens (empty dashboard/reports/Action Center rendering + next-action empty states on 11 list screens + backend empty-DB/far-year report tests + frontend zero-data tests)
 - [ ] **Slice C**: Fresh-start check (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`, local run against `merqo_fresh`, bug fixes + tests, cleanup)
 - [ ] **Finish**: Update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for security headers, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check (`scripts\check-live.ps1`)
 
@@ -21,4 +21,9 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 7. Dependencies inventory & EOL check: **Documented limit** — direct backend (`mvnw dependency:list -DexcludeTransitive=true`) and frontend (`package.json`) dependency versions recorded in `docs/ARCHITECTURE.md`; runtime stacks are current LTS/active (Java 21, Spring Boot 4.1.3, React 19.3.1, Vite 8.3.8), online CVE/EOL feeds not queried in offline environment.
 8. Secrets in git & `.env.example` check: **OK** — `git ls-files` contains zero `.env` or secret/key files; `.env.example` holds placeholder values only and `SecretsNeverLeakIntegrationTest` passes.
 
-NEXT STEP: Implement Slice B (zero-data screens backend report verification/tests + frontend empty/zero-data states and tests).
+## Zero-Data Sweep Results (Slice B)
+- Fixed zero-location fresh-database visibility guards in `FinanceDrilldownService` (`getBranches` returns empty list instead of 403 for company-wide roles when zero locations exist; `getDebts` includes empty `courierReceivables` for owner/`COD_SETTLEMENT_MANAGE` with zero locations) and aligned `gross_margin_percent` definition text with `ProfitCalculator` (`null` when Net Sales = 0).
+- Added backend `FinanceZeroDataIntegrationTest` (isolated empty schema `DEMO_MODE=false` across all report, CSV, and Action Center endpoints) and `FarYearEmptyReportsIntegrationTest` (`2099-01-01..2099-01-31` across existing locations & catalog).
+- Updated `HomePage`, `ReportsPage`, `ActionCenterPage`, and all 11 list screens (`LocationsPage`, `ProductsPage`, `InventoryPage`, `TransfersPage`, `SuppliersPage`, `PurchaseOrdersPage`, `OrdersPage`, `ShippingPage`, `PaymentsPage`, `SalesHistoryPage`, `UsersPage`) with next-action empty states and `Phase9ZeroData.test.tsx`.
+
+NEXT STEP: Implement Slice C (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`) and run the fresh-start verification locally against `merqo_fresh`.

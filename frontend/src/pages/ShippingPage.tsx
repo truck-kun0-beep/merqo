@@ -328,6 +328,14 @@ function ReadyQueueTab({ canBook }: { canBook: boolean }) {
               ? 'Confirmed orders appear here once marked ready to ship.'
               : 'No confirmed orders awaiting dispatch preparation.'
           }
+          action={
+            <Link
+              to="/orders"
+              className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+            >
+              Open Online orders
+            </Link>
+          }
         />
       ) : (
         <>
@@ -591,8 +599,35 @@ function ShipmentGroupTab({
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="No parcels match these filters"
-          description="Try clearing date, courier, or consignment filters."
+          title="No shipments in this tab"
+          description="Book parcels from Confirmed / Ready orders or adjust filters."
+          action={
+            courier || orderNumber || consignmentId || phone || staleOnly || fromDate || toDate ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCourier('')
+                  setOrderNumber('')
+                  setConsignmentId('')
+                  setPhone('')
+                  setStaleOnly(false)
+                  setFromDate('')
+                  setToDate('')
+                  setPage(0)
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Link
+                to="/orders"
+                className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Open Online orders
+              </Link>
+            )
+          }
         />
       ) : (
         <>

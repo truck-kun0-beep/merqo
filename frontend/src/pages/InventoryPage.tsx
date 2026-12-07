@@ -331,8 +331,37 @@ export default function InventoryPage() {
           rows={stockRows}
           getRowKey={(r) => `${r.locationId}-${r.variantId}`}
           isLoading={stockQuery.isPending}
-          emptyTitle="No stock rows match"
-          emptyDescription="Adjust filters or choose a different location."
+          emptyTitle="No stock balances yet"
+          emptyDescription={
+            locationId || appliedSearch || lowStockOnly || includeInactive
+              ? 'Try clearing filters or choosing another location.'
+              : 'Import products with opening stock, receive a purchase order, or record a stock adjustment.'
+          }
+          emptyAction={
+            locationId || appliedSearch || lowStockOnly || includeInactive ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setLocationId('')
+                  setSearch('')
+                  setAppliedSearch('')
+                  setLowStockOnly(false)
+                  setIncludeInactive(false)
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : can('PRODUCT_CREATE') ? (
+              <Link
+                to="/catalog/import"
+                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Import opening stock
+              </Link>
+            ) : adjustableLocations.length > 0 ? (
+              <Button onClick={() => setAdjustOpen(true)}>Adjust stock</Button>
+            ) : undefined
+          }
         />
       )}
 

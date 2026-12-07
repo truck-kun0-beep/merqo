@@ -543,7 +543,7 @@ public class FinanceReportService {
                 new DefinitionView(
                         "gross_margin_percent",
                         "Gross Margin %",
-                        "(Gross Profit / (Net Sales + Delivery Income)) * 100 (0.00 when total revenue <= 0).",
+                        "(Gross Profit / Net Sales) * 100 (null when Net Sales = 0).",
                         "Derived dynamically.",
                         "Percentage rounded to 2 decimal places."),
                 new DefinitionView(

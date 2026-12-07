@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchLocations } from '../api/business'
 import {
@@ -274,8 +275,35 @@ export default function SalesHistoryPage() {
           rows={salesQuery.data?.items ?? []}
           getRowKey={(s) => s.id}
           isLoading={salesQuery.isPending}
-          emptyTitle="No sales found"
-          emptyDescription="Try clearing the date range or receipt search."
+          emptyTitle="No sales yet"
+          emptyDescription={
+            fromDate || toDate || appliedSearch
+              ? 'Try clearing the date range or receipt search.'
+              : 'Open a cash session in Point of sale to record the first sale.'
+          }
+          emptyAction={
+            fromDate || toDate || appliedSearch ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFromDate('')
+                  setToDate('')
+                  setSearch('')
+                  setAppliedSearch('')
+                  setPage(0)
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <Link
+                to="/pos"
+                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                Open Point of sale
+              </Link>
+            )
+          }
           pagination={
             salesQuery.data
               ? {

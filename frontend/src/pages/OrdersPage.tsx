@@ -369,8 +369,45 @@ export default function OrdersPage() {
             rows={pageData?.items ?? []}
             getRowKey={(o) => o.id}
             isLoading={ordersQuery.isPending}
-            emptyTitle="No matching orders"
-            emptyDescription="Try clearing search or status filters."
+            emptyTitle={
+              q || status || channel || needsAction || priceMismatch || invalidPhone || cancellationRequested || fromDate || toDate
+                ? 'No matching orders'
+                : 'No online or manual orders yet'
+            }
+            emptyDescription={
+              q || status || channel || needsAction || priceMismatch || invalidPhone || cancellationRequested || fromDate || toDate
+                ? 'Try clearing search or status filters.'
+                : 'Create a manual phone/WhatsApp order or connect your website store.'
+            }
+            emptyAction={
+              q || status || channel || needsAction || priceMismatch || invalidPhone || cancellationRequested || fromDate || toDate ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQ('')
+                    setStatus('')
+                    setChannel('')
+                    toggleNeedsAction(false)
+                    setPriceMismatch(false)
+                    setInvalidPhone(false)
+                    setCancellationRequested(false)
+                    setFromDate('')
+                    setToDate('')
+                    setPage(0)
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : can('ORDER_CREATE_MANUAL') ? (
+                <Link to="/orders/manual">
+                  <Button>New manual order</Button>
+                </Link>
+              ) : (
+                <Link to="/shipping">
+                  <Button variant="outline">Open Shipping</Button>
+                </Link>
+              )
+            }
           />
           {pageData ? (
             <Pagination

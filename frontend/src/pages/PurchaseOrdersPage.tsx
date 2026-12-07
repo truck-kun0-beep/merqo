@@ -319,7 +319,43 @@ export default function PurchaseOrdersPage() {
           getRowKey={(po) => po.id}
           isLoading={posQuery.isPending}
           emptyTitle="No purchase orders"
-          emptyDescription="Adjust your filters or create a new draft purchase order."
+          emptyDescription={
+            status || appliedSearch || supplierId || destinationId || fromDate || toDate
+              ? 'No purchase orders match the active filters.'
+              : 'Create a purchase order or check restock suggestions to replenish stock.'
+          }
+          emptyAction={
+            status || appliedSearch || supplierId || destinationId || fromDate || toDate ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  handleStatusSelect('')
+                  setSearch('')
+                  setAppliedSearch('')
+                  setSupplierId('')
+                  setDestinationId('')
+                  setFromDate('')
+                  setToDate('')
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : canCreatePo ? (
+              <Link
+                to="/purchase-orders/new"
+                className="inline-flex h-9 items-center rounded-md bg-merqo-700 px-4 text-sm font-medium text-white shadow-xs hover:bg-merqo-800"
+              >
+                New purchase order
+              </Link>
+            ) : (
+              <Link
+                to="/suppliers"
+                className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                View suppliers
+              </Link>
+            )
+          }
         />
       )}
     </div>

@@ -231,7 +231,27 @@ export default function UsersPage() {
           getRowKey={(row) => row.id}
           isLoading={query.isPending}
           emptyTitle="No accounts found"
-          emptyDescription="No account matches this search."
+          emptyDescription={
+            appliedSearch
+              ? 'No account matches this search.'
+              : 'Add staff or manager accounts and assign them to branches.'
+          }
+          emptyAction={
+            appliedSearch ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch('')
+                  setAppliedSearch('')
+                  setPage(0)
+                }}
+              >
+                Clear search
+              </Button>
+            ) : isOwner ? (
+              <Button onClick={() => setCreateOpen(true)}>Add an account</Button>
+            ) : undefined
+          }
           pagination={
             query.data
               ? {

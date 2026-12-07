@@ -24,7 +24,7 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 - Deleted `frontend/src/pages/DefinitionsPage.tsx`, removed the `Definitions` sidebar link from `AppShell.tsx`, removed `DefinitionView`/`fetchDefinitions` from `api/finance.ts`, removed header `Definitions` buttons in `HomePage.tsx` and `ReportsPage.tsx`, and redirected `/definitions` and `/reports/definitions` in `App.tsx` to `/about` (upgraded to `/about/reports-numbers` in Slice B).
 - Replaced `HomePage` KPI info modal fetch with static plain-language sentences and a `"Learn more"` link (`KPI_HELP_INFO`).
 - Removed `GET /api/v1/reports/definitions` from `ReportController.java`, `FinanceReportService.java`, and `scripts/check-live.ps1`; mapped `NoResourceFoundException`/`NoHandlerFoundException` in `GlobalExceptionHandler.java` so removed/unknown routes cleanly return `404 NOT_FOUND` instead of `500`. Kept `docs/DEFINITIONS.md` untouched.
-- Fixed Cloudflare Pages `frontend/public/_headers` comment syntax (`/* ... */` -> `#`) spotted during live check.
+- Fixed Cloudflare Pages `frontend/public/_headers` comment syntax (`/* ... */` -> `#`) and merged the duplicate `/*` rule blocks into a single `/*` rule so `X-Frame-Options: DENY` and `Content-Security-Policy` are not overwritten by the later `/*` `Cache-Control: no-cache` block.
 - `grep` over `frontend/src` & `backend/src`: only `/definitions` redirect routes, removal tests (`SliceADefinitionsRemoval.test.tsx`, `FinanceZeroDataIntegrationTest.java`, `ReportEngineIntegrationTest.java`), and 2 unrelated internal domain comments (`ProfitLines.java`, `FinanceCostCalculatorService.java`).
 
 ## Slices B–E Summary

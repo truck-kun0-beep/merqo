@@ -102,7 +102,18 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        CachedBodyHttpServletRequest cachedRequest = new CachedBodyHttpServletRequest(request);
+        CachedBodyHttpServletRequest cachedRequest;
+        try {
+            cachedRequest = new CachedBodyHttpServletRequest(request);
+        } catch (CachedBodyHttpServletRequest.PayloadTooLargeException ex) {
+            problemWriter.write(
+                    request,
+                    response,
+                    HttpStatus.CONTENT_TOO_LARGE,
+                    ErrorCodes.PAYLOAD_TOO_LARGE,
+                    "Integration request payload exceeds the maximum allowed size.");
+            return;
+        }
         String secret = secretCipher.decrypt(client.getSecretEncrypted());
         int windowSeconds =
                 settingService.get(SettingKey.INTEGRATION_SIGNATURE_WINDOW_SECONDS, Integer.class);

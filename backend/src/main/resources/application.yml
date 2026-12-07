@@ -12,12 +12,23 @@ spring:
     hikari:
       # Small pool: the free Render instance only has 512 MB of RAM and the
       # Supabase free tier limits the number of client connections.
+      # Timeouts & keepalive ensure clean recovery after Supabase pause or network drop.
       maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
       minimum-idle: ${DB_POOL_MIN_IDLE:1}
-      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
-      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
-      max-lifetime: ${DB_MAX_LIFETIME_MS:900000}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      validation-timeout: ${DB_VALIDATION_TIMEOUT_MS:2000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:120000}
+      max-lifetime: ${DB_MAX_LIFETIME_MS:240000}
+      keepalive-time: ${DB_KEEPALIVE_TIME_MS:60000}
       pool-name: merqo-pool
+      data-source-properties:
+        connectTimeout: 5
+        socketTimeout: 15
+        tcpKeepAlive: true
+  servlet:
+    multipart:
+      max-file-size: 1MB
+      max-request-size: 2MB
   jpa:
     # Flyway owns the schema. Hibernate only validates that it matches.
     hibernate:

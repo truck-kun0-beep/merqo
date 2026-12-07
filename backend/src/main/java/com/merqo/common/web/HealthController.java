@@ -26,15 +26,6 @@ import com.merqo.common.time.BusinessTime;
  *   <li>{@code GET /api/v1/health/ping} - a deliberately trivial call. A free monitor hits this
  *       every ten minutes so the free Render web service does not go to sleep.
  * </ul>
- *
- * <p>OOP concepts demonstrated:
- *
- * <ul>
- *   <li><b>Single responsibility</b> - the controller only reads and reports state, it never
- *       changes it.
- *   <li><b>Composition</b> - the ping endpoint reuses the same database check as the health
- *       endpoint instead of duplicating the query.
- * </ul>
  */
 @RestController
 @RequestMapping("/api/v1/health")
@@ -63,12 +54,14 @@ public class HealthController {
     @GetMapping
     @Operation(summary = "Full health report including the database check")
     public Map<String, Object> health() {
+        Map<String, Object> database = databaseStatus();
+        boolean dbUp = "UP".equals(database.get("status"));
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", "UP");
+        body.put("status", dbUp ? "UP" : "DOWN");
         body.put("service", "merqo-backend");
         body.put("time", Instant.now(clock).toString());
         body.put("businessTime", BusinessTime.nowInBusinessZone(clock).toString());
-        body.put("database", databaseStatus());
+        body.put("database", database);
         return body;
     }
 
@@ -82,18 +75,20 @@ public class HealthController {
     @GetMapping("/ping")
     @Operation(summary = "Trivial ping used by the free uptime monitor")
     public Map<String, Object> ping() {
+        Map<String, Object> database = databaseStatus();
+        boolean dbUp = "UP".equals(database.get("status"));
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", "UP");
-        body.put("pong", true);
+        body.put("status", dbUp ? "UP" : "DOWN");
+        body.put("pong", dbUp);
         body.put("time", Instant.now(clock).toString());
-        body.put("database", databaseStatus());
+        body.put("database", database);
         return body;
     }
 
     private Map<String, Object> databaseStatus() {
         Map<String, Object> database = new LinkedHashMap<>();
         try {
-            Integer result = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+            Integer result = probeDatabaseOnceWithRetry();
             database.put("status", "UP");
             database.put("probe", result == null ? 0 : result);
         } catch (RuntimeException exception) {
@@ -101,5 +96,17 @@ public class HealthController {
             database.put("reason", exception.getClass().getSimpleName());
         }
         return database;
+    }
+
+    /**
+     * Retries once if a pooled socket died server-side (e.g. Supabase idle pause) so Hikari evicts
+     * the broken connection and verifies a fresh one on the same health probe.
+     */
+    private Integer probeDatabaseOnceWithRetry() {
+        try {
+            return jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+        } catch (RuntimeException firstFailure) {
+            return jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+        }
     }
 }

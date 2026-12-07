@@ -380,6 +380,17 @@ public class GlobalExceptionHandler {
     })
     public ResponseEntity<ProblemDetail> handleBadRequest(
             Exception exception, HttpServletRequest request) {
+        String detail = "Invalid or missing request parameter.";
+        if (exception
+                instanceof
+                org.springframework.web.bind.MissingServletRequestParameterException missing) {
+            detail = "Missing required parameter '" + missing.getParameterName() + "'.";
+        } else if (exception
+                instanceof
+                org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+                        mismatch) {
+            detail = "Invalid value for parameter '" + mismatch.getName() + "'.";
+        }
         HttpStatus status = HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status)
                 .body(
@@ -387,9 +398,30 @@ public class GlobalExceptionHandler {
                                 PROBLEM_TYPE_BASE + "bad-request",
                                 status.getReasonPhrase(),
                                 status.value(),
-                                exception.getMessage(),
+                                detail,
                                 request.getRequestURI(),
                                 "BAD_REQUEST",
+                                currentCorrelationId(),
+                                Instant.now(clock)));
+    }
+
+    /** Handles oversized multipart uploads and chunked JSON bodies cleanly with HTTP 413. */
+    @ExceptionHandler({
+        org.springframework.web.multipart.MaxUploadSizeExceededException.class,
+        RequestSizeLimitFilter.PayloadTooLargeException.class
+    })
+    public ResponseEntity<ProblemDetail> handlePayloadTooLarge(
+            Exception exception, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.CONTENT_TOO_LARGE;
+        return ResponseEntity.status(status)
+                .body(
+                        ProblemDetail.of(
+                                PROBLEM_TYPE_BASE + "payload-too-large",
+                                status.getReasonPhrase(),
+                                status.value(),
+                                "The uploaded file or request payload exceeds the maximum allowed size.",
+                                request.getRequestURI(),
+                                ErrorCodes.PAYLOAD_TOO_LARGE,
                                 currentCorrelationId(),
                                 Instant.now(clock)));
     }
@@ -413,6 +445,13 @@ public class GlobalExceptionHandler {
     })
     public ResponseEntity<ProblemDetail> handleUnreadableRequest(
             Exception exception, HttpServletRequest request) {
+        Throwable cursor = exception;
+        while (cursor != null) {
+            if (cursor instanceof RequestSizeLimitFilter.PayloadTooLargeException) {
+                return handlePayloadTooLarge(exception, request);
+            }
+            cursor = cursor.getCause();
+        }
         HttpStatus status = HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status)
                 .body(

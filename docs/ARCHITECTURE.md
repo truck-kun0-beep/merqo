@@ -702,3 +702,45 @@ the prompts that need them arrive.
 - **O(1) aggregated SQL facts & zero-entity-loop profit computation:** `FinanceFactRepository` and `FinanceDrilldownRepository` run constant-count `GROUP BY` SQL queries anchored to `Asia/Dhaka` half-open UTC boundaries (`AT TIME ZONE 'Asia/Dhaka'`), never loading sales/orders into entity loops (`<= 35`/`<= 45` SQL statements regardless of dataset growth). Every profit, margin, allocation, and cash number is computed on demand from those facts and persisted inputs with zero stored summaries or caches.
 - **Whole-body key-absence privacy (`FinanceVisibility` + `@JsonInclude(NON_NULL)`):** Restricted users receive neither zeros nor placeholders for hidden costs, COGS, shrinkage, margins, company totals, central overhead shares, capital, or employee salary rows — sensitive JSON keys are omitted completely, verified recursively across every Phase 8 endpoint with Jackson.
 - **Strategy-pattern Action Center & Dynamic Business Name:** All 15 `InsightRule` `@Component` beans plug into `ActionCenterService` behind `ActionCenterReadPort`, scoped to caller locations/permissions (`404` out-of-scope), capped at 20 items per type, and ordered `HIGH -> MEDIUM -> LOW`. `V16` fixes `settings.value_type` for `TEXT` settings so updating `business.name` updates the navigation header (`AppShell.tsx`) and customer receipts (`Receipt.tsx`, `PackingSlip.tsx`, `OrderShippingCard.tsx`) with `'Merqo'` blank fallback.
+
+
+---
+
+## Direct Dependencies & EOL Audit (Phase 9-lite)
+
+Offline inventory captured from `backend/pom.xml`, `mvnw dependency:list -DexcludeTransitive=true`, and `frontend/package.json`. Online CVE/EOL feeds were not queried in the offline build environment; all runtime baselines use active LTS or current release series.
+
+### Backend (`pom.xml`, Java 21 LTS, Spring Boot Parent `4.1.3`)
+
+| Dependency | Version | Role |
+|---|---|---|
+| `org.springframework.boot:spring-boot-starter-webmvc` | `4.1.3` | HTTP controllers, servlet stack, validation/exception wiring |
+| `org.springframework.boot:spring-boot-starter-jackson` | `4.1.3` | JSON serialization with `StreamReadConstraints` depth/size caps |
+| `org.springframework.boot:spring-boot-starter-validation` | `4.1.3` | Bean Validation (`@NotBlank`, `@Min`, etc.) on request DTOs |
+| `org.springframework.boot:spring-boot-starter-security` | `4.1.3` | Session auth, CSRF protection, CSP & security headers |
+| `org.springframework.boot:spring-boot-starter-data-jpa` | `4.1.3` | Repositories, transactions, Hibernate schema validation |
+| `org.springframework.boot:spring-boot-starter-actuator` | `4.1.3` | Metrics & process liveness metadata |
+| `org.springframework.boot:spring-boot-starter-flyway` | `4.1.3` | Spring Boot Flyway integration |
+| `org.springframework.boot:spring-boot-session-jdbc` | `4.1.3` | PostgreSQL-backed HTTP session storage (`SPRING_SESSION`) |
+| `org.flywaydb:flyway-database-postgresql` | `12.4.0` | Versioned SQL schema migrations |
+| `org.postgresql:postgresql` | `42.7.14` | PostgreSQL JDBC driver (with connect/socket timeouts + keepalive) |
+| `org.springdoc:springdoc-openapi-starter-webmvc-ui` | `3.2.0` | OpenAPI / Swagger schema generation (disabled in prod if configured) |
+| `spring-boot-starter-test` / `webmvc-test` / `data-jpa-test` | `4.1.3` | JUnit integration test starters |
+| `org.springframework.security:spring-security-test` | `7.1.3` | Test security context & CSRF helpers |
+| `com.diffplug.spotless:spotless-maven-plugin` (`google-java-format`) | `3.0.0` (`1.28.0`) | Deterministic Java formatting |
+
+### Frontend (`frontend/package.json`)
+
+| Dependency | Version | Role |
+|---|---|---|
+| `react` / `react-dom` | `19.3.1` | Core UI runtime (runtime) |
+| `react-router-dom` | `7.18.6` | Client-side routing (runtime) |
+| `@tanstack/react-query` | `5.108.2` | Server state & cache invalidation (runtime) |
+| `zod` | `^4.6.7` | Form/input schema validation (runtime) |
+| `vite` / `@vitejs/plugin-react` | `8.3.8` / `6.3.0` | Dev server & production bundler (dev) |
+| `typescript` | `5.9.3` | Static type checking (`tsc -b`) (dev) |
+| `tailwindcss` / `@tailwindcss/vite` | `4.3.5` | Styling & utility CSS generation (dev) |
+| `vitest` / `jsdom` | `5.1.1` / `31.0.1` | Unit & UI integration test runner (dev) |
+| `@testing-library/react` / `jest-dom` / `user-event` / `dom` | `16.3.3` / `6.9.1` / `14.6.13` / `10.4.1` | DOM testing helpers (dev) |
+| `eslint` / `typescript-eslint` / `prettier` / `@eslint/js` / `globals` | `10.15.0` / `8.73.0` / `3.10.1` / `10.0.1` / `17.14.0` | Linting and code formatting (dev) |
+| `@types/node` / `@types/react` / `@types/react-dom` | `26.6.6` / `19.3.0` / `19.3.0` | TypeScript ambient declarations (dev) |

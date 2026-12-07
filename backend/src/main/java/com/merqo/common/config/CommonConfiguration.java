@@ -2,26 +2,44 @@ package com.merqo.common.config;
 
 import java.time.Clock;
 
+import jakarta.annotation.PostConstruct;
+
+import tools.jackson.core.StreamReadConstraints;
+
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Registers the shared infrastructure beans of the common module.
- *
- * <p>Responsibility: provide the clock that every time calculation uses, so tests can replace it
- * with a fixed clock.
- *
- * <p>OOP concepts demonstrated:
- *
- * <ul>
- *   <li><b>Dependency injection</b> - services ask for a {@link Clock} instead of calling {@code
- *       Instant.now()} directly, which is what makes the Asia/Dhaka day boundary tests possible.
- *   <li><b>Open/closed principle</b> - the production behaviour can be swapped for a test double
- *       without changing any calling code.
- * </ul>
- */
+/** Registers the shared infrastructure beans and parser safety limits of the common module. */
 @Configuration
 public class CommonConfiguration {
+
+    /** Maximum JSON nesting depth accepted across all Jackson mappers. */
+    public static final int MAX_JSON_NESTING_DEPTH = 100;
+
+    /** Maximum JSON payload bytes accepted across all Jackson mappers (1 MB). */
+    public static final long MAX_JSON_DOCUMENT_BYTES = 1_048_576L;
+
+    private static final StreamReadConstraints STREAM_READ_CONSTRAINTS =
+            StreamReadConstraints.builder()
+                    .maxNestingDepth(MAX_JSON_NESTING_DEPTH)
+                    .maxDocumentLength(MAX_JSON_DOCUMENT_BYTES)
+                    .maxStringLength(1_000_000)
+                    .build();
+
+    @PostConstruct
+    void configureJacksonLimits() {
+        StreamReadConstraints.overrideDefaultStreamReadConstraints(STREAM_READ_CONSTRAINTS);
+    }
+
+    /**
+     * Applies parser depth and size bounds directly to Spring Boot's auto-configured {@code
+     * JsonFactory} so HTTP deserialization enforces the 100-level nesting limit before binding.
+     */
+    @Bean
+    public JsonFactoryBuilderCustomizer merqoJsonFactoryLimitsCustomizer() {
+        return builder -> builder.streamReadConstraints(STREAM_READ_CONSTRAINTS);
+    }
 
     /**
      * The system clock, in UTC.

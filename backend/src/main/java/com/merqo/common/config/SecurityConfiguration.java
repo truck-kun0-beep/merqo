@@ -15,6 +15,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 import com.merqo.access.PermissionResolver;
 import com.merqo.integration.IntegrationAuthFilter;
@@ -35,6 +36,15 @@ import com.merqo.user.PasswordPolicy;
  */
 @Configuration
 public class SecurityConfiguration {
+
+    /**
+     * Conservative CSP applied to API responses and static assets without breaking Print/SVG/CSS.
+     */
+    public static final String CONTENT_SECURITY_POLICY =
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                    + "font-src 'self' data:; img-src 'self' data:; connect-src 'self'; "
+                    + "object-src 'none'; base-uri 'self'; form-action 'self'; "
+                    + "frame-ancestors 'none'";
 
     /** The endpoints that may be called without signing in. */
     public static final List<String> PUBLIC_ENDPOINTS =
@@ -105,7 +115,18 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .headers(
                         headers ->
-                                headers.frameOptions(frame -> frame.sameOrigin())
+                                headers.contentTypeOptions(Customizer.withDefaults())
+                                        .frameOptions(frame -> frame.deny())
+                                        .referrerPolicy(
+                                                referrer ->
+                                                        referrer.policy(
+                                                                ReferrerPolicyHeaderWriter
+                                                                        .ReferrerPolicy
+                                                                        .STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                                        .contentSecurityPolicy(
+                                                csp ->
+                                                        csp.policyDirectives(
+                                                                CONTENT_SECURITY_POLICY))
                                         .httpStrictTransportSecurity(hsts -> {}))
                 .logout(logout -> logout.disable())
                 .anonymous(Customizer.withDefaults())
@@ -171,10 +192,26 @@ public class SecurityConfiguration {
                                         .sessionFixation(fixation -> fixation.changeSessionId()))
                 .headers(
                         headers ->
-                                headers.frameOptions(frame -> frame.sameOrigin())
+                                headers.contentTypeOptions(Customizer.withDefaults())
+                                        .frameOptions(frame -> frame.deny())
+                                        .referrerPolicy(
+                                                referrer ->
+                                                        referrer.policy(
+                                                                ReferrerPolicyHeaderWriter
+                                                                        .ReferrerPolicy
+                                                                        .STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                                        .contentSecurityPolicy(
+                                                csp ->
+                                                        csp.policyDirectives(
+                                                                CONTENT_SECURITY_POLICY))
                                         .httpStrictTransportSecurity(hsts -> {}))
                 .logout(logout -> logout.disable())
                 .anonymous(Customizer.withDefaults());
+
+        // Enforce 1 MB payload cap on non-multipart API requests before reading/parsing bodies.
+        http.addFilterBefore(
+                new com.merqo.common.web.RequestSizeLimitFilter(problemResponseWriter),
+                org.springframework.security.web.csrf.CsrfFilter.class);
 
         // Reject integration API headers on staff session endpoints before CSRF/auth handling.
         http.addFilterBefore(

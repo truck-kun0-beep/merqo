@@ -5,20 +5,20 @@ Status legend: `[x]` done, `[~]` in progress / partial, `[ ]` not started
 > Note: `JAVA_GUIDE.md` skipped (viva cancelled). Do not start Phase 10.
 
 ## Slices
-- [ ] **Step 0**: Housekeeping (`git status`, `git log --oneline -5`, PostgreSQL on 5432, verify Phase 8B committed/pushed in `docs/PHASE8B_PROGRESS.md`, baseline `scripts\run-tests.bat`)
-- [ ] **Slice A**: Security & robustness sweep (items 1–8: security headers + CSP, cookies/timeouts/logout replay, DB-backed throttles & rate limits, generic RFC 7807 error bodies, size/nesting limits, Hikari DB recovery + `/health/ping` DOWN/UP, direct dependencies inventory in `docs/ARCHITECTURE.md`, secrets-in-git audit)
+- [x] **Step 0**: Housekeeping (`git status`, `git log --oneline -5`, PostgreSQL on 5432, verify Phase 8B committed/pushed in `docs/PHASE8B_PROGRESS.md`, baseline `scripts\run-tests.bat`)
+- [x] **Slice A**: Security & robustness sweep (items 1–8: security headers + CSP, cookies/timeouts/logout replay, DB-backed throttles & rate limits, generic RFC 7807 error bodies, size/nesting limits, Hikari DB recovery + `/health/ping` DOWN/UP, direct dependencies inventory in `docs/ARCHITECTURE.md`, secrets-in-git audit)
 - [ ] **Slice B**: Zero-data screens (empty dashboard/reports/Action Center rendering + next-action empty states on 11 list screens + backend empty-DB/far-year report tests + frontend zero-data tests)
 - [ ] **Slice C**: Fresh-start check (`scripts/start-fresh.bat`, `scripts/stop-fresh.bat`, `scripts/smoke-fresh.ps1`, local run against `merqo_fresh`, bug fixes + tests, cleanup)
 - [ ] **Finish**: Update `docs/TROUBLESHOOTING.md`, `docs/ARCHITECTURE.md`, `docs/ASSUMPTIONS.md`, extend `scripts/check-live.ps1` for security headers, full `scripts\run-tests.bat` + Spotless, commit, push, deploy, live check (`scripts\check-live.ps1`)
 
 ## Security Sweep Results (Slice A)
-1. Security headers & CSP: *(pending)*
-2. Cookies, timeouts & logout replay: *(pending)*
-3. DB-backed throttles & rate limiting: *(pending)*
-4. Generic RFC 7807 error bodies: *(pending)*
-5. Request size & JSON nesting limits: *(pending)*
-6. Database recovery & `/health/ping`: *(pending)*
-7. Dependencies inventory & EOL check: *(pending)*
-8. Secrets in git & `.env.example` check: *(pending)*
+1. Security headers & CSP: **Fixed & verified** — `SecurityConfiguration`, `frontend/public/_headers`, and `frontend/functions/api/[[path]].ts` enforce `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, and strict `Content-Security-Policy` (`default-src 'self'; script-src 'self'; frame-ancestors 'none'; object-src 'none'`); verified `dist/index.html` has zero inline `<script>` or `http://` external links, and tested across `SecuritySweepIntegrationTest` and `proxy.test.ts`.
+2. Cookies, timeouts & logout replay: **OK & verified** — host-only `HttpOnly` + `SameSite=Lax` cookie (`Secure` when enabled), 480m idle / 720m absolute timeout enforced via `SessionSecurityContextRepository`, and `SPRING_SESSION` invalidation on `/api/v1/auth/logout` returns `401 UNAUTHENTICATED` on replay (`SecuritySweepIntegrationTest`, `LoginAndSessionIntegrationTest`).
+3. DB-backed throttles & rate limiting: **OK & verified** — login throttling (`login_attempts`), PIN throttling (`pin_attempts`), and integration rate limiting (`integration_rate_attempts`, `LIMIT_PER_MINUTE`) all persist and query PostgreSQL tables across requests (`SecuritySweepIntegrationTest`).
+4. Generic RFC 7807 error bodies: **Fixed & verified** — `GlobalExceptionHandler` returns sanitized RFC 7807 `ProblemDetail` (`correlationId`, `errorCode`, generic detail), removes Java class names (`MethodArgumentTypeMismatchException`) from `BAD_REQUEST` responses, and leaks zero SQL/table/stack/exception details on `500` (`SecuritySweepIntegrationTest`).
+5. Request size & JSON nesting limits: **Fixed & verified** — added `RequestSizeLimitFilter` (`1 MB` non-multipart JSON body cap -> `413 PAYLOAD_TOO_LARGE`), `CachedBodyHttpServletRequest` `256 KB` integration body cap (`413`), `1 MB` multipart limit (`413`), and Jackson `JsonFactoryBuilderCustomizer` (`StreamReadConstraints` max depth `100`, max doc `1 MB`, max string `1 MB` -> `400 BAD_REQUEST` on 150-level nested JSON) (`SecuritySweepIntegrationTest`).
+6. Database recovery & `/health/ping`: **Fixed & verified** — tuned Hikari timeouts/keepalive + pgJDBC `connectTimeout=5`/`socketTimeout=15`/`tcpKeepAlive=true` below free-tier idle cut-offs, aligned `HealthController` top-level `status`/`pong` with `database.status`, added single-retry probe on stale socket eviction, and proved `pg_terminate_backend` recovery + `DOWN`->`UP` transition (`DbRecoveryAndHealthIntegrationTest`).
+7. Dependencies inventory & EOL check: **Documented limit** — direct backend (`mvnw dependency:list -DexcludeTransitive=true`) and frontend (`package.json`) dependency versions recorded in `docs/ARCHITECTURE.md`; runtime stacks are current LTS/active (Java 21, Spring Boot 4.1.3, React 19.3.1, Vite 8.3.8), online CVE/EOL feeds not queried in offline environment.
+8. Secrets in git & `.env.example` check: **OK** — `git ls-files` contains zero `.env` or secret/key files; `.env.example` holds placeholder values only and `SecretsNeverLeakIntegrationTest` passes.
 
-NEXT STEP: Commit Phase 9 spec/progress files, complete Step 0 checks and baseline `scripts\run-tests.bat`.
+NEXT STEP: Implement Slice B (zero-data screens backend report verification/tests + frontend empty/zero-data states and tests).

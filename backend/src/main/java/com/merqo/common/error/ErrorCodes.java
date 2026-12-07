@@ -316,6 +316,9 @@ public final class ErrorCodes {
     /** A capital entry type, amount, or note is invalid. */
     public static final String CAPITAL_ENTRY_INVALID = "CAPITAL_ENTRY_INVALID";
 
+    /** The request payload exceeded the allowed byte limit. */
+    public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
+
     /** Something unexpected happened. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

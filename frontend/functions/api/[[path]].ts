@@ -150,6 +150,27 @@ const DROPPED_RESPONSE_HEADERS = [
   'upgrade',
 ]
 
+/**
+ * Conservative CSP shared across API proxy answers and static SPA pages.
+ * Allows same-origin scripts/requests, inline styles (for print/SVG/utility styles),
+ * local/data fonts & images, and denies framing, plugins, and external origins.
+ */
+export const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+}
+
+function applySecurityHeaders(headers: Headers): void {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) {
+      headers.set(name, value)
+    }
+  }
+}
+
 /** The status codes that mean the backend is not able to answer right now. */
 const GATEWAY_STATUSES = [502, 503, 504]
 
@@ -316,6 +337,7 @@ function buildResponseHeaders(upstreamHeaders: Headers): Headers {
   headers.set('cache-control', 'no-store')
   // The browser must be able to read the correlation id for support requests.
   headers.set('Access-Control-Expose-Headers', 'X-Correlation-Id, Content-Type, Location')
+  applySecurityHeaders(headers)
 
   return headers
 }
@@ -356,6 +378,7 @@ function problemResponse(
         'Content-Type': 'application/problem+json',
         'Cache-Control': 'no-store',
         'Retry-After': String(RETRY_AFTER_SECONDS),
+        ...SECURITY_HEADERS,
       },
     },
   )

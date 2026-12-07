@@ -271,9 +271,6 @@ function mockZeroDataFetch(options?: { locations?: Array<Record<string, unknown>
           { status: 200 },
         )
       }
-      if (url.includes('/reports/definitions')) {
-        return new Response(JSON.stringify([]), { status: 200 })
-      }
       if (url.includes('/orders/counts')) {
         return new Response(
           JSON.stringify({ needsAction: 0, pendingConfirmation: 0, followUp: 0, confirmed: 0 }),

@@ -806,8 +806,7 @@ if (-not $script:SignedIn) {
         '/api/v1/reports/profit-loss',
         '/api/v1/reports/branches',
         '/api/v1/action-center',
-        '/api/v1/costs/grid',
-        '/api/v1/reports/definitions'
+        '/api/v1/costs/grid'
     )) {
         Invoke-Check -Uri ($FrontendUrl + $ep) -Session $script:StrictSession
         if ($script:Status -eq 200) {

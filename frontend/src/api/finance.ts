@@ -162,14 +162,6 @@ export interface ProfitLossView {
   costLines?: CostLineView[]
 }
 
-export interface DefinitionView {
-  id: string
-  term: string
-  formula: string
-  recognitionTiming: string
-  scopeNote: string
-}
-
 export interface BranchReportRowView {
   locationId: string
   locationCode: string
@@ -584,10 +576,6 @@ export function fetchOverview(params: ReportFilterParams = {}): Promise<Overview
 
 export function fetchProfitLoss(params: ReportFilterParams = {}): Promise<ProfitLossView> {
   return apiRequest<ProfitLossView>(`/reports/profit-loss${toQueryString(params)}`)
-}
-
-export function fetchDefinitions(): Promise<DefinitionView[]> {
-  return apiRequest<DefinitionView[]>('/reports/definitions')
 }
 
 export function fetchBranchesReport(

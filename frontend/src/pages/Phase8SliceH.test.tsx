@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import HomePage from '../pages/HomePage'
-import DefinitionsPage from '../pages/DefinitionsPage'
 import SettingsPage from '../pages/SettingsPage'
 import { mapFinanceTrendPoints } from '../lib/financeTrend'
 import { SessionProvider } from '../session/SessionProvider'
@@ -65,7 +64,7 @@ const salesOnlyStaff: CurrentUser = {
   ],
 }
 
-describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Settings', () => {
+describe('Phase 8 Slice H: Dashboard, Trend Mapping & Threshold Settings', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
   })
@@ -86,7 +85,7 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
     expect(noProfit.mapped[0].profitY).toBeNull()
   })
 
-  it('renders KPI cards, comparisons, branch sorting, Action Center links, definitions dialog, and omits absent profit fields cleanly', async () => {
+  it('renders KPI cards, comparisons, branch sorting, Action Center links, metric info popover, and omits absent profit fields cleanly', async () => {
     const user = userEvent.setup()
     const branchCalls: string[] = []
 
@@ -130,14 +129,6 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
                 { date: '2026-11-20', netSales: 8500, operatingProfit: 1900 },
               ],
             }),
-            { status: 200 },
-          )
-        }
-        if (url.includes('/reports/definitions')) {
-          return new Response(
-            JSON.stringify([
-              { id: 'gross_profit', term: 'Gross profit', formula: 'Net sales - COGS', recognitionTiming: 'On sale/delivery date', scopeNote: 'Requires cost permission' },
-            ]),
             { status: 200 },
           )
         }
@@ -218,10 +209,11 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
     expect(screen.getAllByText(/▼/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/▲/).length).toBeGreaterThanOrEqual(1)
 
-    // Open Gross profit definition popover
-    await user.click(screen.getByRole('button', { name: 'Definition for Gross profit' }))
+    // Open Gross profit static info popover (zero server call)
+    await user.click(screen.getByRole('button', { name: 'About Gross profit' }))
     const dialog = await screen.findByRole('dialog', { name: 'Gross profit' })
-    expect(within(dialog).getByText(/Net sales - COGS/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/purchase cost of the goods/i)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/about')
 
     // Branch ranking sort toggle calls backend with sort=NET_SALES
     await user.click(screen.getByRole('button', { name: /Net sales/i }))
@@ -278,9 +270,6 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
         if (url.includes('/reports/products')) {
           return new Response(JSON.stringify({ range: {}, scope: {}, sort: 'NET_SALES', ascending: false, canSeeProfit: false, totalMatching: 0, products: [] }), { status: 200 })
         }
-        if (url.includes('/reports/definitions')) {
-          return new Response(JSON.stringify([]), { status: 200 })
-        }
         return new Response(JSON.stringify({ status: 'UP', service: 'merqo-backend', time: '2026-11-20T12:00:00Z', businessTime: '2026-11-20T18:00:00', database: { status: 'UP', probe: 1 } }), { status: 200 })
       }),
     )
@@ -303,21 +292,13 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
     expect(within(metricsSection).queryByText('Operating profit')).not.toBeInTheDocument()
   })
 
-  it('renders DefinitionsPage and both new threshold settings in SettingsPage', async () => {
+  it('renders both new threshold settings in SettingsPage', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
         if (url.includes('/auth/me')) {
           return new Response(JSON.stringify(ownerUser), { status: 200 })
-        }
-        if (url.includes('/reports/definitions')) {
-          return new Response(
-            JSON.stringify([
-              { id: 'cash_received', term: 'Cash received (net)', formula: 'Payments - refunds', recognitionTiming: 'Event date', scopeNote: 'Does not track expense payouts.' },
-            ]),
-            { status: 200 },
-          )
         }
         if (url.includes('/settings')) {
           return new Response(
@@ -340,15 +321,12 @@ describe('Phase 8 Slice H: Dashboard, Trend Mapping, Definitions & Threshold Set
       <QueryClientProvider client={createClient()}>
         <SessionProvider>
           <MemoryRouter>
-            <DefinitionsPage />
             <SettingsPage />
           </MemoryRouter>
         </SessionProvider>
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Cash received (net)')).toBeInTheDocument()
-    expect(screen.getByText(/Does not track expense payouts/)).toBeInTheDocument()
     expect(await screen.findByLabelText(/Margin minimum units/)).toBeInTheDocument()
     expect(await screen.findByLabelText(/Expense growth percent/)).toBeInTheDocument()
   })

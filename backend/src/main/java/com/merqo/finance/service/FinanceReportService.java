@@ -44,7 +44,7 @@ import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
 
 /**
- * Orchestrates Phase 8 financial reports: Overview, Profit & Loss, and Definitions.
+ * Orchestrates Phase 8 financial reports: Overview and Profit & Loss.
  *
  * <p>Every profit calculation delegates directly to {@link ProfitCalculator} over aggregated SQL
  * facts and prorated versioned costs. Cost, COGS, shrinkage, expense, and profit fields are omitted
@@ -202,10 +202,6 @@ public class FinanceReportService {
             ComparisonView operatingExpensesComparison,
             ComparisonView operatingProfitComparison,
             List<CostLineView> costLines) {}
-
-    /** Formula definition item for /reports/definitions and UI info popovers. */
-    public record DefinitionView(
-            String id, String term, String formula, String recognitionTiming, String scopeNote) {}
 
     /** Parsed scope resolution across active locations and caller visibility. */
     public record ResolvedScope(
@@ -508,92 +504,6 @@ public class FinanceReportService {
                         PeriodComparison.of(
                                 curLines.operatingProfit(), prevLines.operatingProfit())),
                 costLineViews);
-    }
-
-    @Transactional(readOnly = true)
-    public List<DefinitionView> getDefinitions(AccessContext context) {
-        if (context == null) {
-            throw new ForbiddenException(ErrorCodes.FORBIDDEN, "Authentication required.");
-        }
-        return List.of(
-                new DefinitionView(
-                        "net_sales",
-                        "Net Sales",
-                        "POS sales ex-tax minus POS returns ex-tax, plus shipped/delivered order goods value minus order discounts and partial-delivery returns (full refused/returned orders = 0).",
-                        "POS: sale timestamp in Asia/Dhaka. Online/Manual orders: first SHIPPED timestamp in Asia/Dhaka.",
-                        "Excludes tax and excludes delivery fees (reported separately under Delivery Income)."),
-                new DefinitionView(
-                        "delivery_income",
-                        "Delivery Income",
-                        "Sum of shipping fees charged on recognized shipped/delivered orders (zero for full refused/returned orders).",
-                        "First SHIPPED timestamp in Asia/Dhaka.",
-                        "Tracked separately from courier charges paid to courier partners."),
-                new DefinitionView(
-                        "cogs",
-                        "Cost of Goods Sold (COGS)",
-                        "Sum of quantity * unit_cost_snapshot on POS sales (less returned POS units) plus shipped order units * order_lines.unit_cost_snapshot (less partial/full order returns).",
-                        "Matches revenue recognition timing (POS sale date / first SHIPPED date).",
-                        "Requires COST_VIEW permission; hidden from unauthorized roles."),
-                new DefinitionView(
-                        "gross_profit",
-                        "Gross Profit",
-                        "Net Sales + Delivery Income - COGS.",
-                        "Derived dynamically from period facts.",
-                        "Requires COST_VIEW + sales/report permission."),
-                new DefinitionView(
-                        "gross_margin_percent",
-                        "Gross Margin %",
-                        "(Gross Profit / Net Sales) * 100 (null when Net Sales = 0).",
-                        "Derived dynamically.",
-                        "Percentage rounded to 2 decimal places."),
-                new DefinitionView(
-                        "shrinkage",
-                        "Inventory Shrinkage",
-                        "Cost value of stock written off in inspection (INSPECTION_WRITE_OFF), negative adjustments (ADJUSTMENT_OUT), and count shortages (negative COUNT_CORRECTION).",
-                        "Stock movement created_at in Asia/Dhaka.",
-                        "Included inside Operating Expenses; never double-counted with COGS."),
-                new DefinitionView(
-                        "courier_fees",
-                        "Courier Fees",
-                        "Sum of settlement line fees deducted by courier partners on COD settlements.",
-                        "Settlement received_on business date.",
-                        "Attributed per order to the fulfilling branch or warehouse."),
-                new DefinitionView(
-                        "direct_costs",
-                        "Direct Operating Costs",
-                        "Effective monthly operating costs entered/scheduled directly at each location, prorated by overlapped calendar days in the selected range.",
-                        "Calendar days in period / days in month per overlapped month.",
-                        "Monthly entries confirm/override schedules; employee pay lines require owner / COST_EDIT_FIXED."),
-                new DefinitionView(
-                        "allocated_central_costs",
-                        "Allocated Central Overhead",
-                        "Central (company-wide) effective monthly costs prorated by days in range and split across active branches and online warehouse using the active Allocation Rule (EQUAL, BY_SALES, or CUSTOM_PERCENT).",
-                        "Calendar days in period / days in month per overlapped month.",
-                        "Uses Largest-Remainder paisa split so target shares sum identically to company central total."),
-                new DefinitionView(
-                        "operating_expenses",
-                        "Operating Expenses",
-                        "Direct Operating Costs + Allocated Central Overhead + Inventory Shrinkage + Courier Fees.",
-                        "Derived dynamically from period facts and prorated monthly costs.",
-                        "Requires COST_VIEW permission."),
-                new DefinitionView(
-                        "operating_profit",
-                        "Operating Profit",
-                        "Gross Profit - Operating Expenses.",
-                        "Derived dynamically.",
-                        "Requires COST_VIEW + sales/report permission."),
-                new DefinitionView(
-                        "cash_received",
-                        "Net Cash Received",
-                        "POS Payments + Verified Online Order Payments + Net Courier COD Settlements Received - POS Cash/Card Refunds - Paid Online Refund Payouts.",
-                        "Cash-basis timestamps (POS payment, verification decision, settlement received_on, return/refund payout).",
-                        "Separate from accrual Net Sales and Operating Profit."),
-                new DefinitionView(
-                        "stock_value",
-                        "Stock Value at Cost",
-                        "Sum of on_hand * current variant cost across visible locations.",
-                        "Live point-in-time inventory valuation.",
-                        "Supplier purchases capitalize into inventory here rather than hitting P&L immediately as operating expense."));
     }
 
     /** Internal helper bundle holding computed ProfitLines + snapshot reuse for prev period. */

@@ -185,11 +185,6 @@ export default function AppShell() {
           visible: can('FINANCE_REPORT_VIEW') || user?.accountType === 'OWNER',
         },
         {
-          to: '/reports/definitions',
-          label: 'Definitions',
-          visible: can('FINANCE_REPORT_VIEW') || user?.accountType === 'OWNER',
-        },
-        {
           to: '/action-center',
           label: 'Action center',
           visible:

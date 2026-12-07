@@ -1,10 +1,8 @@
-/*
- * Cloudflare Pages headers.
- *
- * The frontend is served as static files; /api/* is proxied by the Pages
- * Function in /functions/api. Conservative CSP allows bundled scripts/styles,
- * print stylesheets, data URIs for images/fonts, and same-origin requests only.
- */
+# Cloudflare Pages headers.
+#
+# The frontend is served as static files; /api/* is proxied by the Pages
+# Function in /functions/api. Conservative CSP allows bundled scripts/styles,
+# print stylesheets, data URIs for images/fonts, and same-origin requests only.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

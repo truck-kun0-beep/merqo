@@ -171,14 +171,13 @@ class FinanceZeroDataIntegrationTest {
             assertTrue(productsCsv.contains("SKU,Product,Variant"));
         }
 
-        // Debts & Definitions & Action Center
+        // Debts & Action Center (and confirm removed endpoint returns 404)
         JsonNode debts = getJson("/api/v1/reports/debts", ownerCookie);
         assertEquals(0, debts.at("/supplierPayables/totalPayable").decimalValue().signum());
         assertEquals(0, debts.at("/courierReceivables/totalWithCourier").decimalValue().signum());
 
         mockMvc.perform(get("/api/v1/reports/definitions").cookie(ownerCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(status().isNotFound());
 
         JsonNode actionCenter = getJson("/api/v1/action-center", ownerCookie);
         assertEquals(0, actionCenter.get("totalCount").asInt());

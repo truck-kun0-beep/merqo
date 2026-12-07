@@ -160,8 +160,7 @@ class Phase8HardeningIntegrationTest {
                     .andExpect(status().isUnauthorized());
 
             // 2. Cashier must get 403 on all cost, capital, and finance report endpoints
-            if (!"/api/v1/reports/definitions".equals(path)
-                    && !"/api/v1/action-center".equals(path)) {
+            if (!"/api/v1/action-center".equals(path)) {
                 int code =
                         mockMvc.perform(
                                         buildRequest(

@@ -6,7 +6,6 @@ import {
   fetchActionCenter,
   fetchBranchesReport,
   fetchDebtsReport,
-  fetchDefinitions,
   fetchInvestmentReport,
   fetchOrdersPerformance,
   fetchOverview,
@@ -14,7 +13,6 @@ import {
   fetchStockReport,
   type BranchSortMetric,
   type ComparisonView,
-  type DefinitionView,
   type InsightSeverity,
 } from '../api/finance'
 import { fetchOrderCounts } from '../api/orders'
@@ -63,6 +61,29 @@ const PERIOD_OPTIONS: Array<{ value: PeriodOption; label: string }> = [
   { value: 'CUSTOM', label: 'Custom range' },
 ]
 
+const KPI_HELP_INFO: Record<string, { title: string; summary: string }> = {
+  net_sales: {
+    title: 'Sales',
+    summary:
+      'Total value of completed counter sales and delivered or shipped online orders after discounts and returns, excluding tax and delivery fees.',
+  },
+  gross_profit: {
+    title: 'Gross profit',
+    summary:
+      'Your sales plus delivery fees earned minus the purchase cost of the goods that were sold.',
+  },
+  operating_profit: {
+    title: 'Operating profit',
+    summary:
+      'What remains from gross profit after subtracting rent, salaries, courier fees, utilities, and inventory shrinkage.',
+  },
+  cash_received: {
+    title: 'Cash received',
+    summary:
+      'Actual money collected from POS sales, verified online payments, and settled COD payouts minus customer refunds (expense payouts are not deducted).',
+  },
+}
+
 function severityTone(sev: InsightSeverity): 'danger' | 'warning' | 'neutral' {
   if (sev === 'HIGH') return 'danger'
   if (sev === 'MEDIUM') return 'warning'
@@ -109,15 +130,15 @@ function KpiCard({
   label,
   comparison,
   subtitle,
-  definitionId,
-  onOpenDefinition,
+  metricId,
+  onOpenInfo,
   invertDelta = false,
 }: {
   label: string
   comparison: ComparisonView
   subtitle?: string
-  definitionId: string
-  onOpenDefinition: (id: string) => void
+  metricId: string
+  onOpenInfo: (id: string) => void
   invertDelta?: boolean
 }) {
   return (
@@ -126,9 +147,9 @@ function KpiCard({
         <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{label}</p>
         <button
           type="button"
-          onClick={() => onOpenDefinition(definitionId)}
-          aria-label={`Definition for ${label}`}
-          title="View formula and definition"
+          onClick={() => onOpenInfo(metricId)}
+          aria-label={`About ${label}`}
+          title="What this number means"
           className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 text-xs font-semibold text-slate-500 transition hover:border-merqo-400 hover:text-merqo-700"
         >
           ?
@@ -165,7 +186,7 @@ export default function HomePage() {
   const [selectedLocationId, setSelectedLocationId] = useState('')
   const [branchSort, setBranchSort] = useState<BranchSortMetric>('OPERATING_PROFIT')
   const [branchAsc, setBranchAsc] = useState(false)
-  const [activeDefId, setActiveDefId] = useState<string | null>(null)
+  const [activeInfoId, setActiveInfoId] = useState<string | null>(null)
   const [hoverTrendIndex, setHoverTrendIndex] = useState<number | null>(null)
 
   const isCashierView = Boolean(user && (can('POS_SELL') || can('POS_CASH_SESSION')))
@@ -246,13 +267,6 @@ export default function HomePage() {
     queryKey: ['finance', 'overview', effectiveFilter],
     queryFn: () => fetchOverview(effectiveFilter),
     enabled: canViewFinance && (periodOption !== 'CUSTOM' || Boolean(customFrom && customTo)),
-  })
-
-  const definitionsQuery = useQuery({
-    queryKey: ['finance', 'definitions'],
-    queryFn: fetchDefinitions,
-    enabled: canViewFinance,
-    staleTime: 300_000,
   })
 
   const branchesQuery = useQuery({
@@ -361,14 +375,7 @@ export default function HomePage() {
       ? chartData.mapped[hoverTrendIndex]
       : chartData.mapped[chartData.mapped.length - 1] ?? null
 
-  const definitionRows = definitionsQuery.data
-  const activeDefinition: DefinitionView | undefined = useMemo(
-    () =>
-      Array.isArray(definitionRows)
-        ? definitionRows.find((d) => d.id === activeDefId)
-        : undefined,
-    [definitionRows, activeDefId],
-  )
+  const activeMetricInfo = activeInfoId ? KPI_HELP_INFO[activeInfoId] : undefined
 
   function toggleBranchSort(metric: BranchSortMetric) {
     if (branchSort === metric) {
@@ -386,20 +393,12 @@ export default function HomePage() {
         description="Executive business performance, branch comparison, stock valuation, and prioritized alerts."
         actions={
           canViewFinance ? (
-            <div className="flex flex-wrap gap-2">
-              <Link
-                to="/reports"
-                className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Full reports
-              </Link>
-              <Link
-                to="/reports/definitions"
-                className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Definitions
-              </Link>
-            </div>
+            <Link
+              to="/reports"
+              className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Full reports
+            </Link>
           ) : null
         }
       />
@@ -599,8 +598,8 @@ export default function HomePage() {
                   label="Sales"
                   comparison={overview.kpis.netSales}
                   subtitle={`${formatQuantity(overview.kpis.posSalesCount)} POS · ${formatQuantity(overview.kpis.onlineOrdersShippedCount)} Online delivered`}
-                  definitionId="net_sales"
-                  onOpenDefinition={setActiveDefId}
+                  metricId="net_sales"
+                  onOpenInfo={setActiveInfoId}
                 />
 
                 {overview.kpis.grossProfit ? (
@@ -613,8 +612,8 @@ export default function HomePage() {
                         ? `Gross margin: ${formatPct(overview.kpis.grossMarginPercent)}`
                         : 'Gross margin: —'
                     }
-                    definitionId="gross_profit"
-                    onOpenDefinition={setActiveDefId}
+                    metricId="gross_profit"
+                    onOpenInfo={setActiveInfoId}
                   />
                 ) : null}
 
@@ -628,8 +627,8 @@ export default function HomePage() {
                         ? `Op. margin: ${formatPct(overview.kpis.operatingMarginPercent)}`
                         : 'After costs, shrinkage & courier fees'
                     }
-                    definitionId="operating_profit"
-                    onOpenDefinition={setActiveDefId}
+                    metricId="operating_profit"
+                    onOpenInfo={setActiveInfoId}
                   />
                 ) : null}
 
@@ -637,8 +636,8 @@ export default function HomePage() {
                   label="Cash received"
                   comparison={overview.kpis.cashReceived}
                   subtitle="Excludes expense payouts"
-                  definitionId="cash_received"
-                  onOpenDefinition={setActiveDefId}
+                  metricId="cash_received"
+                  onOpenInfo={setActiveInfoId}
                 />
               </div>
 
@@ -793,41 +792,26 @@ export default function HomePage() {
             </>
           ) : null}
 
-          {activeDefId ? (
+          {activeMetricInfo ? (
             <div
               role="dialog"
               aria-modal="false"
-              aria-label={activeDefinition ? activeDefinition.term : 'Metric definition'}
+              aria-label={activeMetricInfo.title}
               className="rounded-xl border border-merqo-200 bg-merqo-50/70 p-4 shadow-xs"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {activeDefinition?.term ?? activeDefId}
-                  </p>
-                  {activeDefinition ? (
-                    <>
-                      <p className="text-xs text-slate-800">
-                        <span className="font-semibold">Formula:</span> {activeDefinition.formula}
-                      </p>
-                      <p className="text-xs text-slate-700">
-                        <span className="font-semibold">Timing:</span>{' '}
-                        {activeDefinition.recognitionTiming}
-                      </p>
-                      <p className="text-xs text-slate-600">{activeDefinition.scopeNote}</p>
-                    </>
-                  ) : (
-                    <p className="text-xs text-slate-600">Loading definition details...</p>
-                  )}
+                  <p className="text-sm font-semibold text-slate-900">{activeMetricInfo.title}</p>
+                  <p className="text-xs text-slate-700">{activeMetricInfo.summary}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    to="/reports/definitions"
+                    to="/about"
                     className="text-xs font-semibold text-merqo-700 hover:underline"
                   >
-                    All definitions
+                    Learn more
                   </Link>
-                  <Button size="sm" variant="secondary" onClick={() => setActiveDefId(null)}>
+                  <Button size="sm" variant="secondary" onClick={() => setActiveInfoId(null)}>
                     Close
                   </Button>
                 </div>

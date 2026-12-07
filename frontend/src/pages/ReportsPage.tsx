@@ -200,14 +200,6 @@ export default function ReportsPage() {
         title="Financial & operational reports"
         description="Profit & Loss, product profitability, branch comparison, staff activity, and stock valuation."
         breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Reports' }]}
-        actions={
-          <Link
-            to="/reports/definitions"
-            className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Definitions
-          </Link>
-        }
       />
 
       {/* Navigation Tabs */}

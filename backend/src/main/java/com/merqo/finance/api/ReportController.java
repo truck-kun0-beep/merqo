@@ -2,7 +2,6 @@ package com.merqo.finance.api;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,19 +30,16 @@ import com.merqo.finance.service.FinanceDrilldownService.ProductSort;
 import com.merqo.finance.service.FinanceDrilldownService.StaffReportView;
 import com.merqo.finance.service.FinanceDrilldownService.StockReportView;
 import com.merqo.finance.service.FinanceReportService;
-import com.merqo.finance.service.FinanceReportService.DefinitionView;
 import com.merqo.finance.service.FinanceReportService.OverviewView;
 import com.merqo.finance.service.FinanceReportService.ProfitLossView;
 import com.merqo.user.CurrentUserService;
 
-/**
- * REST endpoints for Phase 8 executive overview, drill-down reports, CSV exports, and definitions.
- */
+/** REST endpoints for Phase 8 executive overview, drill-down reports, and CSV exports. */
 @RestController
 @RequestMapping("/api/v1/reports")
 @Tag(
         name = "Finance Reports",
-        description = "Overview dashboard, P&L, drill-downs, CSV, and metric definitions")
+        description = "Overview dashboard, P&L, drill-downs, and CSV exports")
 public class ReportController {
 
     private final FinanceReportService reportService;
@@ -83,13 +79,6 @@ public class ReportController {
             @RequestParam(required = false) UUID locationId) {
         AccessContext context = currentUserService.requireAccessContext();
         return reportService.getProfitLoss(context, from, to, preset, locationId);
-    }
-
-    @GetMapping("/definitions")
-    @Operation(summary = "Formulas and recognition rules for all dashboard and P&L metrics")
-    public List<DefinitionView> definitions() {
-        AccessContext context = currentUserService.requireAccessContext();
-        return reportService.getDefinitions(context);
     }
 
     @GetMapping("/branches")

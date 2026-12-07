@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.lang.reflect.Proxy;
@@ -65,7 +64,6 @@ import com.merqo.catalog.ProductVariant;
 import com.merqo.catalog.ProductVariantRepository;
 import com.merqo.catalog.VariantCostHistory;
 import com.merqo.catalog.VariantCostHistoryRepository;
-import com.merqo.common.error.ErrorCodes;
 import com.merqo.common.web.CsrfTestSupport;
 import com.merqo.finance.persistence.CostCategoryEntity;
 import com.merqo.finance.persistence.CostCategoryRepository;
@@ -556,7 +554,7 @@ class ReportEngineIntegrationTest {
 
     @Test
     @DisplayName(
-            "privacy & definitions: user without COST_VIEW gets overview & P&L with all cost/profit JSON keys absent; manager 404 out-of-scope; cashier 403 on reports & 200 on definitions")
+            "privacy: user without COST_VIEW gets overview & P&L with all cost/profit JSON keys absent; manager 404 out-of-scope; cashier 403 on reports & removed definitions endpoint returns 404")
     void privacyKeyAbsenceAndAccessControl() throws Exception {
         Location dm = locationRepository.findByCodeIgnoreCase("DM").orElseThrow();
         Location ut = locationRepository.findByCodeIgnoreCase("UT").orElseThrow();
@@ -662,20 +660,14 @@ class ReportEngineIntegrationTest {
                                 .cookie(managerCookie))
                 .andExpect(status().isNotFound());
 
-        // Cashier blocked from reports (403) but allowed definitions (200); anonymous -> 401
+        // Cashier blocked from reports (403); removed definitions endpoint returns 404
         Cookie cashierCookie = signIn("cashier");
         mockMvc.perform(get("/api/v1/reports/overview").cookie(cashierCookie))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/reports/profit-loss").cookie(cashierCookie))
                 .andExpect(status().isForbidden());
-        MvcResult defs =
-                mockMvc.perform(get("/api/v1/reports/definitions").cookie(cashierCookie))
-                        .andExpect(status().isOk())
-                        .andReturn();
-        assertTrue(readJson(defs).size() >= 10);
-        mockMvc.perform(get("/api/v1/reports/definitions"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value(ErrorCodes.UNAUTHENTICATED));
+        mockMvc.perform(get("/api/v1/reports/definitions").cookie(cashierCookie))
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
@@ -42,7 +42,6 @@ import PurchaseOrderReceivePage from './pages/PurchaseOrderReceivePage'
 import RestockSuggestionsPage from './pages/RestockSuggestionsPage'
 import QuickPurchasePage from './pages/QuickPurchasePage'
 import DevReceiptPreviewPage from './pages/DevReceiptPreviewPage'
-import DefinitionsPage from './pages/DefinitionsPage'
 import CostsPage from './pages/CostsPage'
 import AllocationPage from './pages/AllocationPage'
 import CapitalPage from './pages/CapitalPage'
@@ -74,14 +73,8 @@ export default function App() {
             </RequireSession>
           }
         />
-        <Route
-          path="reports/definitions"
-          element={
-            <RequireSession permission="FINANCE_REPORT_VIEW">
-              <DefinitionsPage />
-            </RequireSession>
-          }
-        />
+        <Route path="definitions" element={<Navigate to="/about" replace />} />
+        <Route path="reports/definitions" element={<Navigate to="/about" replace />} />
         <Route
           path="reports"
           element={

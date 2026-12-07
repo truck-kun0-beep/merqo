@@ -466,6 +466,27 @@ public class GlobalExceptionHandler {
                                 Instant.now(clock)));
     }
 
+    /** Handles unknown routes cleanly with HTTP 404 instead of falling through to 500. */
+    @ExceptionHandler({
+        org.springframework.web.servlet.resource.NoResourceFoundException.class,
+        org.springframework.web.servlet.NoHandlerFoundException.class
+    })
+    public ResponseEntity<ProblemDetail> handleNotFound(
+            Exception exception, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.NOT_FOUND;
+        return ResponseEntity.status(status)
+                .body(
+                        ProblemDetail.of(
+                                PROBLEM_TYPE_BASE + "not-found",
+                                status.getReasonPhrase(),
+                                status.value(),
+                                "The requested resource was not found.",
+                                request.getRequestURI(),
+                                ErrorCodes.NOT_FOUND,
+                                currentCorrelationId(),
+                                Instant.now(clock)));
+    }
+
     /**
      * Handles anything that was not expected. The detail stays generic so that internal information
      * never leaks to the browser.

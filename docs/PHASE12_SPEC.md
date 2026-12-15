@@ -1,0 +1,61 @@
+START OF PHASE 12
+Merqo, Phase 12: Multi-tenant core (many businesses in one deployment)
+
+Merqo becomes a SaaS: many businesses share one backend and one database, and no business may ever see another's data. This phase builds the isolation core only. Sign-up, email, plans and the store come later. Earlier rules remain in force. Do not touch JAVA_GUIDE.md. Do not start Phase 13.
+
+0. Operating rules
+First action: save this prompt verbatim as docs/PHASE12_SPEC.md, create docs/PHASE12_PROGRESS.md with the slice list, commit both.
+Read each file at most once, in full, never in line ranges. Write whole files with one create call. Decide and write. If anything fails twice, stop, write the exact error and a NEXT STEP into the progress file, commit, and end the turn. If a slice is half done at the end of your budget, write the NEXT STEP line and commit.
+Run only the tests you changed; run the full suite at the end of a slice group and once at the end via scripts\run-tests.bat. After each slice: tests, mvnw -o -B spotless:apply, frontend lint and tests when touched, progress file, git add -A, git commit -m "Phase 12: <slice>". Mark a slice done only when its tests pass.
+Never edit an applied Flyway migration. New migrations only.
+Step 0: git status, git log --oneline -5, PostgreSQL check, scripts\run-tests.bat green, confirm Phase 11 is done (read docs/PHASE11_PROGRESS.md; if not, stop).
+
+1. Architecture decisions (final, do not redesign)
+Shared schema. Every tenant-owned table gets business_id UUID NOT NULL REFERENCES businesses(id), including child and line tables (each row is self-describing).
+PostgreSQL Row Level Security is the isolation backbone. Each tenant table has RLS enabled and one policy: USING (business_id = current_setting('app.business_id', true)::uuid) WITH CHECK (business_id = current_setting('app.business_id', true)::uuid). If the setting is missing or empty the cast yields NULL and no row is visible or writable (fail-closed).
+Two database roles. The migration role (owner, used by Flyway only) and the application role merqo_app (login, not owner, no BYPASSRLS, not superuser) used by the application. Migrations GRANT table, sequence and function privileges to merqo_app (and ALTER DEFAULT PRIVILEGES for future objects) only if the role exists; the role is created by scripts\setup-db.bat locally and by a documented SQL snippet on Supabase (never put a password in a migration). Add env vars FLYWAY_USER and FLYWAY_PASSWORD (migration role); DB_USER and DB_PASSWORD become the app role. In the prod profile and in tests, startup fails if the app connection's role is a superuser, has BYPASSRLS or owns the tenant tables. Note for docs: Supabase's default postgres role can bypass RLS and must never be the app role.
+Tenant context. A TenantContext (thread-bound, cleared in a finally) holds the business id. A wrapping DataSource sets set_config('app.business_id', <id or ''>, false) when a connection is borrowed and runs RESET app.business_id when it is returned to the pool, so state never leaks between requests (test with a pool of size 1 and two tenants alternating).
+Entities. A TenantOwned mapped superclass sets businessId from TenantContext in @PrePersist and throws if no tenant is set. Application code does not add business_id predicates; RLS filters reads. Native SQL repositories (reports, payment history, fact queries) rely on RLS too, and each gets a direct test.
+Platform tables (no business_id, no RLS), an explicit allow-list: businesses, login_directory, integration_key_directory, login_attempts, integration_rate_attempts, spring_session and spring_session_attributes, flyway_schema_history. Everything else is tenant-owned.
+Lookup before the tenant is known uses directory tables, never RLS bypass: login_directory(identifier_lower UNIQUE, user_id, business_id) holds each user's username and email (so usernames and emails stay globally unique); integration_key_directory(key_id UNIQUE, client_id, business_id). They are maintained in the same transaction as the user or integration client they describe.
+Per-business numbering. Replace every global sequence used for human numbers (orders, receipts with the Dhaka year, POs, GRNs, transfers, counts, adjustments, refunds, payments, shipments, settlements, ledger entries, returns, cash sessions, employee codes) with business_counters(business_id, counter_name, value) and a NumberService.next(name) that increments atomically (INSERT ... ON CONFLICT DO UPDATE ... RETURNING). Formats stay the same. Gaps are acceptable.
+Per-business uniqueness. Inventory every unique index, partial unique index and advisory lock in the schema (query pg_indexes) and rewrite each to include business_id where the rule is per business (SKU, barcode, product code, location code, supplier name, order and receipt numbers, external order id, TrxID references, one owner, one manager per branch, one open session per cashier, one preferred supplier, settings key, and so on). Advisory-lock keys must include the business id. Write the full table (index, old rule, new rule) in docs/TENANCY.md.
+Provisioning. TenantProvisioningService.createBusinessWithOwner(...) creates the business, its default settings, the seeded permission templates, the cost categories and the owner user in one transaction. The seed definitions live in one place (Java constants or one SQL source) shared with the migration that backfills the default business. A test proves a new business gets exactly the same templates (names and permission sets) as the default one.
+Migration of existing data. Create the default business (slug = 'demo' when DEMO_MODE=true, otherwise from INITIAL_BUSINESS_NAME, default "My Business"). Add each business_id column with ADD COLUMN ... NOT NULL DEFAULT '<default business id>' and then drop the default, so existing rows are filled without any UPDATE and append-only triggers do not fire. Then add indexes (at least one index starting with business_id per table), RLS and policies. Do not squash or edit earlier migrations.
+Business lifecycle. businesses has id, name, slug (unique, lowercase, 3 to 40 characters), status (ACTIVE, SUSPENDED), plan_code (default TRIAL), trial_ends_at (nullable), is_demo, created_at. A request for a suspended business returns 403 TENANT_SUSPENDED on the very next request.
+
+2. Slices (do in this order, commit each)
+A. Tenancy infrastructure, no behaviour change yet. businesses, directory tables, business_counters, TenantContext, tenant-aware DataSource, the roles and grants, the startup role guard, setup-db.bat and test configuration creating and using merqo_app, a TenantTestSupport helper that creates a second business. Unit and integration tests for the context, the pool-reuse leak test and the guard.
+B. Schema migration. Add business_id everywhere, backfill via the default trick, indexes, rewritten unique indexes, RLS and policies, counters seeded from current sequence values. Write docs/TENANCY.md. Tenancy lint test: for every table in the public schema outside the allow-list assert business_id NOT NULL, RLS enabled, a policy present and an index starting with business_id; and assert every platform table is in the explicit allow-list. A new table that forgets business_id must fail the build.
+C. Application changes. TenantOwned on all entities; NumberService replacing sequences; advisory locks; native queries reviewed; the settings service, audit service, demo contributors, integration code and every service that created global state now scoped. Existing suites must pass unchanged in meaning (they run inside the default business).
+D. Authentication and entry points. Login resolves the user through login_directory, sets the tenant, then loads the user; the session stores the business id and the security context repository sets TenantContext before loading the user; the integration filter resolves the key through integration_key_directory; the demo login and /demo/* endpoints operate only on the demo business; INITIAL_OWNER_* bootstraps the first business and its owner if no business exists (INITIAL_BUSINESS_NAME). GET /auth/me returns the business (id, name, slug, planCode, status) and the header shows its name; suspended businesses get a clear message. No other public endpoint may reveal tenant data.
+E. Background work. The shipment poller, cost-snapshot backfill, cleanup jobs and any scheduled or startup task iterate ACTIVE businesses, set TenantContext for each and clear it afterwards; with no tenant set they must do nothing (fail-closed). Test that a job run for business A never touches business B.
+F. Isolation test suite (the most important slice). TenantIsolationIntegrationTest: create business A and business B, each with an owner, a manager, a cashier, and data in every module (locations, categories, brands, products, variants, barcodes, stock, promotions, sales, cash sessions, orders, payments, refunds, shipments (mock courier), suppliers, purchase orders, ledger, costs, allocation, capital, settings, integration clients, audit logs), each marked with a distinctive string.
+- Enumerate every mapped GET endpoint (as in the default-deny test), call it as A, and assert via a JSON parse of the whole body that no B marker appears; with B's ids in the URL or body, assert 404 or 403 and no side effect.
+- Every list, report, CSV export, dashboard, Action Center and history endpoint returns A-only totals (compare with an independent computation).
+- Each native-SQL repository method is called under A and returns zero B rows.
+- Same SKU, barcode, phone, order number and TrxID in A and B do not conflict; inside one business they still do.
+- Integration API: B's key cannot read or create A's orders; a signed request resolves to the right tenant.
+- Tampering: swapped ids in bodies across the top 20 write endpoints are rejected without any cross-tenant write (note: foreign-key checks bypass RLS, so services must load referenced rows through RLS-protected queries; prove it).
+- Sessions: a session from A cannot act as B; suspending B blocks B only.
+- Concurrency: two businesses creating the same SKU, and two tenants taking numbers at once, do not interfere; numbering is per business and gap-free within normal use.
+- Statement-count tests still pass.
+G. Docs and deployment. TENANCY.md (decisions, roles, how to add a table, the lint rule), DEPLOY.md and GO_LIVE.md (create the merqo_app role on Supabase with the SQL snippet, the new env variables, which role runs migrations), SETUP.md, TROUBLESHOOTING.md ("permission denied", empty results because no tenant is set), ARCHITECTURE.md and ASSUMPTIONS.md. Extend scripts/smoke-local.ps1 with: create a second business through the provisioning path (a dev-only endpoint or a test hook that exists only in the test or dev profile), then prove isolation through HTTP. Run it once against a locally started backend and report the output.
+
+3. Out of scope
+Public registration, email, billing and plans enforcement, the platform admin console, custom domains, per-tenant data export, the storefront. A person who needs two businesses uses two accounts for now.
+
+4. Acceptance
+[ ] Step 0 green; Phase 11 verified; spec and progress saved.
+[ ] Every tenant table has business_id, RLS and a policy; the lint test enforces it.
+[ ] The app runs as merqo_app; the startup guard rejects bypass-capable roles.
+[ ] The connection pool never leaks tenant state; no tenant means no rows.
+[ ] Numbering and uniqueness are per business and documented in TENANCY.md.
+[ ] Login, sessions, integration keys, demo, jobs and bootstrap are tenant-aware.
+[ ] The isolation suite passes across all modules; all earlier suites pass.
+[ ] Full suite green from a clean database, Spotless clean, docs updated, smoke run reported.
+
+5. Hand-back (short)
+Slices done, partial, not started. 2. Full-suite counts and the isolation suite's counts. 3. The index table summary (how many unique rules were rewritten) and any rule you could not make per-business and why. 4. Smoke output. 5. Anything that still bypasses RLS (there should be nothing outside the allow-list). 6. The exact NEXT STEP and any questions. Do not start Phase 13.
+
+Repo branch note: Single-tenant Phase 11 state saved in branch single-tenant-v1; SaaS multi-tenant Phase 12 proceeds on main.

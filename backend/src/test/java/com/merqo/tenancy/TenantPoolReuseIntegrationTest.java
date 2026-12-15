@@ -23,7 +23,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.zaxxer.hikari.HikariDataSource;
 
-@SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=1")
+@SpringBootTest(
+        properties = {"spring.datasource.hikari.maximum-pool-size=1", "merqo.demo-mode=false"})
 @ActiveProfiles("test")
 @DirtiesContext(classMode = ClassMode.AFTER_CLASS)
 class TenantPoolReuseIntegrationTest {

@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
+@SpringBootTest(properties = "merqo.demo-mode=false")
 @ActiveProfiles("test")
 class DatabaseRoleGuardIntegrationTest {
 

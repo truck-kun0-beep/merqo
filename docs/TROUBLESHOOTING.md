@@ -471,3 +471,23 @@ Free-tier PostgreSQL hosts (e.g. Supabase) close idle TCP connections between re
 ### Fresh local run against an empty database (`DEMO_MODE=false`)
 
 Use `scripts\start-fresh.bat` (creates empty PostgreSQL `merqo_fresh`, starts backend with `DEMO_MODE=false`), `powershell -ExecutionPolicy Bypass -File scripts\smoke-fresh.ps1` (verifies onboarding, locations, CSV catalog import, stock transfer, branch-scoped POS sale, signed website order, advance payment, costs, and P&L reports end to end), and `scripts\stop-fresh.bat` (stops port `8080` and drops `merqo_fresh`).
+
+---
+
+## 13. Phase 11 Practical Fixes
+
+### `400 BAD_REQUEST` ("The request could not be read...") with field details in `errors[]`
+
+Check the response `errors[]` array: malformed dates, `YYYY-MM` month fields, numbers, or enum names include safe expectation hints such as `effectiveMonth: expected a month like 2026-12` or `method: expected one of EQUAL, BY_SALES, CUSTOM_PERCENT` without echoing submitted values.
+
+### `409 CATEGORY_IN_USE` or `409 BRAND_IN_USE` when deleting a category or brand
+
+Only master-data entries with zero referencing products (including deactivated ones), zero sub-categories, and (for categories) zero supplier/stock-count links can be physically deleted. Click **Deactivate instead** in the delete dialog (or deactivate the item first) so historical catalog and sales records stay intact.
+
+### Courier status showing `UNKNOWN` on Shipping exceptions
+
+Any unmapped or retired courier status maps non-fatally to `UNKNOWN` and surfaces in **Shipping → Exceptions**. Staff resolve it via manual status override (`DELIVERED` or `DELIVERY_FAILED`) with a reason.
+
+### Out-of-stock item disabled in POS `F3` / `Ctrl+K` product search
+
+POS product search checks live available stock (`onHand - reserved`) at the cashier's active branch. Restock or transfer stock to that branch before billing, or press `F2` / `Esc` to return to the barcode scanner.

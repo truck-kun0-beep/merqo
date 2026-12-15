@@ -700,6 +700,13 @@ try {
     $filteredMatch = @($catFilterResp.Body.items) | Where-Object { $_.id -eq $taxProdId } | Select-Object -First 1
     Assert-Step "Filter GET /catalog/products by categoryId returns created product" ($catFilterResp.Status -eq 200 -and $null -ne $filteredMatch)
 
+    # P11-C: Create and physically delete an unused category and brand
+    $unusedCatCreate = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/categories" -Session $ownerSession -Body (@{ name = "SmokeUnusedCat $smkSuffix" } | ConvertTo-Json -Compress)
+    $unusedCatDel = Invoke-ApiJson -Method "Delete" -Url "$base/api/v1/catalog/categories/$($unusedCatCreate.Body.id)" -Session $ownerSession
+    $unusedBrandCreate = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/brands" -Session $ownerSession -Body (@{ name = "SmokeUnusedBrand $smkSuffix" } | ConvertTo-Json -Compress)
+    $unusedBrandDel = Invoke-ApiJson -Method "Delete" -Url "$base/api/v1/catalog/brands/$($unusedBrandCreate.Body.id)" -Session $ownerSession
+    Assert-Step "Delete unused category and brand (204/204)" ($unusedCatCreate.Status -eq 201 -and $unusedCatDel.Status -eq 204 -and $unusedBrandCreate.Status -eq 201 -and $unusedBrandDel.Status -eq 204)
+
     # 7B-4: Branch-only online order confirmed with fulfillmentLocationId = DM increases DM reserved and leaves WH reserved unchanged
     $brSku = "SMK7B-DM-$smkSuffix"
     $brBarcode = "89077" + [string](Get-Random -Minimum 10000000 -Maximum 99999999)
@@ -777,6 +784,11 @@ try {
     Assert-Step "Demo cashier login for Phase 8 POS check" ($cashierLogin.Status -eq 200)
 
     $sessCheck = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/pos/sessions/current?locationId=$dmId" -Session $cashierSession
+    # P11-D: Search product by name via POS-scoped variant endpoint (no cost keys for cashier)
+    $posSearch = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=$([Uri]::EscapeDataString($prodResp.Body.name))&activeOnly=true&scope=POS&locationId=$dmId&size=20" -Session $cashierSession
+    $posFirst = @($posSearch.Body.items) | Select-Object -First 1
+    $posHasNoCostKeys = ($null -ne $posFirst) -and ($null -eq $posFirst.PSObject.Properties["costPrice"]) -and ($null -eq $posFirst.PSObject.Properties["cost"]) -and ($null -eq $posFirst.PSObject.Properties["belowCost"])
+    Assert-Step "POS name search returns promo pricing and stock without cost keys" ($posSearch.Status -eq 200 -and $posHasNoCostKeys -and $null -ne $posFirst.netUnitPrice -and $null -ne $posFirst.availableQuantity)
     if ($sessCheck.Status -eq 200 -and $null -eq $sessCheck.Body.session) {
         $openSess = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/pos/sessions" -Session $cashierSession -Body (@{
             locationId = $dmId
@@ -853,7 +865,7 @@ try {
     $otherPostAmt = [decimal](@($gridPostPreview.Body.rows) | Where-Object { $_.categoryId -eq $otherCat.id } | Select-Object -First 1).amount
     Assert-Step "POST /costs/preview simulates delta and writes nothing" ($previewResp.Status -eq 200 -and [decimal]$previewResp.Body.deltaOperatingExpenses -gt 0 -and $otherPostAmt -eq $otherPreAmt)
 
-    # P8-5: Allocation rule & split sum verification
+    # P8-5: Allocation rule (EQUAL, BY_SALES, CUSTOM_PERCENT) & split sum verification
     $allocSave = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/allocation" -Session $ownerSession -Body (@{
         effectiveMonth = $curMonthStr
         method         = "EQUAL"
@@ -863,7 +875,34 @@ try {
     $allocPrev = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/costs/allocation/preview?month=$curMonthStr" -Session $ownerSession
     $allocSum = 0.0
     foreach ($a in @($allocPrev.Body.allocations)) { $allocSum += [decimal]$a.amount }
-    Assert-Step "Allocation rule saved (201) and split parts sum strictly to centralTotal" ($allocSave.Status -eq 201 -and $allocPrev.Status -eq 200 -and [Math]::Abs($allocSum - [decimal]$allocPrev.Body.centralTotal) -lt 0.01)
+    Assert-Step "Allocation rule EQUAL saved (201) and split parts sum strictly to centralTotal" ($allocSave.Status -eq 201 -and $allocPrev.Status -eq 200 -and [Math]::Abs($allocSum - [decimal]$allocPrev.Body.centralTotal) -lt 0.01)
+
+    $allocBySales = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/allocation" -Session $ownerSession -Body (@{
+        effectiveMonth = $curMonthStr
+        method         = "BY_SALES"
+        shares         = @()
+        note           = "Smoke BY_SALES allocation check"
+    } | ConvertTo-Json -Depth 3 -Compress)
+    Assert-Step "Allocation rule BY_SALES saved (201)" ($allocBySales.Status -eq 201)
+
+    $allocLocIds = @($allocPrev.Body.allocations | ForEach-Object { $_.locationId })
+    $shareCount = $allocLocIds.Count
+    $customShares = @()
+    if ($shareCount -gt 0) {
+        $basePct = [Math]::Floor((10000 / $shareCount)) / 100
+        $remPct = [Math]::Round(100.0 - ($basePct * $shareCount), 2)
+        for ($i = 0; $i -lt $shareCount; $i++) {
+            $pct = if ($i -eq 0) { $basePct + $remPct } else { $basePct }
+            $customShares += @{ locationId = $allocLocIds[$i]; percent = $pct }
+        }
+    }
+    $allocCustom = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/costs/allocation" -Session $ownerSession -Body (@{
+        effectiveMonth = $curMonthStr
+        method         = "CUSTOM_PERCENT"
+        shares         = $customShares
+        note           = "Smoke CUSTOM_PERCENT allocation check"
+    } | ConvertTo-Json -Depth 4 -Compress)
+    Assert-Step "Allocation rule CUSTOM_PERCENT (exact 100%) saved (201)" ($allocCustom.Status -eq 201)
 
     # P8-6: Capital entry, profit.csv export, Action Center
     $capPost = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/capital" -Session $ownerSession -Body (@{

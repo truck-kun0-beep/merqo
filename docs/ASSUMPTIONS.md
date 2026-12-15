@@ -865,3 +865,11 @@ scripts now report the same thing about the same deployment.
 **Decision:** Per Phase 10 Step 0 scope accuracy rules, help topics omit unbuilt features (public web setup token wizard, Getting started checklist page, full-database owner data export page, and Hardware check page), documenting owner bootstrap accurately via `INITIAL_OWNER_*` environment variables and CSV downloads via **Reports**.
 
 **Reason:** ensures every sentence in `/about` accurately describes the real running Merqo application without misleading operators or reviewers.
+
+---
+
+## A74 - Phase 11 Practical Adjustments
+
+**Decision:** (1) Unreferenced categories (no active or inactive products, sub-categories, supplier links, or stock count headers) and unreferenced brands (no active or inactive products) may be physically deleted (`DELETE /api/v1/catalog/categories/{id}`, `/brands/{id}`, audited via `CATEGORY_DELETED` / `BRAND_DELETED` with the name), while referenced entries return `409 CATEGORY_IN_USE` / `BRAND_IN_USE` advising deactivation; (2) Split-parcel delivery workflows were retired (`V18` drops `shipment_partial_returns`), with legacy `shipment_events` rows safely reading as `ShipmentStatus.UNKNOWN` via `ShipmentStatusConverter` without mutating append-only history, and Finance treating shipped-and-accepted online order lines as full ordered quantity; (3) `GET /api/v1/catalog/variants` accepts `scope=POS` + `locationId` to supply promo-adjusted selling prices and branch stock availability with zero cost keys for non-cost callers; (4) `AllocationMethod.BY_SALES` is standardized end to end and `HttpMessageNotReadableException` exposes safe `field: expectation` entries in `errors[]` without echoing values.
+
+**Reason:** aligns master-data cleanup, shipping resolution, POS counter search, and cost-allocation UX with daily shop workflows while preserving financial immutability and cost privacy.

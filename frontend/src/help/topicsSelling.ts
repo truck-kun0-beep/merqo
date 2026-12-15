@@ -51,13 +51,14 @@ export const SELLING_TOPICS: readonly HelpTopic[] = [
     who: ['Cashier', 'Manager', 'Owner'],
     steps: [
       'Confirm your branch location and make sure a cash session is Open.',
-      'Scan a barcode (or type the code and press Enter; press F2 anytime to jump to scan).',
+      'Scan a barcode (or type the code and press Enter; press F2 anytime to jump to scan), or press F3 / Ctrl+K to search by product name, SKU, or partial barcode.',
       'Adjust item quantities or add optional manual discounts if permitted.',
       'Press F4 (or click Checkout), choose payment method, enter tendered cash or TrxID/card code, and complete sale.',
     ],
     goodToKnow: [
       'All prices, promotion discounts, and taxes are verified by the server.',
       'Every checkout sends a single-attempt idempotency key so double-clicking cannot charge a sale twice.',
+      'Adding from the product search box shows location stock and promo prices (out-of-stock variants are disabled) and returns focus right back to the barcode scanner.',
     ],
     gotchas: [
       {

@@ -49,3 +49,4 @@ Run scripts\run-tests.bat once (all green) and Spotless. Final commit. If a remo
 [ ] Full suite green, Spotless clean, smoke run reported.
 7. Hand-back (short)
 Slices done, partial, not started. 2. The root cause of the allocation bug in one sentence, plus the other date or month mismatches you fixed. 3. Full-suite counts. 4. The grep result from slice B. 5. Smoke output and push or live-check result. 6. The exact NEXT STEP. Do not start Phase 12.
+correction, we are workig i the same repo as what were doing all along. forget about the new repo thing. work in merqo.

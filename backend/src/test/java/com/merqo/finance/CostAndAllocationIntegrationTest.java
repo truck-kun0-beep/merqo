@@ -641,6 +641,193 @@ class CostAndAllocationIntegrationTest {
         assertEquals(0, preview.get("centralTotal").decimalValue().compareTo(allocatedSum));
     }
 
+    @Test
+    @DisplayName(
+            "allocation HTTP payloads from UI (EQUAL, BY_SALES, CUSTOM_PERCENT) succeed and unreadable bodies return safe field errors[] without echoing values")
+    void allocationScreenBodiesAndUnreadableErrors() throws Exception {
+        Cookie ownerCookie = signIn("owner");
+
+        JsonNode overview =
+                readJson(
+                        mockMvc.perform(get("/api/v1/costs/allocation").cookie(ownerCookie))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        JsonNode targets = overview.get("targets");
+        assertTrue(targets.size() >= 2);
+
+        // 1. Exact screen body for EQUAL
+        mockMvc.perform(
+                        post("/api/v1/costs/allocation")
+                                .cookie(ownerCookie)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"effectiveMonth":"2026-12","method":"EQUAL","shares":[]}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.effectiveMonth").value("2026-12"))
+                .andExpect(jsonPath("$.method").value("EQUAL"));
+
+        // 2. Exact screen body for BY_SALES
+        mockMvc.perform(
+                        post("/api/v1/costs/allocation")
+                                .cookie(ownerCookie)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"effectiveMonth":"2026-12","method":"BY_SALES","shares":[]}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.effectiveMonth").value("2026-12"))
+                .andExpect(jsonPath("$.method").value("BY_SALES"));
+
+        // 3. Exact screen body for CUSTOM_PERCENT summing to 100
+        int n = targets.size();
+        BigDecimal basePct =
+                new BigDecimal("100.00")
+                        .divide(BigDecimal.valueOf(n), 2, java.math.RoundingMode.DOWN);
+        BigDecimal remainder =
+                new BigDecimal("100.00").subtract(basePct.multiply(BigDecimal.valueOf(n)));
+        StringBuilder sharesJson = new StringBuilder("[");
+        for (int i = 0; i < n; i++) {
+            UUID locId = UUID.fromString(targets.get(i).get("id").asString());
+            BigDecimal pct = i == 0 ? basePct.add(remainder) : basePct;
+            if (i > 0) sharesJson.append(",");
+            sharesJson
+                    .append("{\"locationId\":\"")
+                    .append(locId)
+                    .append("\",\"percent\":")
+                    .append(pct.toPlainString())
+                    .append("}");
+        }
+        sharesJson.append("]");
+        mockMvc.perform(
+                        post("/api/v1/costs/allocation")
+                                .cookie(ownerCookie)
+                                .with(CsrfTestSupport.csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"effectiveMonth":"2026-12","method":"CUSTOM_PERCENT","shares":%s}
+                                        """
+                                                .formatted(sharesJson)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.effectiveMonth").value("2026-12"))
+                .andExpect(jsonPath("$.method").value("CUSTOM_PERCENT"));
+
+        // 4. Unreadable enum value: keeps BAD_REQUEST, names field & expected values, never echoes
+        // input
+        String badEnumRaw =
+                mockMvc.perform(
+                                post("/api/v1/costs/allocation")
+                                        .cookie(ownerCookie)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"effectiveMonth":"2026-12","method":"SECRET_BAD_METHOD","shares":[]}
+                                                """))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errorCode").value(ErrorCodes.BAD_REQUEST))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode badEnumJson = objectMapper.readTree(badEnumRaw);
+        assertEquals(1, badEnumJson.get("errors").size());
+        assertTrue(
+                badEnumJson.get("errors").get(0).asString().startsWith("method: expected one of "));
+        assertFalse(badEnumRaw.contains("SECRET_BAD_METHOD"));
+        assertFalse(badEnumRaw.contains("InvalidFormatException"));
+
+        // 5. Unreadable month field type -> safe effectiveMonth month hint
+        String badMonthRaw =
+                mockMvc.perform(
+                                post("/api/v1/costs/allocation")
+                                        .cookie(ownerCookie)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"effectiveMonth":["SECRET_MONTH_VAL"],"method":"EQUAL"}
+                                                """))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errorCode").value(ErrorCodes.BAD_REQUEST))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode badMonthJson = objectMapper.readTree(badMonthRaw);
+        assertEquals(
+                "effectiveMonth: expected a month like 2026-12",
+                badMonthJson.get("errors").get(0).asString());
+        assertFalse(badMonthRaw.contains("SECRET_MONTH_VAL"));
+
+        // 6. Unreadable nested share field -> shares[0].locationId
+        String badShareRaw =
+                mockMvc.perform(
+                                post("/api/v1/costs/allocation")
+                                        .cookie(ownerCookie)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"effectiveMonth":"2026-12","method":"CUSTOM_PERCENT","shares":[{"locationId":"SECRET_UUID_VAL","percent":100}]}
+                                                """))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errorCode").value(ErrorCodes.BAD_REQUEST))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode badShareJson = objectMapper.readTree(badShareRaw);
+        assertEquals(
+                "shares[0].locationId: expected a UUID",
+                badShareJson.get("errors").get(0).asString());
+        assertFalse(badShareRaw.contains("SECRET_UUID_VAL"));
+
+        // 7. Unreadable LocalDate in cost preview -> from: expected a date like 2026-12-31
+        CostCategoryEntity elec =
+                categoryRepository.findByCodeIgnoreCase("ELECTRICITY").orElseThrow();
+        String badDateRaw =
+                mockMvc.perform(
+                                post("/api/v1/costs/preview")
+                                        .cookie(ownerCookie)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"from":"SECRET_DATE_VAL","to":"2026-12-31","categoryId":"%s","month":"2026-12","amount":100}
+                                                """
+                                                        .formatted(elec.getId())))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errorCode").value(ErrorCodes.BAD_REQUEST))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode badDateJson = objectMapper.readTree(badDateRaw);
+        assertEquals(
+                "from: expected a date like 2026-12-31",
+                badDateJson.get("errors").get(0).asString());
+        assertFalse(badDateRaw.contains("SECRET_DATE_VAL"));
+
+        // 8. Malformed JSON -> safe syntax hint
+        String malformedRaw =
+                mockMvc.perform(
+                                post("/api/v1/costs/allocation")
+                                        .cookie(ownerCookie)
+                                        .with(CsrfTestSupport.csrf())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{broken_secret_token"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errorCode").value(ErrorCodes.BAD_REQUEST))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode malformedJson = objectMapper.readTree(malformedRaw);
+        assertEquals("malformed JSON syntax", malformedJson.get("errors").get(0).asString());
+        assertFalse(malformedRaw.contains("broken_secret_token"));
+    }
+
     private UUID createCategory(Cookie ownerCookie, String code, String label, String kind)
             throws Exception {
         MvcResult res =

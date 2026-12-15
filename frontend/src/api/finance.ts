@@ -20,7 +20,7 @@ export type ProductSortMetric =
 
 export type CostKind = 'FIXED' | 'VARIABLE'
 export type CostSource = 'ENTRY' | 'SCHEDULE' | 'NONE'
-export type AllocationMethod = 'EQUAL' | 'PROPORTIONAL_SALES' | 'CUSTOM_PERCENT'
+export type AllocationMethod = 'EQUAL' | 'BY_SALES' | 'CUSTOM_PERCENT'
 export type CapitalEntryType = 'INVESTMENT' | 'WITHDRAWAL'
 export type InsightSeverity = 'HIGH' | 'MEDIUM' | 'LOW'
 

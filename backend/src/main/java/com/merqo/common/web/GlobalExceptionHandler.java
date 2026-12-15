@@ -1,19 +1,35 @@
 package com.merqo.common.web;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -452,10 +468,14 @@ public class GlobalExceptionHandler {
             }
             cursor = cursor.getCause();
         }
+        List<String> errors =
+                exception instanceof HttpMessageNotReadableException unreadable
+                        ? extractSafeUnreadableErrors(unreadable)
+                        : List.of();
         HttpStatus status = HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status)
                 .body(
-                        ProblemDetail.of(
+                        new ProblemDetail(
                                 PROBLEM_TYPE_BASE + "bad-request",
                                 status.getReasonPhrase(),
                                 status.value(),
@@ -463,7 +483,144 @@ public class GlobalExceptionHandler {
                                 request.getRequestURI(),
                                 ErrorCodes.BAD_REQUEST,
                                 currentCorrelationId(),
-                                Instant.now(clock)));
+                                Instant.now(clock),
+                                Map.of(),
+                                errors,
+                                List.of()));
+    }
+
+    private List<String> extractSafeUnreadableErrors(HttpMessageNotReadableException exception) {
+        Throwable cause = exception.getCause();
+        if (cause instanceof UnrecognizedPropertyException unrecognized) {
+            String path = buildJacksonPath(unrecognized.getPath());
+            String field =
+                    !path.isEmpty() ? path : sanitizeFieldName(unrecognized.getPropertyName());
+            return List.of(field.isEmpty() ? "unknown field" : field + ": unknown field");
+        }
+        if (cause instanceof InvalidFormatException invalidFormat) {
+            String path = buildJacksonPath(invalidFormat.getPath());
+            String expected = describeExpectedType(invalidFormat.getTargetType(), path);
+            return List.of(path.isEmpty() ? expected : path + ": " + expected);
+        }
+        if (cause instanceof MismatchedInputException mismatched) {
+            String path = buildJacksonPath(mismatched.getPath());
+            String expected = describeExpectedType(mismatched.getTargetType(), path);
+            return List.of(path.isEmpty() ? expected : path + ": " + expected);
+        }
+        if (cause instanceof StreamReadException) {
+            return List.of("malformed JSON syntax");
+        }
+        if (cause instanceof JacksonException jacksonEx) {
+            String path = buildJacksonPath(jacksonEx.getPath());
+            return List.of(
+                    path.isEmpty() ? "invalid request body" : path + ": invalid value or format");
+        }
+        String rawMessage = exception.getMessage();
+        if (rawMessage != null && rawMessage.startsWith("Required request body is missing")) {
+            return List.of("request body is required");
+        }
+        return List.of("invalid request body");
+    }
+
+    private static String buildJacksonPath(List<JacksonException.Reference> refs) {
+        if (refs == null || refs.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (JacksonException.Reference ref : refs) {
+            if (ref.getPropertyName() != null) {
+                String safeName = sanitizeFieldName(ref.getPropertyName());
+                if (!safeName.isEmpty()) {
+                    if (!sb.isEmpty()) {
+                        sb.append('.');
+                    }
+                    sb.append(safeName);
+                }
+            } else if (ref.getIndex() >= 0) {
+                sb.append('[').append(ref.getIndex()).append(']');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String sanitizeFieldName(String name) {
+        if (name == null) {
+            return "";
+        }
+        String trimmed = name.trim();
+        if (trimmed.length() > 64) {
+            trimmed = trimmed.substring(0, 64);
+        }
+        return trimmed.replaceAll("[^A-Za-z0-9_.-]", "");
+    }
+
+    private static String describeExpectedType(Class<?> targetType, String fieldPath) {
+        if (targetType == null) {
+            return "invalid value or format";
+        }
+        if (targetType.isEnum()) {
+            Object[] constants = targetType.getEnumConstants();
+            if (constants != null && constants.length > 0) {
+                String allowed =
+                        Arrays.stream(constants)
+                                .map(Object::toString)
+                                .collect(Collectors.joining(", "));
+                return "expected one of " + allowed;
+            }
+            return "expected a valid option";
+        }
+        if (targetType == YearMonth.class
+                || (targetType == String.class && isMonthField(fieldPath))) {
+            return "expected a month like 2026-12";
+        }
+        if (targetType == LocalDate.class) {
+            return "expected a date like 2026-12-31";
+        }
+        if (targetType == Instant.class
+                || targetType == OffsetDateTime.class
+                || targetType == LocalDateTime.class) {
+            return "expected an ISO-8601 date-time like 2026-12-31T12:00:00Z";
+        }
+        if (targetType == UUID.class) {
+            return "expected a UUID";
+        }
+        if (targetType == BigDecimal.class
+                || targetType == Double.class
+                || targetType == double.class
+                || targetType == Float.class
+                || targetType == float.class
+                || Number.class.isAssignableFrom(targetType)) {
+            if (targetType == Integer.class
+                    || targetType == int.class
+                    || targetType == Long.class
+                    || targetType == long.class
+                    || targetType == Short.class
+                    || targetType == short.class) {
+                return "expected a whole number";
+            }
+            return "expected a number";
+        }
+        if (targetType == Boolean.class || targetType == boolean.class) {
+            return "expected true or false";
+        }
+        if (Collection.class.isAssignableFrom(targetType) || targetType.isArray()) {
+            return "expected a list";
+        }
+        if (Map.class.isAssignableFrom(targetType)) {
+            return "expected a JSON object";
+        }
+        if (targetType == String.class) {
+            return "expected text";
+        }
+        return "expected a JSON object";
+    }
+
+    private static boolean isMonthField(String fieldPath) {
+        if (fieldPath == null || fieldPath.isEmpty()) {
+            return false;
+        }
+        String lower = fieldPath.toLowerCase(java.util.Locale.ROOT);
+        return lower.equals("month") || lower.endsWith("month");
     }
 
     /** Handles unknown routes cleanly with HTTP 404 instead of falling through to 500. */

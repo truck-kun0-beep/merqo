@@ -130,7 +130,7 @@ export const capitalEntryFormSchema = z.object({
 
 export function validateAllocationForm(params: {
   effectiveMonth: string
-  method: 'EQUAL' | 'PROPORTIONAL_SALES' | 'CUSTOM_PERCENT'
+  method: 'EQUAL' | 'BY_SALES' | 'CUSTOM_PERCENT'
   shareStrings: Record<string, string>
   targetIds: string[]
   note: string
@@ -138,7 +138,7 @@ export function validateAllocationForm(params: {
   | {
       ok: true
       effectiveMonth: string
-      method: 'EQUAL' | 'PROPORTIONAL_SALES' | 'CUSTOM_PERCENT'
+      method: 'EQUAL' | 'BY_SALES' | 'CUSTOM_PERCENT'
       shares: Array<{ locationId: string; percent: number }>
       note?: string
     }
@@ -148,7 +148,7 @@ export function validateAllocationForm(params: {
   }
   const shares: Array<{ locationId: string; percent: number }> = []
   if (params.method === 'CUSTOM_PERCENT') {
-    let sum = 0
+    let totalBasisPoints = 0
     for (const id of params.targetIds) {
       const raw = (params.shareStrings[id] ?? '').trim()
       if (!raw || !TWO_DECIMAL_REGEX.test(raw)) {
@@ -158,13 +158,13 @@ export function validateAllocationForm(params: {
       if (pct < 0 || pct > 100) {
         return { ok: false, error: 'Percentages must be between 0 and 100.' }
       }
-      sum += pct
+      totalBasisPoints += Math.round(pct * 100)
       shares.push({ locationId: id, percent: pct })
     }
-    if (Math.abs(sum - 100) > 0.01) {
+    if (totalBasisPoints !== 10000) {
       return {
         ok: false,
-        error: `Custom location percentages must sum to 100.00% (currently ${sum.toFixed(2)}%).`,
+        error: `Custom location percentages must sum to 100.00% (currently ${(totalBasisPoints / 100).toFixed(2)}%).`,
       }
     }
   }

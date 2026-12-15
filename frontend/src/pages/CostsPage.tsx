@@ -132,7 +132,7 @@ export default function CostsPage() {
 
   // Debounced live profit what-if simulation as user edits amount inside modal
   useEffect(() => {
-    if (!editingCell) return
+    if (!editingCell || !/^\d{4}-\d{2}$/.test(month)) return
     const trimmed = amountInput.trim()
     if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
       return
@@ -144,9 +144,10 @@ export default function CostsPage() {
     const timer = setTimeout(async () => {
       setPreviewLoading(true)
       try {
+        const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()
         const res = await previewCostImpact({
           from: `${month}-01`,
-          to: `${month}-${new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()}`,
+          to: `${month}-${String(lastDay).padStart(2, '0')}`,
           locationId: editingCell.locationId,
           categoryId: editingCell.categoryId,
           employeeId: editingCell.employeeId,

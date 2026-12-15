@@ -169,7 +169,7 @@ export default function AllocationPage() {
                     onChange={(e) => setMethod(e.target.value as AllocationMethod)}
                   >
                     <option value="EQUAL">Equal split</option>
-                    <option value="PROPORTIONAL_SALES">Proportional to monthly net sales</option>
+                    <option value="BY_SALES">Proportional to monthly net sales</option>
                     <option value="CUSTOM_PERCENT">Custom percentages</option>
                   </Select>
                 </FormField>
@@ -179,7 +179,7 @@ export default function AllocationPage() {
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800">Location percentages</span>
-                    <Badge tone={Math.abs(customTotal - 100) <= 0.01 ? 'success' : 'warning'}>
+                    <Badge tone={Math.round(customTotal * 100) === 10000 ? 'success' : 'warning'}>
                       Total: {customTotal.toFixed(2)}%
                     </Badge>
                   </div>

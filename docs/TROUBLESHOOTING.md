@@ -491,3 +491,28 @@ Any unmapped or retired courier status maps non-fatally to `UNKNOWN` and surface
 ### Out-of-stock item disabled in POS `F3` / `Ctrl+K` product search
 
 POS product search checks live available stock (`onHand - reserved`) at the cashier's active branch. Restock or transfer stock to that branch before billing, or press `F2` / `Esc` to return to the barcode scanner.
+
+---
+
+## 14. Multi-Tenancy, Split Database Roles & PostgreSQL RLS (Phase 12)
+
+### `permission denied for table ...` or `permission denied for sequence ...` at runtime
+
+The application connects as `DB_USER` (`merqo_app`), which is intentionally an unprivileged non-owner role with `NOBYPASSRLS`.
+
+- Run `scripts\setup-db.bat` locally so `merqo_app` exists and holds schema/table grants, or run the `CREATE ROLE merqo_app` + `GRANT` / `ALTER DEFAULT PRIVILEGES` SQL snippet from [docs/TENANCY.md](TENANCY.md) as `postgres`.
+- When adding a new migration, ensure `V19`+ grant conventions (or `GRANT ... TO merqo_app` guarded by `IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'merqo_app')`) are included if needed.
+
+### Queries return empty results (`0` rows) or writes fail with `violates row-level security policy`
+
+PostgreSQL RLS is **fail-closed**: every tenant table enforces `business_id = NULLIF(current_setting('app.business_id', true), '')::uuid`. If a code path, test, background job, or manual `psql` session runs without `TenantContext` bound to an active `business_id` (or `SET app.business_id = '...'`), reads safely return zero rows and inserts/updates are blocked by RLS.
+- In backend jobs/scripts/tests, wrap tenant-scoped work in `TenantContext.runWith(businessId, ...)` or `TenantContext.callWith(businessId, ...)`.
+- Remember to use `TenantTestSupport` (or the default `@BeforeEach` / test listener) when executing direct repository calls outside HTTP requests.
+
+### Startup fails in `DatabaseRoleGuard` (`superuser`, `BYPASSRLS`, or table ownership)
+
+`DatabaseRoleGuard` intentionally aborts startup in `prod` and `test` profiles if `DB_USER` has `SUPERUSER`, `BYPASSRLS`, or owns tenant tables (for example if Supabase's `postgres` user was put in `DB_USER`). Set `FLYWAY_USER` / `FLYWAY_PASSWORD` to `postgres.<PROJECT_REF>` and `DB_USER` / `DB_PASSWORD` to `merqo_app.<PROJECT_REF>`.
+
+### `403 TENANT_SUSPENDED` on sign-in, session requests, or integration webhooks
+
+The business row in `businesses` has `status = 'SUSPENDED'`. Restoring `status` to `'ACTIVE'` takes effect immediately on the next request without clearing sessions or rotating integration keys.

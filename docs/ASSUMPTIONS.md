@@ -873,3 +873,19 @@ scripts now report the same thing about the same deployment.
 **Decision:** (1) Unreferenced categories (no active or inactive products, sub-categories, supplier links, or stock count headers) and unreferenced brands (no active or inactive products) may be physically deleted (`DELETE /api/v1/catalog/categories/{id}`, `/brands/{id}`, audited via `CATEGORY_DELETED` / `BRAND_DELETED` with the name), while referenced entries return `409 CATEGORY_IN_USE` / `BRAND_IN_USE` advising deactivation; (2) Split-parcel delivery workflows were retired (`V18` drops `shipment_partial_returns`), with legacy `shipment_events` rows safely reading as `ShipmentStatus.UNKNOWN` via `ShipmentStatusConverter` without mutating append-only history, and Finance treating shipped-and-accepted online order lines as full ordered quantity; (3) `GET /api/v1/catalog/variants` accepts `scope=POS` + `locationId` to supply promo-adjusted selling prices and branch stock availability with zero cost keys for non-cost callers; (4) `AllocationMethod.BY_SALES` is standardized end to end and `HttpMessageNotReadableException` exposes safe `field: expectation` entries in `errors[]` without echoing values.
 
 **Reason:** aligns master-data cleanup, shipping resolution, POS counter search, and cost-allocation UX with daily shop workflows while preserving financial immutability and cost privacy.
+
+---
+
+## A75 - Shared Schema with Fail-Closed PostgreSQL RLS & Split Database Roles
+
+**Decision:** All tenant businesses share the single `public` PostgreSQL schema (`V19`, `V20`), isolated by `business_id UUID NOT NULL REFERENCES businesses(id)` on all 77 tenant-owned tables (`TenantOwned`), fail-closed PostgreSQL Row Level Security policies (`business_id = NULLIF(current_setting('app.business_id', true), '')::uuid`), HikariCP connection-lease binding/reset in `TenantAwareDataSource`, and a split role model (`FLYWAY_USER` for DDL migrations only; non-privileged `merqo_app` runtime role enforced by `DatabaseRoleGuard`). Only 8 explicit platform tables (`businesses`, `login_directory`, `integration_key_directory`, `login_attempts`, `integration_rate_attempts`, `spring_session`, `spring_session_attributes`, `flyway_schema_history`) omit `business_id` and RLS, enforced at build time by `TenancySchemaLintIntegrationTest`.
+
+**Reason:** enforces tenant isolation in the database engine itself even across complex native `GROUP BY` / CTE analytics SQL without duplicating schemas or breaking free-tier connection limits.
+
+---
+
+## A76 - Directory-Based Pre-Auth Lookup, Per-Business Counters & Scope Boundaries
+
+**Decision:** Login and HMAC authentication resolve tenant identity strictly via global directory tables (`login_directory` keeping usernames/emails globally unique across businesses, and `integration_key_directory`), never by bypassing RLS. Global human document sequences are replaced by `business_counters` via `NumberService` (small numeric gaps accepted), all 103 non-PK unique rules and advisory locks include `business_id`, and suspended businesses return `403 TENANT_SUSPENDED` on the next request. Public self-signup, billing/plan gating, custom domains, platform admin UI, per-tenant export, and public storefront remain out of scope for Phase 12 (`PHASE12_SPEC.md` section 3).
+
+**Reason:** delivers complete multi-tenant data and credential isolation cleanly while keeping usernames unique for single-identifier sign-in (`identifier`) before onboarding workflows arrive in Phase 13.

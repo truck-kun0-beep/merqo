@@ -80,20 +80,37 @@ password: <https://github.com/settings/tokens> → *Fine-grained tokens* →
 6. Go to **Settings → Database → Connection string** and note down the same
    three values: host, user, password.
 
-### The JDBC string
+7. **Create the unprivileged runtime role (`merqo_app`) in Supabase SQL Editor.**
+   Because Merqo isolates businesses with PostgreSQL Row Level Security (RLS), `DatabaseRoleGuard` rejects startup in `prod` if `DB_USER` is a superuser, has `BYPASSRLS`, or owns tenant tables (`postgres` owns tables and bypasses RLS!). Run this SQL once as `postgres` in **Supabase → SQL Editor** (replace `<STRONG_RANDOM_PASSWORD>` locally; never commit it):
 
-The JDBC driver wants a `jdbc:` prefix and the password URL-encoded. Build it
-like this:
+   ```sql
+   CREATE ROLE merqo_app WITH LOGIN PASSWORD '<STRONG_RANDOM_PASSWORD>'
+     NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+
+   GRANT CONNECT ON DATABASE postgres TO merqo_app;
+   GRANT USAGE ON SCHEMA public TO merqo_app;
+
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO merqo_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT USAGE, SELECT ON SEQUENCES TO merqo_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT EXECUTE ON FUNCTIONS TO merqo_app;
+   ```
+
+   *(Flyway migrations `V19`+ also grant existing table/sequence/function privileges to `merqo_app` automatically when that role exists.)*
+
+### The JDBC string and split database roles
+
+- **Session pooler host:** `aws-0-REGION.pooler.supabase.com` (`5432`, database `postgres`).
+- **Migration role (`FLYWAY_USER` / `FLYWAY_PASSWORD`):** `postgres.PROJECT_REF` + your Supabase database password (runs Flyway schema migrations only).
+- **Runtime application role (`DB_USER` / `DB_PASSWORD`):** `merqo_app.PROJECT_REF` + `<STRONG_RANDOM_PASSWORD>` (used by HikariCP for all application queries under RLS).
 
 ```
 jdbc:postgresql://aws-0-REGION.pooler.supabase.com:5432/postgres
 ```
 
-- **Host:** `aws-0-REGION.pooler.supabase.com`
-- **Port:** `5432`
-- **Database:** `postgres`
-- **User:** `postgres.PROJECT_REF`
-- **Password:** the password you chose
+> **Warning:** Supabase's default `postgres.<PROJECT_REF>` role can bypass RLS and owns the schema. **Always** put `postgres.<PROJECT_REF>` in `FLYWAY_USER` and `merqo_app.<PROJECT_REF>` in `DB_USER`.
 
 ---
 
@@ -118,10 +135,13 @@ jdbc:postgresql://aws-0-REGION.pooler.supabase.com:5432/postgres
    | --- | --- |
    | `SPRING_PROFILES_ACTIVE` | `prod` |
    | `DATABASE_URL` | `jdbc:postgresql://aws-0-REGION.pooler.supabase.com:5432/postgres` |
-   | `DB_USER` | `postgres.PROJECT_REF` |
-   | `DB_PASSWORD` | your Supabase database password |
+   | `FLYWAY_USER` | `postgres.PROJECT_REF` *(migration owner role — runs Flyway only)* |
+   | `FLYWAY_PASSWORD` | Supabase owner password |
+   | `DB_USER` | `merqo_app.PROJECT_REF` *(unprivileged app role — never `postgres`)* |
+   | `DB_PASSWORD` | Password created for `merqo_app` in Step 2 |
    | `CORS_ORIGINS` | `https://merqo.pages.dev` |
    | `DEMO_MODE` | `true` |
+   | `INITIAL_BUSINESS_NAME` | `My Business` *(used when `DEMO_MODE=false` bootstrapping first business)* |
    | `COURIER_MODE` | `mock` |
    | `PAYMENT_MODE` | `mock` |
    | `WEBSITE_MODE` | `mock` |

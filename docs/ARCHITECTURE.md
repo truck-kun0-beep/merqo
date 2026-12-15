@@ -68,6 +68,7 @@ com.merqo
 ├── procurement                 purchase orders, receiving (Prompt 7)
 ├── finance                     costs, allocation (Prompt 8)
 ├── analytics                   dashboards, action centre (Prompt 8)
+├── tenancy                     multi-tenant context, RLS datasource, role guard, counters, provisioning (Phase 12)
 ├── integrations                website, courier and payment adapters
 ├── notifications               messages and links
 └── common                      shared foundation (built in Prompt 0)
@@ -719,6 +720,15 @@ the prompts that need them arrive.
 - **Removal of `/reports/definitions` and `DefinitionsPage.tsx`:** Removed `GET /api/v1/reports/definitions`, `DefinitionView`, `DefinitionsPage.tsx`, and the sidebar `Definitions` item (`docs/DEFINITIONS.md` remains preserved). Added explicit `NoResourceFoundException` -> `404 NOT_FOUND` mapping in `GlobalExceptionHandler`. Dashboard KPI `?` popovers use static plain-language sentences linking to `/about/reports-numbers`; `/definitions` and `/reports/definitions` redirect to `/about/reports-numbers`.
 - **Lazy-loaded zero-dependency Help center (`frontend/src/help/` & `pages/help/`):** Mounted via `React.lazy` at `/about/*` (~52 KB gzipped chunk), running inside `AppShell` when signed in and `PublicHelpShell` when signed out (zero API calls, zero business name/user leakage, accessible from `"How Merqo works"` on `LoginPage`).
 - **Typed content, deterministic search & integrity tests:** Covers all 36 topics across 6 areas, 5 accessible inline SVG diagrams, 67 glossary terms, 32 FAQs, 7 guided tours, 6 role start-here paths, and 103 error-code explanations, plus contextual `?` buttons in `PageHeader` (`routeMap.ts`) and inline `"Learn more"` hints on complex fields (`HelpHint`). Enforced by `validateHelpCatalog` and `HelpCenter.test.tsx`.
+
+---
+
+## 19. Phase 12 Multi-Tenant Core (`com.merqo.tenancy`, `V19`, `V20`)
+
+- **Shared schema with fail-closed PostgreSQL RLS (`TENANCY.md`):** Every tenant-owned table (`77` tables including `business_counters`, `0` exceptions outside the 8-table platform allow-list) carries `business_id UUID NOT NULL REFERENCES businesses(id)` with `USING`/`WITH CHECK` policies comparing `business_id` to `NULLIF(current_setting('app.business_id', true), '')::uuid`. `TenancySchemaLintIntegrationTest` enforces column, non-nullability, RLS, policy, and leading `business_id` index invariants across all `public` tables at build time.
+- **Two database roles & pool hygiene:** Flyway connects as migration owner (`FLYWAY_USER` / `FLYWAY_PASSWORD`), while application pools run strictly as unprivileged `merqo_app` (`DB_USER` / `DB_PASSWORD`, `NOSUPERUSER NOBYPASSRLS`) enforced on startup by `DatabaseRoleGuard`. `TenantAwareDataSource` binds `app.business_id` from `TenantContext` on borrow and issues `RESET app.business_id` + rollback before returning connections to HikariCP.
+- **Directory lookups, per-business sequences & provisioning:** Pre-auth lookup uses `login_directory` and `integration_key_directory` (no RLS bypass). All 15 human-number sequences are replaced by atomic `business_counters` via `NumberService`; 103 non-PK unique rules and all advisory locks are scoped by `business_id`. `TenantProvisioningService.createBusinessWithOwner` shares `TenantSeedCatalog` constants with migrations to atomically create new businesses with matching templates, cost categories, and default settings.
+- **Tenant-aware entry points & background loops:** `AuthService`, `SessionSecurityContextRepository`, `IntegrationAuthFilter`, `OwnerBootstrapService`, `DemoService`, `ShipmentStatusPoller`, `OrderCostSnapshotBackfill`, and `IntegrationKeyStartupCheck` bind/clear `TenantContext`, fail closed on null tenant, and enforce `403 TENANT_SUSPENDED` immediately for suspended businesses. `PromotionService.requireAccessibleReferences` and peer service checks ensure client-supplied referenced IDs are validated through RLS-filtered repositories.
 
 
 ---

@@ -96,12 +96,17 @@ The `.env` file holds your local settings. It is **never** committed, because
 copy .env.example .env
 ```
 
-Open `.env` in Notepad and set at least these two values:
+Open `.env` in Notepad and set the PostgreSQL passwords and URL:
 
 ```dotenv
-DB_PASSWORD=the-password-you-chose-in-the-postgresql-installer
+FLYWAY_USER=postgres
+FLYWAY_PASSWORD=the-password-you-chose-in-the-postgresql-installer
+DB_USER=merqo_app
+DB_PASSWORD=merqo_app_local
 DATABASE_URL=jdbc:postgresql://localhost:5432/merqo
 ```
+
+Flyway uses `FLYWAY_USER` (the schema owner) to apply migrations, while the backend application pool runs under `DB_USER` (`merqo_app`, an unprivileged login role with `NOBYPASSRLS`) so PostgreSQL Row Level Security isolates tenants at the database boundary.
 
 Everything else can stay as it is. `DEMO_MODE=true` shows the demo experience.
 
@@ -118,8 +123,7 @@ Double click **`scripts\setup-db.bat`**, or run it from PowerShell:
 scripts\setup-db.bat
 ```
 
-It creates the databases `merqo` (development) and `merqo_test` (tests) and
-makes sure the `postgres` user can log in with the password from your `.env`.
+It creates the databases `merqo` (development) and `merqo_test` (tests), creates or updates the unprivileged `merqo_app` application role (`NOSUPERUSER NOBYPASSRLS`), grants database/schema privileges, and verifies the `FLYWAY_USER` migration role from your `.env`.
 
 Expected output:
 
@@ -392,3 +396,10 @@ When `DEMO_MODE=true`, `DemoFinanceContributor` extends demo history to ~60 days
    - Verify **Overview** shows only the **Today at my branch** shift/receipt strip with zero financial/profit cards or finance sidebar links.
 4. **Update Business Name (`business.name`)**:
    - Under **Settings → Business and receipt**, edit **Name** (e.g. `"Monoform"`) and click **Save**; both the top navigation header and customer POS receipts update immediately.
+
+---
+
+## 14. Multi-Tenant SaaS Isolation Verification (Phase 12)
+
+- **Split local roles:** `scripts\setup-db.bat` configures `FLYWAY_USER` (`postgres`) for DDL migrations and `DB_USER` (`merqo_app`) with `NOSUPERUSER NOBYPASSRLS` for the running backend and test suite (`DatabaseRoleGuard` fails fast if a bypass-capable role is supplied).
+- **Smoke verification (`scripts\smoke-local.ps1`):** boots the packaged backend, walks through Phases 4–11 on the demo business, provisions an isolated second business via the `dev`-only endpoint `POST /api/v1/dev/tenancy/businesses`, logs in as its owner, creates tenant-B records, and verifies HTTP isolation across both tenants. See [docs/TENANCY.md](docs/TENANCY.md) for architecture details.

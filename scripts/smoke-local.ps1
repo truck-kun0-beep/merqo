@@ -154,7 +154,7 @@ try {
                         $logDone = $true
                         if (-not $UseRunningServer -and $outLog -and (Test-Path $outLog)) {
                             $logText = Get-Content $outLog -Raw -ErrorAction SilentlyContinue
-                            $logDone = [bool]($logText -and $logText.Contains("The demo data is ready."))
+                            $logDone = [bool]($logText -and $logText.Contains("The demo data is ready"))
                         }
                         if ($shp.Status -eq 200 -and [int]$shp.Body.totalItems -ge 1 -and $sups.Status -eq 200 -and @($sups.Body).Count -ge 1 -and $logDone) {
                             $lastSeedReason = "owner and demo data ready"
@@ -936,6 +936,61 @@ try {
         $mgrCap.Status -eq 403 -and
         $mgrAlloc.Status -eq 403
     ) "overview=$($mgrOverview.Status) companyScope=$($mgrOverview.Body.scope.companyScope) ut=$($mgrUtOverview.Status) cap=$($mgrCap.Status) alloc=$($mgrAlloc.Status)"
+
+    # 14. Phase 12: Multi-tenant business provisioning via dev hook + HTTP isolation
+    $smkLow = $smkSuffix.ToLowerInvariant()
+    $bizBSlug = "smk-$smkLow"
+    $bizBName = "Smoke Tenant $smkSuffix"
+    $bizBOwner = "smk.tenant.$smkLow"
+    $bizBPass = "SmokePass#$smkSuffix"
+    $provResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/dev/tenancy/businesses" -Session $ownerSession -Body (@{
+        businessName  = $bizBName
+        slug          = $bizBSlug
+        ownerUsername = $bizBOwner
+        ownerEmail    = "$bizBOwner@example.com"
+        ownerPassword = $bizBPass
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Provision second business via dev hook (201)" (
+        $provResp.Status -eq 201 -and
+        $provResp.Body.slug -eq $bizBSlug -and
+        $provResp.Body.status -eq "ACTIVE"
+    ) "status=$($provResp.Status)"
+    $bizBId = $provResp.Body.businessId
+
+    $tenantBSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $null = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/auth/status" -Session $tenantBSession
+    $bLogin = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/auth/login" -Session $tenantBSession -Body (@{
+        identifier = $bizBOwner
+        password   = $bizBPass
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Login as newly provisioned tenant B owner (200)" ($bLogin.Status -eq 200)
+
+    $bMe = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/auth/me" -Session $tenantBSession
+    Assert-Step "Tenant B /auth/me returns B business metadata" ($bMe.Status -eq 200 -and $bMe.Body.business.id -eq $bizBId -and $bMe.Body.business.name -eq $bizBName)
+
+    $locBResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/locations" -Session $tenantBSession -Body (@{
+        code         = "B$($smkSuffix.Substring(0,4))"
+        name         = "TenantB Loc $smkSuffix"
+        locationType = "BRANCH"
+    } | ConvertTo-Json -Compress)
+    $catBResp = Invoke-ApiJson -Method "Post" -Url "$base/api/v1/catalog/categories" -Session $tenantBSession -Body (@{
+        name = "TenantB Cat $smkSuffix"
+    } | ConvertTo-Json -Compress)
+    Assert-Step "Tenant B creates isolated location and category (201)" ($locBResp.Status -eq 201 -and $catBResp.Status -eq 201)
+    $locBId = $locBResp.Body.id
+
+    $bLocs = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/locations" -Session $tenantBSession
+    $bOrderCross = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/orders/$sfOrdId" -Session $tenantBSession
+    $bSkuSearch = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/variants?q=TE-100-BLK" -Session $tenantBSession
+    $aLocCross = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/locations/$locBId" -Session $ownerSession
+    $aCats = Invoke-ApiJson -Method "Get" -Url "$base/api/v1/catalog/categories?size=100" -Session $ownerSession
+    Assert-Step "HTTP isolation verified between demo business and provisioned tenant B" (
+        $bLocs.Status -eq 200 -and -not $bLocs.Raw.Contains("Dhanmondi") -and $bLocs.Raw.Contains("TenantB Loc $smkSuffix") -and
+        $bOrderCross.Status -eq 404 -and
+        $bSkuSearch.Status -eq 200 -and $bSkuSearch.Body.items.Count -eq 0 -and
+        $aLocCross.Status -eq 404 -and
+        $aCats.Status -eq 200 -and -not $aCats.Raw.Contains("TenantB Cat $smkSuffix")
+    )
 
     Write-Host ""
     Write-Host ("All {0} local smoke checks passed." -f $passed) -ForegroundColor Cyan

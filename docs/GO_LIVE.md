@@ -24,11 +24,27 @@ Use this guide when launching a **real store deployment** from this repository a
    - **Host:** `aws-0-<REGION>.pooler.supabase.com`
    - **Port:** `5432`
    - **Database:** `postgres`
-   - **User:** `postgres.<NEW_PROJECT_REF>`
+   - **Migration owner (`FLYWAY_USER`):** `postgres.<NEW_PROJECT_REF>`
+   - **Runtime app role (`DB_USER`):** `merqo_app.<NEW_PROJECT_REF>`
    - **JDBC URL format:**
      ```text
      jdbc:postgresql://aws-0-<REGION>.pooler.supabase.com:5432/postgres
      ```
+6. Open **Supabase → SQL Editor** and create the non-privileged runtime role `merqo_app` (replace `<STRONG_RANDOM_PASSWORD>` with a new local secret — **never** use Supabase's `postgres` role as `DB_USER` because `postgres` owns tables and bypasses PostgreSQL Row Level Security):
+   ```sql
+   CREATE ROLE merqo_app WITH LOGIN PASSWORD '<STRONG_RANDOM_PASSWORD>'
+     NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+
+   GRANT CONNECT ON DATABASE postgres TO merqo_app;
+   GRANT USAGE ON SCHEMA public TO merqo_app;
+
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO merqo_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT USAGE, SELECT ON SEQUENCES TO merqo_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT EXECUTE ON FUNCTIONS TO merqo_app;
+   ```
 
 ---
 
@@ -68,9 +84,12 @@ Also choose a unique owner password of **at least 10 characters** (numbers, lett
 | `SPRING_PROFILES_ACTIVE` | `prod` | Same |
 | `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError` | Same |
 | `DATABASE_URL` | `jdbc:postgresql://aws-0-<REGION>.pooler.supabase.com:5432/postgres` (new real Supabase host) | **Yes — new DB** |
-| `DB_USER` | `postgres.<NEW_PROJECT_REF>` | **Yes — new user** |
-| `DB_PASSWORD` | Password for the new Supabase project | **Yes — new secret** |
+| `FLYWAY_USER` | `postgres.<NEW_PROJECT_REF>` (DDL migration owner, runs Flyway only) | **Yes — migration role** |
+| `FLYWAY_PASSWORD` | Password for the new Supabase `postgres` user | **Yes — new secret** |
+| `DB_USER` | `merqo_app.<NEW_PROJECT_REF>` (non-privileged app role; startup fails if bypass/owner) | **Yes — app role** |
+| `DB_PASSWORD` | Password created for `merqo_app` in Step 1.6 | **Yes — new secret** |
 | `DEMO_MODE` | `false` (disables demo accounts, demo login, simulator, and sample seeders) | **Yes (`false` vs `true`)** |
+| `INITIAL_BUSINESS_NAME` | First tenant business display name (defaults to `My Business`) | **Yes** |
 | `INITIAL_OWNER_USERNAME` | Owner's chosen login handle (`3–40` chars, `a-z`, `0-9`, `.`, `_`, `-`) | **Yes** |
 | `INITIAL_OWNER_EMAIL` | Optional real owner email (or omit) | **Yes** |
 | `INITIAL_OWNER_PASSWORD` | Temporary initial password (`>= 10` characters); removed or rotated after first login | **Yes** |
@@ -86,7 +105,7 @@ Also choose a unique owner password of **at least 10 characters** (numbers, lett
 6. Copy the new Render backend origin, e.g. `https://monoform-api.onrender.com` (no trailing slash).
 7. Verify backend health in logs or shell (`GET https://<your-real-backend>.onrender.com/api/v1/health/ping` returns `"status":"UP","pong":true,"database":{"status":"UP"}`).
 
-> **Note:** On a brand-new database with `DEMO_MODE=false`, Flyway runs migrations `V1`–`V17`, `OwnerBootstrapService` creates **one** owner account with `mustChangePassword=true`, and zero demo locations or demo users are inserted.
+> **Note:** On a brand-new database with `DEMO_MODE=false`, `FLYWAY_USER` applies migrations `V1`–`V20` (and grants privileges to `merqo_app`), `DatabaseRoleGuard` verifies `DB_USER` (`merqo_app`) cannot bypass RLS, `OwnerBootstrapService` creates the first `Business` (`INITIAL_BUSINESS_NAME`) and **one** `OWNER` account (`mustChangePassword=true`), and zero demo locations or demo users are inserted. See [TENANCY.md](TENANCY.md) for the multi-tenant isolation model.
 
 ---
 

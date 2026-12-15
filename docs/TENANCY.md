@@ -171,5 +171,45 @@ Every business-scoped uniqueness constraint and unique index was rewritten in `V
 
 ## 6. Per-Business Advisory Locks & Counters
 
-- All 15 human-readable document number sequences are replaced by `business_counters(business_id, counter_name, value)` incremented atomically via `NumberService`.
-- Advisory locks (`pg_advisory_xact_lock`) include the active `business_id` in the lock key so tenants never contend on each other's payment reference checks.
+- All 15 human-readable document number sequences are replaced by `business_counters(business_id, counter_name, value)` incremented atomically via `NumberService` (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING value`).
+- Advisory locks (`pg_advisory_xact_lock`) include the active `business_id` in the lock key (`hashtext(business_id || ':' || ...)`) so tenants never contend on each other's payment reference checks or background parcel polls.
+
+## 7. Business Lifecycle, Provisioning & Background Jobs
+
+- **`businesses` lifecycle:** `id`, `name`, `slug` (lowercase `3..40` chars, unique), `status` (`ACTIVE` / `SUSPENDED`), `plan_code` (`TRIAL` default), `trial_ends_at`, `is_demo`, `created_at`. Suspending a business makes the very next session or HMAC integration request return `403 TENANT_SUSPENDED`.
+- **Provisioning (`TenantProvisioningService.createBusinessWithOwner`):** creates the `businesses` row, default `settings`, permission templates, `cost_categories` (from shared `TenantSeedCatalog` constants), and `OWNER` user (+ `login_directory`) atomically in one transaction.
+- **Background work (`ShipmentStatusPoller`, `OrderCostSnapshotBackfill`, `IntegrationKeyStartupCheck`):** enumerate `ACTIVE` businesses, bind `TenantContext.callWith(businessId, ...)` per tenant with `try/finally` cleanup, and fail closed (`return 0`) when `TenantContext.get() == null`.
+- **Authentication & `/api/v1/dev/tenancy/businesses`:** Session and HMAC authentication resolve the tenant strictly via `login_directory` and `integration_key_directory`. `GET /api/v1/auth/me` exposes `business { id, name, slug, planCode, status }`. In `dev` and `test` profiles only, owners may call `POST /api/v1/dev/tenancy/businesses` for smoke isolation testing (disabled in `prod`).
+
+## 8. Creating `merqo_app` on Supabase / PostgreSQL
+
+Run the following as `postgres` (the migration owner) **once** on a fresh Supabase/PostgreSQL project before starting the app, replacing `<STRONG_RANDOM_PASSWORD>` with a generated secret stored only in Render env vars (`DB_PASSWORD`):
+
+```sql
+CREATE ROLE merqo_app WITH LOGIN PASSWORD '<STRONG_RANDOM_PASSWORD>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+
+GRANT CONNECT ON DATABASE postgres TO merqo_app;
+GRANT USAGE ON SCHEMA public TO merqo_app;
+
+-- Future migrations run by FLYWAY_USER will grant privileges automatically via
+-- V19/V20 logic and ALTER DEFAULT PRIVILEGES, or apply explicitly once migrated:
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO merqo_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO merqo_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO merqo_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO merqo_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO merqo_app;
+```
+
+Set **`FLYWAY_USER` / `FLYWAY_PASSWORD`** to `postgres.<PROJECT_REF>` (migration owner) and **`DB_USER` / `DB_PASSWORD`** to `merqo_app.<PROJECT_REF>` (app runtime role).
+
+## 9. Isolation Verification Suite (`TenantIsolationIntegrationTest`)
+
+Proven against real PostgreSQL RLS across two provisioned tenants (`A` and `B`):
+
+- Every mapped `/api/v1/**` GET route called under `A` returns zero `B` markers (`JsonNode` whole-body inspection) and returns `404`/`403` when substituting `B`'s path IDs.
+- All reports, CSV exports (`profit.csv`, `products.csv`), Action Center, Capital, Audit Logs, Payment History/Summary, and all 25 native-SQL repository methods return `A`-only numbers.
+- Duplicate SKU, barcode, customer phone, human document numbers, external order IDs, and mobile wallet TrxIDs succeed independently across `A` and `B` while conflicting within the same tenant.
+- 22 tampered cross-tenant write probes (FK/body IDs) and suspended sessions are rejected cleanly (`403`/`404`/`422`), and multi-threaded concurrent SKU + `NumberService` writes never leak or collide.

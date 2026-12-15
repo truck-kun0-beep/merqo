@@ -1,71 +1,124 @@
 @REM ===========================================================================
-@REM Merqo - create the local PostgreSQL databases.
+@REM Merqo - create the local PostgreSQL databases and split roles.
 @REM
-@REM Creates the databases "merqo" (development) and "merqo_test" (tests) and
-@REM makes sure the "merqo" user can log in with the password in .env.
-@REM
-@REM Requirements:
-@REM   * PostgreSQL installed and running
-@REM   * psql.exe on the PATH, or PGBIN pointing at the bin folder
-@REM   * a .env file in the repository root (see .env.example)
+@REM   * Migration role (owner): FLYWAY_USER (default postgres)
+@REM   * App role (no BYPASSRLS): DB_USER (default merqo_app)
+@REM   * Databases: "merqo" (development) and "merqo_test" (tests)
 @REM ===========================================================================
 @ECHO OFF
 SETLOCAL ENABLEDELAYEDEXPANSION
 cd /d "%~dp0.."
 
-IF NOT EXIST ".env" (
-  ECHO [ERROR] .env not found. Copy .env.example to .env first and fill in the values.
-  EXIT /B 1
+IF EXIST "G:\tools\jdk21\jdk-21.0.13.1+2\bin\java.exe" (
+  SET "JAVA_HOME=G:\tools\jdk21\jdk-21.0.13.1+2"
+  SET "PATH=!JAVA_HOME!\bin;!PATH!"
 )
 
-REM ---- Read the database settings from .env ---------------------------------
-FOR /F "usebackq tokens=1,* delims==" %%A IN (".env") DO (
-  IF "%%A"=="DATABASE_URL" SET "DB_URL=%%B"
-  IF "%%A"=="DB_USER" SET "DB_USER=%%B"
-  IF "%%A"=="DB_PASSWORD" SET "DB_PASSWORD=%%B"
+SET "FLYWAY_USER=postgres"
+SET "FLYWAY_PASSWORD=postgres"
+SET "DB_USER=merqo_app"
+SET "DB_PASSWORD=merqo_app_local"
+IF EXIST ".env" (
+  FOR /F "usebackq tokens=1,* delims==" %%A IN (".env") DO (
+    IF "%%A"=="FLYWAY_USER" SET "FLYWAY_USER=%%B"
+    IF "%%A"=="FLYWAY_PASSWORD" SET "FLYWAY_PASSWORD=%%B"
+    IF "%%A"=="DB_USER" SET "DB_USER=%%B"
+    IF "%%A"=="DB_PASSWORD" SET "DB_PASSWORD=%%B"
+  )
 )
 
-IF NOT DEFINED DB_USER SET "DB_USER=postgres"
-IF NOT DEFINED DB_PASSWORD SET "DB_PASSWORD=postgres"
+ECHO [INFO] Configuring migration role (%FLYWAY_USER%), app role (%DB_USER%), and databases...
 
-REM ---- Find psql ------------------------------------------------------------
+SET "PSQL="
 IF DEFINED PGBIN (
-  SET "PSQL=%PGBIN%\psql.exe"
-) ELSE (
-  SET "PSQL=psql"
+  IF EXIST "%PGBIN%\psql.exe" SET "PSQL=%PGBIN%\psql.exe"
+)
+IF NOT DEFINED PSQL (
+  WHERE psql >NUL 2>&1
+  IF NOT ERRORLEVEL 1 SET "PSQL=psql"
 )
 
-WHERE %PSQL% >NUL 2>&1
+IF DEFINED PSQL GOTO :SetupWithPsql
+GOTO :SetupWithJdbc
+
+:SetupWithPsql
+SET "PGPASSWORD=!FLYWAY_PASSWORD!"
+"!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d postgres -v ON_ERROR_STOP=1 -c "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '!DB_USER!') THEN EXECUTE format('CREATE ROLE %%I WITH LOGIN PASSWORD %%L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', '!DB_USER!', '!DB_PASSWORD!'); ELSE EXECUTE format('ALTER ROLE %%I WITH LOGIN PASSWORD %%L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', '!DB_USER!', '!DB_PASSWORD!'); END IF; END $$;" >NUL
 IF ERRORLEVEL 1 (
-  ECHO [ERROR] psql.exe not found.
-  ECHO         Install PostgreSQL and add its bin folder to the PATH, or set PGBIN.
+  ECHO [ERROR] Could not create or update role !DB_USER!.
   EXIT /B 1
 )
-
-ECHO [INFO] Creating the databases "merqo" and "merqo_test" ...
-
 FOR %%D IN (merqo merqo_test) DO (
-  ECHO %%D | %PSQL% -h localhost -p 5432 -U %DB_USER% -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='%%D'" | findstr /C:"1" >NUL
+  "!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='%%D'" | findstr /C:"1" >NUL
   IF ERRORLEVEL 1 (
-    %PSQL% -h localhost -p 5432 -U %DB_USER% -d postgres -c "CREATE DATABASE %%D OWNER %DB_USER%;" >NUL
+    "!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE %%D OWNER !FLYWAY_USER!;" >NUL
     IF ERRORLEVEL 1 (
-      ECHO [ERROR] Could not create the database %%D.
+      ECHO [ERROR] Could not create database %%D.
       EXIT /B 1
     )
     ECHO [OK]   Created database %%D
   ) ELSE (
     ECHO [OK]   Database %%D already exists
   )
+  "!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d %%D -v ON_ERROR_STOP=1 -c "GRANT CONNECT ON DATABASE %%D TO !DB_USER!; GRANT USAGE ON SCHEMA public TO !DB_USER!;" >NUL
+)
+SET "PGPASSWORD="
+GOTO :SetupDone
+
+:SetupWithJdbc
+SET "PGJAR="
+FOR /R "%USERPROFILE%\.m2\repository\org\postgresql\postgresql" %%F IN (postgresql-*.jar) DO (
+  ECHO %%~nxF | findstr /C:"sources" /C:"javadoc" >NUL
+  IF ERRORLEVEL 1 SET "PGJAR=%%F"
+)
+IF NOT DEFINED PGJAR (
+  ECHO [ERROR] Neither psql.exe nor PostgreSQL JDBC jar was found to configure PostgreSQL.
+  EXIT /B 1
+)
+SET "SETUP_JAVA=%TEMP%\MerqoSetupDb.java"
+> "!SETUP_JAVA!" ECHO import java.sql.*;
+>> "!SETUP_JAVA!" ECHO public class MerqoSetupDb {
+>> "!SETUP_JAVA!" ECHO   public static void main(String[] args) throws Exception {
+>> "!SETUP_JAVA!" ECHO     String flyUser = args[0], flyPass = args[1], appUser = args[2], appPass = args[3];
+>> "!SETUP_JAVA!" ECHO     String escapedPass = appPass.replace("'", "''");
+>> "!SETUP_JAVA!" ECHO     try (Connection c = DriverManager.getConnection("jdbc:postgresql://localhost:5432/postgres", flyUser, flyPass);
+>> "!SETUP_JAVA!" ECHO          Statement s = c.createStatement()) {
+>> "!SETUP_JAVA!" ECHO       PreparedStatement ps = c.prepareStatement("SELECT 1 FROM pg_roles WHERE rolname = ?");
+>> "!SETUP_JAVA!" ECHO       ps.setString(1, appUser);
+>> "!SETUP_JAVA!" ECHO       if (ps.executeQuery().next() == false) {
+>> "!SETUP_JAVA!" ECHO         s.execute("CREATE ROLE \"" + appUser + "\" WITH LOGIN PASSWORD '" + escapedPass + "' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+>> "!SETUP_JAVA!" ECHO       } else {
+>> "!SETUP_JAVA!" ECHO         s.execute("ALTER ROLE \"" + appUser + "\" WITH LOGIN PASSWORD '" + escapedPass + "' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+>> "!SETUP_JAVA!" ECHO       }
+>> "!SETUP_JAVA!" ECHO       for (String db : new String[]{"merqo", "merqo_test"}) {
+>> "!SETUP_JAVA!" ECHO         ResultSet rs = s.executeQuery("SELECT 1 FROM pg_database WHERE datname='" + db + "'");
+>> "!SETUP_JAVA!" ECHO         if (rs.next() == false) {
+>> "!SETUP_JAVA!" ECHO           s.execute("CREATE DATABASE " + db + " OWNER \"" + flyUser + "\"");
+>> "!SETUP_JAVA!" ECHO           System.out.println("[OK]   Created database " + db);
+>> "!SETUP_JAVA!" ECHO         } else {
+>> "!SETUP_JAVA!" ECHO           System.out.println("[OK]   Database " + db + " already exists");
+>> "!SETUP_JAVA!" ECHO         }
+>> "!SETUP_JAVA!" ECHO         s.execute("GRANT CONNECT ON DATABASE " + db + " TO \"" + appUser + "\"");
+>> "!SETUP_JAVA!" ECHO       }
+>> "!SETUP_JAVA!" ECHO     }
+>> "!SETUP_JAVA!" ECHO     for (String db : new String[]{"merqo", "merqo_test"}) {
+>> "!SETUP_JAVA!" ECHO       try (Connection dc = DriverManager.getConnection("jdbc:postgresql://localhost:5432/" + db, flyUser, flyPass);
+>> "!SETUP_JAVA!" ECHO            Statement ds = dc.createStatement()) {
+>> "!SETUP_JAVA!" ECHO         ds.execute("GRANT USAGE ON SCHEMA public TO \"" + appUser + "\"");
+>> "!SETUP_JAVA!" ECHO       }
+>> "!SETUP_JAVA!" ECHO     }
+>> "!SETUP_JAVA!" ECHO     System.out.println("[OK]   Role " + appUser + " configured.");
+>> "!SETUP_JAVA!" ECHO   }
+>> "!SETUP_JAVA!" ECHO }
+java -cp "!PGJAR!" "!SETUP_JAVA!" "!FLYWAY_USER!" "!FLYWAY_PASSWORD!" "!DB_USER!" "!DB_PASSWORD!"
+SET "SETUP_ERR=!ERRORLEVEL!"
+DEL /Q "!SETUP_JAVA!" >NUL 2>&1
+IF NOT "!SETUP_ERR!"=="0" (
+  ECHO [ERROR] Could not configure databases and roles via JDBC.
+  EXIT /B 1
 )
 
-REM ---- Make sure the application user can log in with a password ------------
-%PSQL% -h localhost -p 5432 -U %DB_USER% -d postgres -c "ALTER ROLE %DB_USER% WITH LOGIN PASSWORD '%DB_PASSWORD%';" >NUL
-IF ERRORLEVEL 1 (
-  ECHO [WARN] Could not set the password for the role %DB_USER%. Check your PostgreSQL setup.
-) ELSE (
-  ECHO [OK]   Role %DB_USER% can log in with the password from .env
-)
-
+:SetupDone
 ECHO.
-ECHO [DONE] The databases are ready. Run scripts\start-all.bat to start Merqo.
+ECHO [DONE] Databases and roles are ready. Run scripts\start-all.bat to start Merqo.
 EXIT /B 0

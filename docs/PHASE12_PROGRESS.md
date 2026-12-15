@@ -2,8 +2,8 @@
 
 Single-tenant Phase 11 baseline archived in branch `single-tenant-v1`. Multi-tenant SaaS Phase 12 proceeds on `main`.
 
-- [ ] Step 0: git status, git log, PostgreSQL check, Phase 11 verified (`docs/PHASE11_PROGRESS.md`), `scripts\run-tests.bat` baseline green
-- [ ] Slice A: Tenancy infrastructure (`businesses`, directory tables, `business_counters`, `TenantContext`, tenant-aware `DataSource`, `merqo_app` role & grants, startup role guard, `setup-db.bat` & test config, `TenantTestSupport`, context/pool-reuse/guard tests)
+- [x] Step 0: git status, git log, PostgreSQL check, Phase 11 verified (`docs/PHASE11_PROGRESS.md`), `scripts\run-tests.bat` baseline green (`734` backend + `171` frontend + ESLint + Spotless)
+- [x] Slice A: Tenancy infrastructure (`V19` creating `businesses`, `login_directory`, `integration_key_directory`, `business_counters`, `merqo_app` grants; `TenantContext`, `TenantAwareDataSource` with stale-socket eviction & `RESET app.business_id`, `DatabaseRoleGuard`, `setup-db.bat` & `run-tests.bat` split roles, `TenantTestSupport`; `20/20` tests + Spotless green)
 - [ ] Slice B: Schema migration (`business_id` everywhere via default trick, indexes, rewritten unique indexes & advisory locks, RLS + policies, counters seeded, `docs/TENANCY.md`, tenancy lint test)
 - [ ] Slice C: Application changes (`TenantOwned` on tenant entities, `NumberService`, `TenantProvisioningService`, scoped advisory locks, native SQL / settings / audit / demo / integration / service scoping)
 - [ ] Slice D: Authentication and entry points (`login_directory` login, session `business_id` + security context repository, `integration_key_directory`, `/demo/*` scoped, `INITIAL_OWNER_*` bootstrap, `GET /auth/me` business info + frontend header + suspended message)

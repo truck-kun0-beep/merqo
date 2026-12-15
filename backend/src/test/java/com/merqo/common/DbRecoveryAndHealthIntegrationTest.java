@@ -59,11 +59,13 @@ class DbRecoveryAndHealthIntegrationTest {
         // Warm pool with one query
         assertEquals(1, jdbcTemplate.queryForObject("SELECT 1", Integer.class));
 
-        // Open a second independent JDBC connection and terminate all other merqo_test backends
+        // Open a second independent JDBC connection (as migration/admin role) and terminate app
+        // pool backends
         String url =
                 envOrDefault("TEST_DATABASE_URL", "jdbc:postgresql://localhost:5432/merqo_test");
-        String user = envOrDefault("TEST_DB_USER", "postgres");
-        String pass = envOrDefault("TEST_DB_PASSWORD", "postgres");
+        String user = envOrDefault("TEST_FLYWAY_USER", envOrDefault("FLYWAY_USER", "postgres"));
+        String pass =
+                envOrDefault("TEST_FLYWAY_PASSWORD", envOrDefault("FLYWAY_PASSWORD", "postgres"));
         try (Connection killer = DriverManager.getConnection(url, user, pass);
                 Statement stmt = killer.createStatement()) {
             stmt.execute(

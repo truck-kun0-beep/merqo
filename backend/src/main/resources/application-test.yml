@@ -5,8 +5,8 @@
 spring:
   datasource:
     url: ${TEST_DATABASE_URL:jdbc:postgresql://localhost:5432/merqo_test}
-    username: ${TEST_DB_USER:postgres}
-    password: ${TEST_DB_PASSWORD:postgres}
+    username: ${TEST_DB_USER:merqo_app}
+    password: ${TEST_DB_PASSWORD:merqo_app_local}
     hikari:
       maximum-pool-size: 4
       minimum-idle: 1
@@ -16,6 +16,8 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+    user: ${TEST_FLYWAY_USER:${FLYWAY_USER:postgres}}
+    password: ${TEST_FLYWAY_PASSWORD:${FLYWAY_PASSWORD:postgres}}
     locations: classpath:db/migration
     clean-disabled: false
     clean-on-validation-error: false

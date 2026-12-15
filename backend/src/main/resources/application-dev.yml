@@ -4,11 +4,13 @@
 spring:
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/merqo}
-    username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
+    username: ${DB_USER:merqo_app}
+    password: ${DB_PASSWORD:merqo_app_local}
   jpa:
     show-sql: false
   flyway:
+    user: ${FLYWAY_USER:postgres}
+    password: ${FLYWAY_PASSWORD:postgres}
     clean-disabled: true
 
 logging:

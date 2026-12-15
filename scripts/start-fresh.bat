@@ -16,12 +16,12 @@ IF EXIST "G:\tools\jdk21\jdk-21.0.13.1+2\bin\java.exe" (
   SET "PATH=!JAVA_HOME!\bin;!PATH!"
 )
 
-SET "DB_USER=postgres"
-SET "DB_PASSWORD=postgres"
+SET "FLYWAY_USER=postgres"
+SET "FLYWAY_PASSWORD=postgres"
 IF EXIST ".env" (
   FOR /F "usebackq tokens=1,* delims==" %%A IN (".env") DO (
-    IF "%%A"=="DB_USER" SET "DB_USER=%%B"
-    IF "%%A"=="DB_PASSWORD" SET "DB_PASSWORD=%%B"
+    IF "%%A"=="FLYWAY_USER" SET "FLYWAY_USER=%%B"
+    IF "%%A"=="FLYWAY_PASSWORD" SET "FLYWAY_PASSWORD=%%B"
   )
 )
 
@@ -38,8 +38,8 @@ IF NOT DEFINED PSQL (
 )
 
 IF DEFINED PSQL (
-  SET "PGPASSWORD=!DB_PASSWORD!"
-  "!PSQL!" -h localhost -p 5432 -U "!DB_USER!" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS merqo_fresh WITH (FORCE);" -c "CREATE DATABASE merqo_fresh OWNER !DB_USER!;"
+  SET "PGPASSWORD=!FLYWAY_PASSWORD!"
+  "!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS merqo_fresh WITH (FORCE);" -c "CREATE DATABASE merqo_fresh OWNER !FLYWAY_USER!;"
   IF ERRORLEVEL 1 (
     ECHO [ERROR] Could not recreate merqo_fresh via psql. Is PostgreSQL running on 5432?
     EXIT /B 1
@@ -65,13 +65,13 @@ IF DEFINED PSQL (
     ECHO     try ^(Connection c = DriverManager.getConnection^("jdbc:postgresql://localhost:5432/postgres", args[0], args[1]^);
     ECHO          Statement s = c.createStatement^(^)^) {
     ECHO       s.execute^("DROP DATABASE IF EXISTS merqo_fresh WITH (FORCE)"^);
-    ECHO       s.execute^("CREATE DATABASE merqo_fresh"^);
+    ECHO       s.execute^("CREATE DATABASE merqo_fresh OWNER \"" + args[0] + "\""^);
     ECHO       System.out.println^("[OK]   Created fresh database merqo_fresh."^);
     ECHO     }
     ECHO   }
     ECHO }
   ) > "!RESET_JAVA!"
-  java -cp "!PGJAR!" "!RESET_JAVA!" "!DB_USER!" "!DB_PASSWORD!"
+  java -cp "!PGJAR!" "!RESET_JAVA!" "!FLYWAY_USER!" "!FLYWAY_PASSWORD!"
   SET "RESET_ERR=!ERRORLEVEL!"
   DEL /Q "!RESET_JAVA!" >NUL 2>&1
   IF NOT "!RESET_ERR!"=="0" (

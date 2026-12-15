@@ -11,12 +11,12 @@ IF EXIST "G:\tools\jdk21\jdk-21.0.13.1+2\bin\java.exe" (
   SET "PATH=!JAVA_HOME!\bin;!PATH!"
 )
 
-SET "DB_USER=postgres"
-SET "DB_PASSWORD=postgres"
+SET "FLYWAY_USER=postgres"
+SET "FLYWAY_PASSWORD=postgres"
 IF EXIST ".env" (
   FOR /F "usebackq tokens=1,* delims==" %%A IN (".env") DO (
-    IF "%%A"=="DB_USER" SET "DB_USER=%%B"
-    IF "%%A"=="DB_PASSWORD" SET "DB_PASSWORD=%%B"
+    IF "%%A"=="FLYWAY_USER" SET "FLYWAY_USER=%%B"
+    IF "%%A"=="FLYWAY_PASSWORD" SET "FLYWAY_PASSWORD=%%B"
   )
 )
 
@@ -52,8 +52,8 @@ IF NOT DEFINED PSQL (
 )
 
 IF DEFINED PSQL (
-  SET "PGPASSWORD=!DB_PASSWORD!"
-  "!PSQL!" -h localhost -p 5432 -U "!DB_USER!" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS merqo_fresh WITH (FORCE);"
+  SET "PGPASSWORD=!FLYWAY_PASSWORD!"
+  "!PSQL!" -h localhost -p 5432 -U "!FLYWAY_USER!" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS merqo_fresh WITH (FORCE);"
   IF ERRORLEVEL 1 (
     ECHO [ERROR] Could not drop merqo_fresh via psql.
     EXIT /B 1
@@ -84,7 +84,7 @@ IF DEFINED PSQL (
     ECHO   }
     ECHO }
   ) > "!DROP_JAVA!"
-  java -cp "!PGJAR!" "!DROP_JAVA!" "!DB_USER!" "!DB_PASSWORD!"
+  java -cp "!PGJAR!" "!DROP_JAVA!" "!FLYWAY_USER!" "!FLYWAY_PASSWORD!"
   SET "DROP_ERR=!ERRORLEVEL!"
   DEL /Q "!DROP_JAVA!" >NUL 2>&1
   IF NOT "!DROP_ERR!"=="0" (

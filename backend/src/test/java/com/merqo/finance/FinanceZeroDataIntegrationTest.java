@@ -57,13 +57,19 @@ class FinanceZeroDataIntegrationTest {
     static void emptySchemaProperties(DynamicPropertyRegistry registry) throws Exception {
         String baseUrl =
                 envOrDefault("TEST_DATABASE_URL", "jdbc:postgresql://localhost:5432/merqo_test");
-        String user = envOrDefault("TEST_DB_USER", "postgres");
-        String pass = envOrDefault("TEST_DB_PASSWORD", "postgres");
+        String user = envOrDefault("TEST_FLYWAY_USER", envOrDefault("FLYWAY_USER", "postgres"));
+        String pass =
+                envOrDefault("TEST_FLYWAY_PASSWORD", envOrDefault("FLYWAY_PASSWORD", "postgres"));
 
         try (Connection conn = DriverManager.getConnection(baseUrl, user, pass);
                 Statement stmt = conn.createStatement()) {
             stmt.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
             stmt.execute("CREATE SCHEMA " + SCHEMA);
+            stmt.execute(
+                    "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'merqo_app') "
+                            + "THEN GRANT USAGE ON SCHEMA "
+                            + SCHEMA
+                            + " TO merqo_app; END IF; END $$;");
         }
 
         String schemaUrl =
@@ -82,8 +88,9 @@ class FinanceZeroDataIntegrationTest {
     static void dropEmptySchema() throws Exception {
         String baseUrl =
                 envOrDefault("TEST_DATABASE_URL", "jdbc:postgresql://localhost:5432/merqo_test");
-        String user = envOrDefault("TEST_DB_USER", "postgres");
-        String pass = envOrDefault("TEST_DB_PASSWORD", "postgres");
+        String user = envOrDefault("TEST_FLYWAY_USER", envOrDefault("FLYWAY_USER", "postgres"));
+        String pass =
+                envOrDefault("TEST_FLYWAY_PASSWORD", envOrDefault("FLYWAY_PASSWORD", "postgres"));
         try (Connection conn = DriverManager.getConnection(baseUrl, user, pass);
                 Statement stmt = conn.createStatement()) {
             stmt.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");

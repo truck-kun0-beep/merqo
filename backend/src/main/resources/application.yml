@@ -7,8 +7,8 @@ spring:
     name: merqo-backend
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/merqo}
-    username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
+    username: ${DB_USER:merqo_app}
+    password: ${DB_PASSWORD:merqo_app_local}
     hikari:
       # Small pool: the free Render instance only has 512 MB of RAM and the
       # Supabase free tier limits the number of client connections.
@@ -41,6 +41,8 @@ spring:
         format_sql: false
   flyway:
     enabled: true
+    user: ${FLYWAY_USER:postgres}
+    password: ${FLYWAY_PASSWORD:postgres}
     locations: classpath:db/migration
     baseline-on-migrate: true
     connect-retries: 10

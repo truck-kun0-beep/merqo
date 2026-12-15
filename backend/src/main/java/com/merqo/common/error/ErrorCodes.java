@@ -97,8 +97,11 @@ public final class ErrorCodes {
     /** The variant is still in use and may not be deactivated. */
     public static final String VARIANT_IN_USE = "VARIANT_IN_USE";
 
-    /** The category or the brand is still in use and may not be deactivated. */
+    /** The category or the brand is still in use and may not be deactivated or deleted. */
     public static final String CATEGORY_IN_USE = "CATEGORY_IN_USE";
+
+    /** The brand is still referenced by products and may not be deleted. */
+    public static final String BRAND_IN_USE = "BRAND_IN_USE";
 
     /** The stock count is not open, so it may not be changed any more. */
     public static final String COUNT_NOT_OPEN = "COUNT_NOT_OPEN";

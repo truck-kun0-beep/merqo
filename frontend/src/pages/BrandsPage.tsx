@@ -4,11 +4,13 @@ import {
   activateBrand,
   createBrand,
   deactivateBrand,
-  fetchBrands,
+  deleteBrand,
+  searchBrands,
   updateBrand,
 } from '../api/catalog'
 import type { BrandSummary } from '../api/models'
 import { useSession } from '../session/sessionContext'
+import { TaxonomyDeleteDialog } from '../components/TaxonomyDeleteDialog'
 import {
   Badge,
   Button,
@@ -16,6 +18,8 @@ import {
   FormField,
   Input,
   PageHeader,
+  Pagination,
+  Select,
   Skeleton,
   StatusPill,
   useToast,
@@ -31,26 +35,41 @@ export default function BrandsPage() {
   const { toast } = useToast()
 
   const canChange = can('PRODUCT_CREATE') || can('PRODUCT_EDIT')
-
-  const brandsQuery = useQuery({
-    queryKey: ['catalog', 'brands'],
-    queryFn: () => fetchBrands(false),
-  })
+  const canDelete = can('PRODUCT_EDIT')
 
   const [search, setSearch] = useState('')
-  const [showInactive, setShowInactive] = useState(true)
+  const [statusFilter, setStatusFilter] = useState<'all' | 'true' | 'false'>('all')
+  const [page, setPage] = useState(0)
+
+  const brandsQuery = useQuery({
+    queryKey: ['catalog', 'brands', search, statusFilter, page],
+    queryFn: () =>
+      searchBrands({
+        q: search || undefined,
+        active: statusFilter === 'all' ? undefined : statusFilter === 'true',
+        page,
+        size: 50,
+        sort: 'name',
+        direction: 'ASC',
+      }),
+  })
+
   const [newName, setNewName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [editing, setEditing] = useState<BrandSummary | null>(null)
   const [editName, setEditName] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<BrandSummary | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
 
+  const pageData = brandsQuery.data
   const filteredBrands = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return (brandsQuery.data ?? []).filter(
-      (b) => (showInactive || b.isActive) && (!needle || b.name.toLowerCase().includes(needle)),
+    return (pageData?.items ?? []).filter(
+      (b) =>
+        (statusFilter === 'all' || b.isActive === (statusFilter === 'true')) &&
+        (!needle || b.name.toLowerCase().includes(needle)),
     )
-  }, [brandsQuery.data, search, showInactive])
+  }, [pageData, search, statusFilter])
 
   const createMutation = useMutation({
     mutationFn: () => createBrand({ name: newName.trim() }),
@@ -136,18 +155,25 @@ export default function BrandsPage() {
           aria-label="Search brands"
           placeholder="Search brands..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            setPage(0)
+          }}
           className="w-full sm:w-72"
         />
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 accent-merqo-700"
-          />
-          Show inactive
-        </label>
+        <Select
+          aria-label="Status filter"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | 'true' | 'false')
+            setPage(0)
+          }}
+          className="w-44"
+        >
+          <option value="all">All statuses</option>
+          <option value="true">Active only</option>
+          <option value="false">Inactive only</option>
+        </Select>
       </div>
 
       {actionError ? <ErrorState title="Could not update brand status" error={actionError} /> : null}
@@ -212,34 +238,47 @@ export default function BrandsPage() {
                         {count} {count === 1 ? 'product' : 'products'}
                       </Badge>
                     </div>
-                    {canChange ? (
+                    {canChange || canDelete ? (
                       <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditing(brand)
-                            setEditName(brand.name)
-                            renameMutation.reset()
-                          }}
-                        >
-                          Rename
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className={
-                            brand.isActive
-                              ? 'text-rose-700 hover:bg-rose-50'
-                              : 'text-emerald-700 hover:bg-emerald-50'
-                          }
-                          isLoading={
-                            toggleMutation.isPending && toggleMutation.variables?.id === brand.id
-                          }
-                          onClick={() => toggleMutation.mutate(brand)}
-                        >
-                          {brand.isActive ? 'Deactivate' : 'Activate'}
-                        </Button>
+                        {canChange ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditing(brand)
+                                setEditName(brand.name)
+                                renameMutation.reset()
+                              }}
+                            >
+                              Rename
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className={
+                                brand.isActive
+                                  ? 'text-rose-700 hover:bg-rose-50'
+                                  : 'text-emerald-700 hover:bg-emerald-50'
+                              }
+                              isLoading={
+                                toggleMutation.isPending && toggleMutation.variables?.id === brand.id
+                              }
+                              onClick={() => toggleMutation.mutate(brand)}
+                            >
+                              {brand.isActive ? 'Deactivate' : 'Activate'}
+                            </Button>
+                          </>
+                        ) : null}
+                        {canDelete ? (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => setDeleteTarget(brand)}
+                          >
+                            Delete
+                          </Button>
+                        ) : null}
                       </div>
                     ) : null}
                   </>
@@ -249,6 +288,33 @@ export default function BrandsPage() {
           })}
         </ul>
       )}
+      {pageData && pageData.totalPages > 1 ? (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <Pagination
+            page={pageData.page}
+            totalPages={pageData.totalPages}
+            totalItems={pageData.totalItems}
+            pageSize={pageData.size}
+            onPageChange={setPage}
+          />
+        </div>
+      ) : null}
+
+      <TaxonomyDeleteDialog
+        entityLabel="brand"
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={deleteBrand}
+        onDeactivate={deactivateBrand}
+        onDeleted={(deleted) => {
+          queryClient.invalidateQueries({ queryKey: ['catalog', 'brands'] })
+          toast({ title: `Brand "${deleted.name}" deleted`, tone: 'success' })
+        }}
+        onDeactivated={(deactivated) => {
+          queryClient.invalidateQueries({ queryKey: ['catalog', 'brands'] })
+          toast({ title: `Brand "${deactivated.name}" deactivated`, tone: 'info' })
+        }}
+      />
     </div>
   )
 }

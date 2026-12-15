@@ -11,7 +11,8 @@ import jakarta.persistence.Table;
 /**
  * One brand of the products.
  *
- * <p>Responsibility: hold the data of one brand. A brand is deactivated, never deleted.
+ * <p>Responsibility: hold the data of one brand. A referenced brand is deactivated; an unreferenced
+ * brand without products may be physically deleted.
  *
  * <p>OOP concepts demonstrated:
  *

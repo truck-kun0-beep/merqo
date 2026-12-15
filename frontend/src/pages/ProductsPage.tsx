@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -480,8 +480,31 @@ function ProductFormModal({
   const [newCategoryOpen, setNewCategoryOpen] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState('')
+  const [categorySearch, setCategorySearch] = useState('')
   const [newBrandOpen, setNewBrandOpen] = useState(false)
   const [newBrandName, setNewBrandName] = useState('')
+  const [brandSearch, setBrandSearch] = useState('')
+
+  const filteredCategoryOptions = useMemo(() => {
+    const active = categories.filter((c) => c.isActive || c.id === categoryId)
+    const needle = categorySearch.trim().toLowerCase()
+    if (!needle) return active
+    const matchedIds = new Set<string>()
+    for (const c of active) {
+      if (c.name.toLowerCase().includes(needle) || c.id === categoryId) {
+        matchedIds.add(c.id)
+        if (c.parentId) matchedIds.add(c.parentId)
+      }
+    }
+    return active.filter((c) => matchedIds.has(c.id))
+  }, [categories, categoryId, categorySearch])
+
+  const filteredBrandOptions = useMemo(() => {
+    const active = brands.filter((b) => b.isActive || b.id === brandId)
+    const needle = brandSearch.trim().toLowerCase()
+    if (!needle) return active
+    return active.filter((b) => b.name.toLowerCase().includes(needle) || b.id === brandId)
+  }, [brands, brandId, brandSearch])
 
   const inlineCategoryMutation = useMutation({
     mutationFn: () =>
@@ -587,6 +610,14 @@ function ProductFormModal({
             />
           </FormField>
           <FormField label="Category">
+            <Input
+              type="search"
+              aria-label="Search category options"
+              placeholder="Search categories..."
+              value={categorySearch}
+              onChange={(e) => setCategorySearch(e.target.value)}
+              className="mb-1.5"
+            />
             <Select
               aria-label="Product category"
               value={categoryId}
@@ -600,13 +631,11 @@ function ProductFormModal({
               }}
             >
               <option value="">None</option>
-              {categories
-                .filter((c) => c.isActive || c.id === categoryId)
-                .map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
+              {filteredCategoryOptions.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
               {canCreateTaxonomy ? <option value="__NEW__">+ New category...</option> : null}
             </Select>
             {newCategoryOpen ? (
@@ -660,6 +689,14 @@ function ProductFormModal({
             ) : null}
           </FormField>
           <FormField label="Brand">
+            <Input
+              type="search"
+              aria-label="Search brand options"
+              placeholder="Search brands..."
+              value={brandSearch}
+              onChange={(e) => setBrandSearch(e.target.value)}
+              className="mb-1.5"
+            />
             <Select
               aria-label="Product brand"
               value={brandId}
@@ -673,13 +710,11 @@ function ProductFormModal({
               }}
             >
               <option value="">None</option>
-              {brands
-                .filter((b) => b.isActive || b.id === brandId)
-                .map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
+              {filteredBrandOptions.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
               {canCreateTaxonomy ? <option value="__NEW__">+ New brand...</option> : null}
             </Select>
             {newBrandOpen ? (

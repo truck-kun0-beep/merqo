@@ -98,8 +98,63 @@ export interface VariantFilters {
  * @param activeOnly whether only the active categories are wanted
  * @returns the categories
  */
+export interface TaxonomySearchFilters {
+  q?: string
+  active?: boolean
+  page?: number
+  size?: number
+  sort?: 'name'
+  direction?: 'ASC' | 'DESC'
+}
+
+function normalizeTaxonomyPage<T>(
+  data: T[] | PageResponse<T>,
+  page = 0,
+  size = 50,
+): PageResponse<T> {
+  if (!Array.isArray(data)) {
+    return data
+  }
+  const totalItems = data.length
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / size)
+  const from = Math.min(page * size, totalItems)
+  const to = Math.min(from + size, totalItems)
+  return {
+    items: data.slice(from, to),
+    page,
+    size,
+    totalItems,
+    totalPages,
+    hasNext: to < totalItems,
+  }
+}
+
+/**
+ * Lists categories (`activeOnly = true` hides deactivated entries).
+ */
 export function fetchCategories(activeOnly = false): Promise<CategorySummary[]> {
   return apiRequest<CategorySummary[]>(`/catalog/categories${toQueryString({ activeOnly })}`)
+}
+
+/**
+ * Searches categories with optional query text, active status, sort, and pagination.
+ */
+export async function searchCategories(
+  filters: TaxonomySearchFilters = {},
+): Promise<PageResponse<CategorySummary>> {
+  const page = filters.page ?? 0
+  const size = filters.size ?? 50
+  const resp = await apiRequest<CategorySummary[] | PageResponse<CategorySummary>>(
+    `/catalog/categories${toQueryString({
+      q: filters.q?.trim() || undefined,
+      active: filters.active,
+      page,
+      size,
+      sort: filters.sort ?? 'name',
+      direction: filters.direction ?? 'ASC',
+    })}`,
+  )
+  return normalizeTaxonomyPage(resp, page, size)
 }
 
 /**
@@ -156,13 +211,44 @@ export function activateCategory(id: string): Promise<CategorySummary> {
 }
 
 /**
+ * Physically deletes an unreferenced category (requires `PRODUCT_EDIT`).
+ */
+export function deleteCategory(id: string): Promise<void> {
+  return apiRequest<void>(`/catalog/categories/${id}`, { method: 'DELETE' })
+}
+
+/**
  * Reads the brands of the catalogue.
  *
  * @param activeOnly whether only the active brands are wanted
  * @returns the brands
  */
+/**
+ * Lists brands (`activeOnly = true` hides deactivated entries).
+ */
 export function fetchBrands(activeOnly = false): Promise<BrandSummary[]> {
   return apiRequest<BrandSummary[]>(`/catalog/brands${toQueryString({ activeOnly })}`)
+}
+
+/**
+ * Searches brands with optional query text, active status, sort, and pagination.
+ */
+export async function searchBrands(
+  filters: TaxonomySearchFilters = {},
+): Promise<PageResponse<BrandSummary>> {
+  const page = filters.page ?? 0
+  const size = filters.size ?? 50
+  const resp = await apiRequest<BrandSummary[] | PageResponse<BrandSummary>>(
+    `/catalog/brands${toQueryString({
+      q: filters.q?.trim() || undefined,
+      active: filters.active,
+      page,
+      size,
+      sort: filters.sort ?? 'name',
+      direction: filters.direction ?? 'ASC',
+    })}`,
+  )
+  return normalizeTaxonomyPage(resp, page, size)
 }
 
 /**
@@ -210,6 +296,13 @@ export function deactivateBrand(id: string): Promise<BrandSummary> {
  */
 export function activateBrand(id: string): Promise<BrandSummary> {
   return apiRequest<BrandSummary>(`/catalog/brands/${id}/activate`, { method: 'POST' })
+}
+
+/**
+ * Physically deletes an unreferenced brand (requires `PRODUCT_EDIT`).
+ */
+export function deleteBrand(id: string): Promise<void> {
+  return apiRequest<void>(`/catalog/brands/${id}`, { method: 'DELETE' })
 }
 
 /**

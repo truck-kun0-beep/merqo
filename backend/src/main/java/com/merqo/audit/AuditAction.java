@@ -100,6 +100,9 @@ public enum AuditAction {
     /** A category was activated again. */
     CATEGORY_ACTIVATED,
 
+    /** An unreferenced category was deleted. */
+    CATEGORY_DELETED,
+
     /** A brand was created. */
     BRAND_CREATED,
 
@@ -111,6 +114,9 @@ public enum AuditAction {
 
     /** A brand was activated again. */
     BRAND_ACTIVATED,
+
+    /** An unreferenced brand was deleted. */
+    BRAND_DELETED,
 
     /** A product was created. */
     PRODUCT_CREATED,

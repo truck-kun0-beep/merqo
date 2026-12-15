@@ -96,6 +96,37 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
     long countActiveProductsInCategory(@Param("categoryId") UUID categoryId);
 
     /**
+     * All products (active or inactive) referencing a category.
+     *
+     * @param categoryId the category
+     * @return the number of products referencing this category
+     */
+    @Query("select count(p) from Product p where p.categoryId = :categoryId")
+    long countAllProductsInCategory(@Param("categoryId") UUID categoryId);
+
+    /**
+     * Supplier links referencing a category.
+     *
+     * @param categoryId the category
+     * @return number of supplier_categories links
+     */
+    @Query(
+            value = "select count(*) from supplier_categories where category_id = :categoryId",
+            nativeQuery = true)
+    long countSupplierLinks(@Param("categoryId") UUID categoryId);
+
+    /**
+     * Stock count headers referencing a category.
+     *
+     * @param categoryId the category
+     * @return number of stock_counts referencing this category
+     */
+    @Query(
+            value = "select count(*) from stock_counts where category_id = :categoryId",
+            nativeQuery = true)
+    long countStockCounts(@Param("categoryId") UUID categoryId);
+
+    /**
      * Counts active products grouped by category id.
      *
      * @return pairs of [categoryId, activeProductCount]

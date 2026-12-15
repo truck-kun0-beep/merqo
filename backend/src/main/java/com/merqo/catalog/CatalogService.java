@@ -4,13 +4,17 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,8 @@ import com.merqo.common.error.ForbiddenException;
 import com.merqo.common.error.NotFoundException;
 import com.merqo.common.error.ValidationException;
 import com.merqo.common.money.Money;
+import com.merqo.common.web.PageRequest;
+import com.merqo.common.web.PageResponse;
 
 /**
  * The rules of the catalogue.
@@ -116,16 +122,83 @@ public class CatalogService {
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listCategories(boolean activeOnly) {
-        List<Category> categories =
-                activeOnly
-                        ? categoryRepository.findByActiveTrueOrderByNameAsc()
-                        : categoryRepository.findAllByOrderByNameAsc();
+        return listCategories(null, null, activeOnly, PageRequest.ASC);
+    }
+
+    /**
+     * Searches and sorts categories. When {@code q} matches a sub-category, its parent category is
+     * retained so the 2-level hierarchy remains readable.
+     *
+     * @param q optional case-insensitive substring match on name
+     * @param active optional exact active filter ({@code null} respects {@code activeOnly})
+     * @param activeOnly legacy active filter when {@code active} is {@code null}
+     * @param sortDirection {@code ASC} or {@code DESC}
+     * @return matching categories
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listCategories(
+            String q, Boolean active, boolean activeOnly, String sortDirection) {
+        Boolean activeFilter = active != null ? active : (activeOnly ? Boolean.TRUE : null);
+        String needle = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        List<Category> all = categoryRepository.findAllByOrderByNameAsc();
+        Map<UUID, Category> byId = new HashMap<>();
+        for (Category category : all) {
+            byId.put(category.getId(), category);
+        }
+
+        Set<UUID> selectedIds = new LinkedHashSet<>();
+        for (Category category : all) {
+            boolean matchesActive = activeFilter == null || category.isActive() == activeFilter;
+            boolean matchesQuery =
+                    needle.isEmpty()
+                            || category.getName().toLowerCase(Locale.ROOT).contains(needle);
+            if (matchesActive && matchesQuery) {
+                selectedIds.add(category.getId());
+            }
+        }
+        if (!needle.isEmpty()) {
+            for (UUID id : new ArrayList<>(selectedIds)) {
+                Category category = byId.get(id);
+                if (category != null && category.getParentId() != null) {
+                    Category parent = byId.get(category.getParentId());
+                    if (parent != null
+                            && (activeFilter == null || parent.isActive() == activeFilter)) {
+                        selectedIds.add(parent.getId());
+                    }
+                }
+            }
+        }
+
+        List<Category> matched = new ArrayList<>();
+        for (Category category : all) {
+            if (selectedIds.contains(category.getId())) {
+                matched.add(category);
+            }
+        }
+        matched.sort(nameComparator(sortDirection, Category::getName, Category::getId));
+
         Map<UUID, Long> counts = toCountMap(categoryRepository.countActiveProductsGrouped());
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Category category : categories) {
+        for (Category category : matched) {
             result.add(toCategory(category, counts.getOrDefault(category.getId(), 0L)));
         }
         return result;
+    }
+
+    /**
+     * Paginated search for categories.
+     *
+     * @param q optional case-insensitive substring match
+     * @param active optional active filter
+     * @param activeOnly legacy active flag
+     * @param pageRequest pagination and sort configuration
+     * @return one page of categories
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<Map<String, Object>> listCategoriesPage(
+            String q, Boolean active, boolean activeOnly, PageRequest pageRequest) {
+        return paginateMaps(
+                listCategories(q, active, activeOnly, pageRequest.direction()), pageRequest);
     }
 
     /**
@@ -289,6 +362,43 @@ public class CatalogService {
         return category;
     }
 
+    /**
+     * Physically deletes an unreferenced category. Refuses deletion with {@code 409
+     * CATEGORY_IN_USE} when any product (active or inactive), sub-category, supplier category link,
+     * or stock count still references it.
+     *
+     * @param context the caller ({@code PRODUCT_EDIT} required)
+     * @param category the category to delete
+     */
+    @Transactional
+    public void deleteCategory(AccessContext context, Category category) {
+        context.requireGlobal(Permission.PRODUCT_EDIT);
+        long childCount = categoryRepository.countByParentId(category.getId());
+        long productCount = categoryRepository.countAllProductsInCategory(category.getId());
+        long supplierCount = categoryRepository.countSupplierLinks(category.getId());
+        long stockCountRefs = categoryRepository.countStockCounts(category.getId());
+        if (childCount > 0 || productCount > 0 || supplierCount > 0 || stockCountRefs > 0) {
+            throw new ConflictException(
+                    ErrorCodes.CATEGORY_IN_USE,
+                    "Cannot delete category '"
+                            + category.getName()
+                            + "' because it is referenced by products, sub-categories, suppliers, or stock counts. Deactivate it instead.");
+        }
+        String deletedName = category.getName();
+        UUID deletedId = category.getId();
+        UUID deletedParent = category.getParentId();
+        categoryRepository.delete(category);
+        categoryRepository.flush();
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.CATEGORY_DELETED, "categories")
+                        .entityId(deletedId)
+                        .actor(context.getUserId(), context.getUsername())
+                        .changed("name", deletedName, null)
+                        .changed("parentId", deletedParent, null)
+                        .build());
+    }
+
     // ---- Brands -------------------------------------------------------------
 
     /**
@@ -299,16 +409,56 @@ public class CatalogService {
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listBrands(boolean activeOnly) {
-        List<Brand> brands =
-                activeOnly
-                        ? brandRepository.findByActiveTrueOrderByNameAsc()
-                        : brandRepository.findAllByOrderByNameAsc();
+        return listBrands(null, null, activeOnly, PageRequest.ASC);
+    }
+
+    /**
+     * Searches and sorts brands.
+     *
+     * @param q optional case-insensitive substring match on name
+     * @param active optional exact active filter ({@code null} respects {@code activeOnly})
+     * @param activeOnly legacy active flag when {@code active} is {@code null}
+     * @param sortDirection {@code ASC} or {@code DESC}
+     * @return matching brands
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listBrands(
+            String q, Boolean active, boolean activeOnly, String sortDirection) {
+        Boolean activeFilter = active != null ? active : (activeOnly ? Boolean.TRUE : null);
+        String needle = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        List<Brand> brands = new ArrayList<>();
+        for (Brand brand : brandRepository.findAllByOrderByNameAsc()) {
+            boolean matchesActive = activeFilter == null || brand.isActive() == activeFilter;
+            boolean matchesQuery =
+                    needle.isEmpty() || brand.getName().toLowerCase(Locale.ROOT).contains(needle);
+            if (matchesActive && matchesQuery) {
+                brands.add(brand);
+            }
+        }
+        brands.sort(nameComparator(sortDirection, Brand::getName, Brand::getId));
+
         Map<UUID, Long> counts = toCountMap(brandRepository.countActiveProductsGrouped());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Brand brand : brands) {
             result.add(toBrand(brand, counts.getOrDefault(brand.getId(), 0L)));
         }
         return result;
+    }
+
+    /**
+     * Paginated search for brands.
+     *
+     * @param q optional case-insensitive substring match
+     * @param active optional active filter
+     * @param activeOnly legacy active flag
+     * @param pageRequest pagination and sort configuration
+     * @return one page of brands
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<Map<String, Object>> listBrandsPage(
+            String q, Boolean active, boolean activeOnly, PageRequest pageRequest) {
+        return paginateMaps(
+                listBrands(q, active, activeOnly, pageRequest.direction()), pageRequest);
     }
 
     /**
@@ -430,6 +580,39 @@ public class CatalogService {
                         .changed("isActive", false, true)
                         .build());
         return brand;
+    }
+
+    /**
+     * Physically deletes an unreferenced brand. Refuses deletion with {@code 409 BRAND_IN_USE} when
+     * any product (active or inactive) references it.
+     *
+     * @param context the caller ({@code PRODUCT_EDIT} required)
+     * @param brand the brand to delete
+     */
+    @Transactional
+    public void deleteBrand(AccessContext context, Brand brand) {
+        context.requireGlobal(Permission.PRODUCT_EDIT);
+        long productCount = brandRepository.countAllProductsOfBrand(brand.getId());
+        if (productCount > 0) {
+            throw new ConflictException(
+                    ErrorCodes.BRAND_IN_USE,
+                    "Cannot delete brand '"
+                            + brand.getName()
+                            + "' because "
+                            + productCount
+                            + " product(s) still reference it. Deactivate it instead.");
+        }
+        String deletedName = brand.getName();
+        UUID deletedId = brand.getId();
+        brandRepository.delete(brand);
+        brandRepository.flush();
+
+        auditService.record(
+                new AuditEvent.Builder(AuditAction.BRAND_DELETED, "brands")
+                        .entityId(deletedId)
+                        .actor(context.getUserId(), context.getUsername())
+                        .changed("name", deletedName, null)
+                        .build());
     }
 
     // ---- Products -----------------------------------------------------------
@@ -1393,6 +1576,30 @@ public class CatalogService {
         body.put("isActive", brand.isActive());
         body.put("productCount", productCount);
         return body;
+    }
+
+    private static <T> Comparator<T> nameComparator(
+            String direction, Function<T, String> nameGetter, Function<T, UUID> idGetter) {
+        Comparator<T> cmp =
+                Comparator.comparing(nameGetter, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(idGetter);
+        return PageRequest.DESC.equalsIgnoreCase(direction) ? cmp.reversed() : cmp;
+    }
+
+    private static PageResponse<Map<String, Object>> paginateMaps(
+            List<Map<String, Object>> rows, PageRequest pageRequest) {
+        int totalItems = rows.size();
+        int pageSize = pageRequest.size();
+        int fromIndex = Math.min(pageRequest.page() * pageSize, totalItems);
+        int toIndex = Math.min(fromIndex + pageSize, totalItems);
+        int totalPages = totalItems == 0 ? 0 : (int) Math.ceil((double) totalItems / pageSize);
+        return new PageResponse<>(
+                rows.subList(fromIndex, toIndex),
+                pageRequest.page(),
+                pageSize,
+                totalItems,
+                totalPages,
+                toIndex < totalItems);
     }
 
     private static Map<UUID, Long> toCountMap(List<Object[]> rows) {

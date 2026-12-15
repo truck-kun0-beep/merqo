@@ -228,6 +228,7 @@ describe('Phase 7B Slice B: Brands, Categories & inline product taxonomy creatio
     expect(screen.queryByRole('button', { name: 'Add category' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Rename / Move' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
     catView.unmount()
 
     renderApp(<BrandsPage />)
@@ -235,6 +236,7 @@ describe('Phase 7B Slice B: Brands, Categories & inline product taxonomy creatio
     expect(screen.queryByRole('button', { name: 'Add brand' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
   })
 
   it('supports Brands create, rename, and inline + New category / + New brand creation inside ProductFormModal', async () => {
@@ -326,5 +328,191 @@ describe('Phase 7B Slice B: Brands, Categories & inline product taxonomy creatio
       categoryId: 'cat-inline',
       brandId: 'br-inline',
     })
+  })
+
+  it('supports searching, active filtering, confirm delete, and 409 Deactivate instead flow on Categories & Brands', async () => {
+    const categories = [
+      { id: 'cat-root', name: 'Apparel', parentId: null, isActive: true, productCount: 2 },
+      { id: 'cat-child', name: 'Sneakers', parentId: 'cat-root', isActive: true, productCount: 0 },
+      { id: 'cat-unused', name: 'Draft Category', parentId: null, isActive: true, productCount: 0 },
+      { id: 'cat-old', name: 'Archived Cat', parentId: null, isActive: false, productCount: 0 },
+    ]
+    const brands = [
+      { id: 'br-unused', name: 'Unused Brand', isActive: true, productCount: 0 },
+      { id: 'br-used', name: 'Legacy Brand', isActive: true, productCount: 0 },
+    ]
+    let currentCats = [...categories]
+    let currentBrands = [...brands]
+
+    const calls: Array<{ url: string; method: string }> = []
+    stubFetch((url, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase()
+      calls.push({ url, method })
+      if (url.includes('/auth/me')) return { body: makeUser(['PRODUCT_VIEW', 'PRODUCT_EDIT']) }
+      if (url.includes('/catalog/categories/cat-unused') && method === 'DELETE') {
+        currentCats = currentCats.filter((c) => c.id !== 'cat-unused')
+        return { status: 204, body: null }
+      }
+      if (url.includes('/catalog/categories/cat-root') && method === 'DELETE') {
+        return {
+          status: 409,
+          body: {
+            errorCode: 'CATEGORY_IN_USE',
+            detail: 'This category still has products or sub-categories. Deactivate it instead.',
+          },
+        }
+      }
+      if (url.includes('/catalog/categories/cat-root/deactivate') && method === 'POST') {
+        currentCats = currentCats.map((c) => (c.id === 'cat-root' ? { ...c, isActive: false } : c))
+        return { body: currentCats.find((c) => c.id === 'cat-root') }
+      }
+      if (url.includes('/catalog/categories')) {
+        const u = new URL(url, 'http://localhost')
+        const q = (u.searchParams.get('q') ?? '').trim().toLowerCase()
+        const activeParam = u.searchParams.get('active')
+        const activeFilter = activeParam === null ? null : activeParam === 'true'
+        let filtered = currentCats.filter((c) => activeFilter === null || c.isActive === activeFilter)
+        if (q) {
+          const matchedIds = new Set(
+            filtered.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id),
+          )
+          for (const c of filtered) {
+            if (matchedIds.has(c.id) && c.parentId) matchedIds.add(c.parentId)
+          }
+          filtered = filtered.filter((c) => matchedIds.has(c.id))
+        }
+        return {
+          body: { items: filtered, page: 0, size: 50, totalItems: filtered.length, totalPages: 1, hasNext: false },
+        }
+      }
+      if (url.includes('/catalog/brands/br-unused') && method === 'DELETE') {
+        currentBrands = currentBrands.filter((b) => b.id !== 'br-unused')
+        return { status: 204, body: null }
+      }
+      if (url.includes('/catalog/brands/br-used') && method === 'DELETE') {
+        return {
+          status: 409,
+          body: {
+            errorCode: 'BRAND_IN_USE',
+            detail: 'This brand still has inactive products. Deactivate it instead.',
+          },
+        }
+      }
+      if (url.includes('/catalog/brands/br-used/deactivate') && method === 'POST') {
+        currentBrands = currentBrands.map((b) => (b.id === 'br-used' ? { ...b, isActive: false } : b))
+        return { body: currentBrands.find((b) => b.id === 'br-used') }
+      }
+      if (url.includes('/catalog/brands')) {
+        const u = new URL(url, 'http://localhost')
+        const q = (u.searchParams.get('q') ?? '').trim().toLowerCase()
+        const activeParam = u.searchParams.get('active')
+        const activeFilter = activeParam === null ? null : activeParam === 'true'
+        const filtered = currentBrands.filter(
+          (b) => (activeFilter === null || b.isActive === activeFilter) && (!q || b.name.toLowerCase().includes(q)),
+        )
+        return {
+          body: { items: filtered, page: 0, size: 50, totalItems: filtered.length, totalPages: 1, hasNext: false },
+        }
+      }
+      return { body: [] }
+    })
+
+    // Categories: search matching child keeps parent, delete unused with confirmation
+    const catView = renderApp(<CategoriesPage />)
+    expect(await screen.findByText('Draft Category', { selector: 'span' })).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Search categories'), 'Sneakers')
+    await waitFor(() =>
+      expect(screen.queryByText('Draft Category', { selector: 'span' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('Apparel', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.getByText('Sneakers', { selector: 'span' })).toBeInTheDocument()
+
+    await userEvent.clear(screen.getByLabelText('Search categories'))
+    expect(await screen.findByText('Draft Category', { selector: 'span' })).toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Status filter'), 'false')
+    expect(await screen.findByText('Archived Cat', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.queryByText('Draft Category', { selector: 'span' })).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByLabelText('Status filter'), 'all')
+    expect(await screen.findByText('Draft Category', { selector: 'span' })).toBeInTheDocument()
+
+    const draftRow = screen.getByText('Draft Category', { selector: 'span' }).closest('div')!.parentElement!
+    await userEvent.click(within(draftRow).getByRole('button', { name: 'Delete' }))
+    const catDialog = await screen.findByRole('dialog')
+    await userEvent.click(within(catDialog).getByRole('button', { name: 'Delete category' }))
+    await waitFor(() =>
+      expect(screen.queryByText('Draft Category', { selector: 'span' })).not.toBeInTheDocument(),
+    )
+    catView.unmount()
+
+    // Brands: delete unused + blocked delete shows server message and "Deactivate instead"
+    renderApp(<BrandsPage />)
+    expect(await screen.findByText('Unused Brand')).toBeInTheDocument()
+
+    const unusedBrandRow = screen.getByText('Unused Brand').closest('li')!
+    await userEvent.click(within(unusedBrandRow).getByRole('button', { name: 'Delete' }))
+    const deleteDialog = await screen.findByRole('dialog')
+    await userEvent.click(within(deleteDialog).getByRole('button', { name: 'Delete brand' }))
+    await waitFor(() => expect(screen.queryByText('Unused Brand')).not.toBeInTheDocument())
+
+    const usedBrandRow = screen.getByText('Legacy Brand').closest('li')!
+    await userEvent.click(within(usedBrandRow).getByRole('button', { name: 'Delete' }))
+    const blockedDialog = await screen.findByRole('dialog')
+    await userEvent.click(within(blockedDialog).getByRole('button', { name: 'Delete brand' }))
+    expect(
+      await within(blockedDialog).findByText(/This brand still has inactive products\. Deactivate it instead\./i),
+    ).toBeInTheDocument()
+    await userEvent.click(within(blockedDialog).getByRole('button', { name: 'Deactivate instead' }))
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes('/catalog/brands/br-used/deactivate') && c.method === 'POST'),
+      ).toBe(true),
+    )
+  })
+
+  it('filters category and brand choices inside ProductFormModal while keeping inline + New creation working', async () => {
+    stubFetch((url) => {
+      if (url.includes('/auth/me')) return { body: makeUser(['PRODUCT_VIEW', 'PRODUCT_CREATE']) }
+      if (url.includes('/catalog/categories')) {
+        return {
+          body: [
+            { id: 'cat-1', name: 'Footwear', parentId: null, isActive: true, productCount: 0 },
+            { id: 'cat-2', name: 'Running Shoes', parentId: 'cat-1', isActive: true, productCount: 0 },
+            { id: 'cat-3', name: 'Electronics', parentId: null, isActive: true, productCount: 0 },
+          ],
+        }
+      }
+      if (url.includes('/catalog/brands')) {
+        return {
+          body: [
+            { id: 'br-1', name: 'Apex Sport', isActive: true, productCount: 0 },
+            { id: 'br-2', name: 'DeskCo', isActive: true, productCount: 0 },
+          ],
+        }
+      }
+      if (url.includes('/catalog/products')) {
+        return { body: { items: [], page: 0, size: 25, totalItems: 0, totalPages: 0, hasNext: false } }
+      }
+      return { body: [] }
+    })
+
+    renderApp(<ProductsPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Add product' }))
+    const dialog = await screen.findByRole('dialog')
+
+    await userEvent.type(within(dialog).getByLabelText('Search category options'), 'Running')
+    const catSelect = within(dialog).getByLabelText('Product category')
+    expect(within(catSelect).getByRole('option', { name: /Running Shoes/i })).toBeInTheDocument()
+    expect(within(catSelect).getByRole('option', { name: 'Footwear' })).toBeInTheDocument()
+    expect(within(catSelect).queryByRole('option', { name: 'Electronics' })).not.toBeInTheDocument()
+    expect(within(catSelect).getByRole('option', { name: '+ New category...' })).toBeInTheDocument()
+
+    await userEvent.type(within(dialog).getByLabelText('Search brand options'), 'Apex')
+    const brandSelect = within(dialog).getByLabelText('Product brand')
+    expect(within(brandSelect).getByRole('option', { name: 'Apex Sport' })).toBeInTheDocument()
+    expect(within(brandSelect).queryByRole('option', { name: 'DeskCo' })).not.toBeInTheDocument()
+    expect(within(brandSelect).getByRole('option', { name: '+ New brand...' })).toBeInTheDocument()
   })
 })

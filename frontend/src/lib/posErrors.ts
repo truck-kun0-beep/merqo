@@ -147,6 +147,11 @@ export function resolveApiErrorMessage(
         fallbackDetail ||
         'This category or brand still has active products. Deactivate or move those products first.'
       )
+    case 'BRAND_IN_USE':
+      return (
+        fallbackDetail ||
+        'This brand still has products referencing it. Deactivate it instead.'
+      )
     case 'DUPLICATE_VALUE':
       return fallbackDetail || 'A record with that name already exists.'
     default:

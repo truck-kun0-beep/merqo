@@ -4,11 +4,13 @@ import {
   activateCategory,
   createCategory,
   deactivateCategory,
-  fetchCategories,
+  deleteCategory,
+  searchCategories,
   updateCategory,
 } from '../api/catalog'
 import type { CategorySummary } from '../api/models'
 import { useSession } from '../session/sessionContext'
+import { TaxonomyDeleteDialog } from '../components/TaxonomyDeleteDialog'
 import {
   Badge,
   Button,
@@ -17,6 +19,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  Pagination,
   Select,
   Skeleton,
   StatusPill,
@@ -33,25 +36,42 @@ export default function CategoriesPage() {
   const { toast } = useToast()
 
   const canChange = can('PRODUCT_CREATE') || can('PRODUCT_EDIT')
-
-  const categoriesQuery = useQuery({
-    queryKey: ['catalog', 'categories'],
-    queryFn: () => fetchCategories(false),
-  })
+  const canDelete = can('PRODUCT_EDIT')
 
   const [search, setSearch] = useState('')
-  const [showInactive, setShowInactive] = useState(true)
+  const [statusFilter, setStatusFilter] = useState<'all' | 'true' | 'false'>('all')
+  const [page, setPage] = useState(0)
+
+  const categoriesQuery = useQuery({
+    queryKey: ['catalog', 'categories', search, statusFilter, page],
+    queryFn: () =>
+      searchCategories({
+        q: search || undefined,
+        active: statusFilter === 'all' ? undefined : statusFilter === 'true',
+        page,
+        size: 50,
+        sort: 'name',
+        direction: 'ASC',
+      }),
+  })
+  const parentOptionsQuery = useQuery({
+    queryKey: ['catalog', 'categories', 'parents'],
+    queryFn: () => searchCategories({ active: true, page: 0, size: 100, sort: 'name' }),
+  })
+
   const [newName, setNewName] = useState('')
   const [newParentId, setNewParentId] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [editing, setEditing] = useState<CategorySummary | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<CategorySummary | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
 
-  const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data])
+  const pageData = categoriesQuery.data
+  const categories = useMemo(() => pageData?.items ?? [], [pageData])
 
   const topLevelCategories = useMemo(
-    () => categories.filter((c) => !c.parentId),
-    [categories],
+    () => (parentOptionsQuery.data?.items ?? categories).filter((c) => !c.parentId),
+    [parentOptionsQuery.data, categories],
   )
 
   const childrenByParent = useMemo(() => {
@@ -68,13 +88,16 @@ export default function CategoriesPage() {
 
   const treeGroups = useMemo(() => {
     const needle = search.trim().toLowerCase()
+    const matchesStatus = (c: CategorySummary) =>
+      statusFilter === 'all' || c.isActive === (statusFilter === 'true')
     const matchesFilter = (c: CategorySummary) =>
-      (showInactive || c.isActive) && (!needle || c.name.toLowerCase().includes(needle))
+      matchesStatus(c) && (!needle || c.name.toLowerCase().includes(needle))
 
     const groups: Array<{ parent: CategorySummary | null; children: CategorySummary[] }> = []
     const placedIds = new Set<string>()
+    const visibleRoots = categories.filter((c) => !c.parentId)
 
-    for (const root of topLevelCategories) {
+    for (const root of visibleRoots) {
       const allKids = childrenByParent.get(root.id) ?? []
       const visibleKids = allKids.filter(matchesFilter)
       const rootMatches = matchesFilter(root)
@@ -92,7 +115,7 @@ export default function CategoriesPage() {
     }
 
     return groups
-  }, [categories, topLevelCategories, childrenByParent, search, showInactive])
+  }, [categories, childrenByParent, search, statusFilter])
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -187,18 +210,25 @@ export default function CategoriesPage() {
           aria-label="Search categories"
           placeholder="Search categories..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            setPage(0)
+          }}
           className="w-full sm:w-72"
         />
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 accent-merqo-700"
-          />
-          Show inactive
-        </label>
+        <Select
+          aria-label="Status filter"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | 'true' | 'false')
+            setPage(0)
+          }}
+          className="w-44"
+        >
+          <option value="all">All statuses</option>
+          <option value="true">Active only</option>
+          <option value="false">Inactive only</option>
+        </Select>
       </div>
 
       {actionError ? <ErrorState title="Could not update category status" error={actionError} /> : null}
@@ -227,11 +257,13 @@ export default function CategoriesPage() {
                   category={group.parent}
                   isChild={false}
                   canChange={canChange}
+                  canDelete={canDelete}
                   isToggling={
                     toggleMutation.isPending && toggleMutation.variables?.id === group.parent.id
                   }
                   onEdit={() => setEditing(group.parent)}
                   onToggle={() => toggleMutation.mutate(group.parent!)}
+                  onDelete={() => setDeleteTarget(group.parent!)}
                 />
               ) : null}
               {group.children.length > 0 ? (
@@ -242,11 +274,13 @@ export default function CategoriesPage() {
                         category={child}
                         isChild
                         canChange={canChange}
+                        canDelete={canDelete}
                         isToggling={
                           toggleMutation.isPending && toggleMutation.variables?.id === child.id
                         }
                         onEdit={() => setEditing(child)}
                         onToggle={() => toggleMutation.mutate(child)}
+                        onDelete={() => setDeleteTarget(child)}
                       />
                     </li>
                   ))}
@@ -254,6 +288,17 @@ export default function CategoriesPage() {
               ) : null}
             </div>
           ))}
+          {pageData && pageData.totalPages > 1 ? (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+              <Pagination
+                page={pageData.page}
+                totalPages={pageData.totalPages}
+                totalItems={pageData.totalItems}
+                pageSize={pageData.size}
+                onPageChange={setPage}
+              />
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -270,6 +315,22 @@ export default function CategoriesPage() {
           }}
         />
       ) : null}
+
+      <TaxonomyDeleteDialog
+        entityLabel="category"
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={deleteCategory}
+        onDeactivate={deactivateCategory}
+        onDeleted={(deleted) => {
+          queryClient.invalidateQueries({ queryKey: ['catalog', 'categories'] })
+          toast({ title: `Category "${deleted.name}" deleted`, tone: 'success' })
+        }}
+        onDeactivated={(deactivated) => {
+          queryClient.invalidateQueries({ queryKey: ['catalog', 'categories'] })
+          toast({ title: `Category "${deactivated.name}" deactivated`, tone: 'info' })
+        }}
+      />
     </div>
   )
 }
@@ -278,16 +339,20 @@ function CategoryRow({
   category,
   isChild,
   canChange,
+  canDelete,
   isToggling,
   onEdit,
   onToggle,
+  onDelete,
 }: {
   category: CategorySummary
   isChild: boolean
   canChange: boolean
+  canDelete: boolean
   isToggling: boolean
   onEdit: () => void
   onToggle: () => void
+  onDelete: () => void
 }) {
   const count = category.productCount ?? 0
   return (
@@ -304,20 +369,33 @@ function CategoryRow({
           {count} {count === 1 ? 'product' : 'products'}
         </Badge>
       </div>
-      {canChange ? (
+      {canChange || canDelete ? (
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={onEdit}>
-            Rename / Move
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className={category.isActive ? 'text-rose-700 hover:bg-rose-50' : 'text-emerald-700 hover:bg-emerald-50'}
-            isLoading={isToggling}
-            onClick={onToggle}
-          >
-            {category.isActive ? 'Deactivate' : 'Activate'}
-          </Button>
+          {canChange ? (
+            <>
+              <Button size="sm" variant="outline" onClick={onEdit}>
+                Rename / Move
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={
+                  category.isActive
+                    ? 'text-rose-700 hover:bg-rose-50'
+                    : 'text-emerald-700 hover:bg-emerald-50'
+                }
+                isLoading={isToggling}
+                onClick={onToggle}
+              >
+                {category.isActive ? 'Deactivate' : 'Activate'}
+              </Button>
+            </>
+          ) : null}
+          {canDelete ? (
+            <Button size="sm" variant="danger" onClick={onDelete}>
+              Delete
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

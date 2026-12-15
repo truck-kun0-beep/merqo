@@ -17,8 +17,9 @@ import jakarta.persistence.Table;
  * <p>OOP concepts demonstrated:
  *
  * <ul>
- *   <li><b>Encapsulation</b> - a category is deactivated with {@code isActive} and never deleted,
- *       so the history of every product stays complete.
+ *   <li><b>Encapsulation</b> - a category is deactivated with {@code isActive} while referenced, or
+ *       physically deleted only when unreferenced by products, sub-categories, suppliers, or stock
+ *       counts, so product history stays intact.
  *   <li><b>Mapping</b> - the class describes how the object is stored, and nothing else.
  * </ul>
  */

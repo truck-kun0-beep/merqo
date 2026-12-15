@@ -85,6 +85,7 @@ export const CATALOG_STOCK_TOPICS: readonly HelpTopic[] = [
     ],
     goodToKnow: [
       'A category or brand with active products cannot be deactivated until those products move or deactivate.',
+      'Categories and brands with no products (and, for categories, no sub-categories, suppliers, or stock counts) can be deleted permanently; referenced items must be deactivated instead.',
     ],
     gotchas: [
       {

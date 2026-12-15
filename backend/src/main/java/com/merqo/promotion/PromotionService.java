@@ -299,6 +299,7 @@ public class PromotionService {
         Set<UUID> locations = new LinkedHashSet<>(request.locationIds());
 
         requirePermissionEverywhere(context, request, locations);
+        requireAccessibleReferences(variants, locations);
 
         Instant now = Instant.now(clock);
         Promotion promotion =
@@ -379,6 +380,7 @@ public class PromotionService {
     public Promotion update(AccessContext context, Promotion promotion, PromotionRequest request) {
         Set<UUID> locations = new LinkedHashSet<>(request.locationIds());
         requirePermissionEverywhere(context, request, locations);
+        requireAccessibleReferences(Set.of(), locations);
 
         String oldName = promotion.getName();
         String oldDiscountType = promotion.getDiscountType().name();
@@ -613,6 +615,19 @@ public class PromotionService {
                 throw new ForbiddenException(
                         ErrorCodes.FORBIDDEN,
                         "You do not have the permission DISCOUNT_MANAGE at this location.");
+            }
+        }
+    }
+
+    private void requireAccessibleReferences(Set<UUID> variants, Set<UUID> locations) {
+        for (UUID variantId : variants) {
+            if (productVariantRepository.findById(variantId).isEmpty()) {
+                throw new NotFoundException("The requested record was not found.");
+            }
+        }
+        for (UUID locationId : locations) {
+            if (locationRepository.findById(locationId).isEmpty()) {
+                throw new NotFoundException("The requested record was not found.");
             }
         }
     }

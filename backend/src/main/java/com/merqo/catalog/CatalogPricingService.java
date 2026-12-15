@@ -208,6 +208,73 @@ public class CatalogPricingService {
     }
 
     /**
+     * Enriches variant search summary maps with channel promotion pricing and branch availability
+     * when {@code scope} or {@code locationId} is supplied (for POS product search). Cost keys are
+     * omitted whenever the caller lacks {@code COST_VIEW} / {@code PRICE_EDIT}.
+     *
+     * @param context the caller
+     * @param variants the matched variants
+     * @param items mutable summary maps ordered identically to {@code variants}
+     * @param channel pricing channel
+     * @param locationId branch location, may be {@code null}
+     */
+    @Transactional(readOnly = true)
+    public void enrichVariantSearchItems(
+            AccessContext context,
+            List<ProductVariant> variants,
+            List<Map<String, Object>> items,
+            Scope channel,
+            UUID locationId) {
+        context.requireGlobal(Permission.PRODUCT_VIEW);
+        requireLocationInScope(context, locationId);
+        if (variants.isEmpty()) {
+            return;
+        }
+        boolean maySeeCost = catalogService.maySeeCost(context);
+        boolean mayViewAvailability =
+                locationId != null
+                        && (context.can(Permission.INVENTORY_VIEW, locationId)
+                                || (channel == Scope.POS
+                                        && context.can(Permission.POS_SELL, locationId)));
+
+        for (int i = 0; i < variants.size() && i < items.size(); i++) {
+            ProductVariant variant = variants.get(i);
+            Map<String, Object> target = items.get(i);
+            Map<String, Object> priced = priceOf(context, variant, channel, locationId, 1);
+            target.put("listPrice", priced.get("listPrice"));
+            target.put("promotion", priced.get("promotion"));
+            target.put("promotionDiscount", priced.get("promotionDiscount"));
+            target.put("netUnitPrice", priced.get("netUnitPrice"));
+            target.put("taxRatePercent", priced.get("taxRatePercent"));
+            target.put("taxInclusive", priced.get("taxInclusive"));
+            if (maySeeCost) {
+                target.put("belowCost", priced.get("belowCost"));
+                target.put("cost", priced.get("cost"));
+            }
+            if (mayViewAvailability) {
+                Map<String, Object> stock =
+                        locationStockMap(
+                                locationId,
+                                inventoryService.balanceOf(locationId, variant.getId()));
+                target.put("stock", stock);
+                target.put("availableQuantity", stock.get("available"));
+            } else {
+                target.put("stock", null);
+            }
+        }
+    }
+
+    private static Map<String, Object> locationStockMap(UUID locationId, StockBalance balance) {
+        Map<String, Object> stock = new LinkedHashMap<>();
+        stock.put("locationId", locationId);
+        stock.put("onHand", balance == null ? 0 : balance.getOnHand());
+        stock.put("reserved", balance == null ? 0 : balance.getReserved());
+        stock.put("available", balance == null ? 0 : balance.getAvailable());
+        stock.put("inInspection", balance == null ? 0 : balance.getInInspection());
+        return stock;
+    }
+
+    /**
      * The discount of the promotion, as an amount off the unit price.
      *
      * @param promotion the promotion, may be {@code null}

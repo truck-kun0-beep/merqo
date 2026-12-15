@@ -193,6 +193,48 @@ async function handleMockRequest(url: URL, init?: RequestInit): Promise<Response
     return jsonResponse(toLookupResponse(match, barcode, locationId))
   }
 
+  // 1b. GET /catalog/variants?q=...&activeOnly=true&scope=POS&locationId=...&size=20
+  if (method === 'GET' && path === '/catalog/variants') {
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const locationId = url.searchParams.get('locationId') ?? 'loc-1'
+    const page = Number(url.searchParams.get('page') ?? '0') || 0
+    const size = Math.min(Number(url.searchParams.get('size') ?? '20') || 20, 100)
+    const matched = store.variants
+      .filter((v) => {
+        if (!q) return true
+        return (
+          v.productName.toLowerCase().includes(q) ||
+          v.sku.toLowerCase().includes(q) ||
+          v.barcodes.some((b) => b.toLowerCase().includes(q))
+        )
+      })
+      .map((v) => {
+        const lookup = toLookupResponse(v, v.barcodes[0] ?? '', locationId)
+        return {
+          ...lookup.variant,
+          primaryBarcode: v.barcodes[0] ?? null,
+          listPrice: lookup.listPrice,
+          promotion: lookup.promotion,
+          promotionDiscount: lookup.promotionDiscount,
+          netUnitPrice: lookup.netUnitPrice,
+          taxRatePercent: lookup.taxRatePercent,
+          taxInclusive: lookup.taxInclusive,
+          stock: lookup.stock,
+          availableQuantity: lookup.stock?.available ?? 0,
+        }
+      })
+    const from = Math.min(page * size, matched.length)
+    const to = Math.min(from + size, matched.length)
+    return jsonResponse({
+      items: matched.slice(from, to),
+      page,
+      size,
+      totalItems: matched.length,
+      totalPages: matched.length === 0 ? 0 : Math.ceil(matched.length / size),
+      hasNext: to < matched.length,
+    })
+  }
+
   // 2. GET /pos/sessions/current
   if (method === 'GET' && path === '/pos/sessions/current') {
     const locationId = url.searchParams.get('locationId') ?? ''
@@ -945,6 +987,7 @@ export function installPosMocks(): () => void {
 
     if (
       parsed.pathname === '/api/v1/catalog/lookup' ||
+      parsed.pathname === '/api/v1/catalog/variants' ||
       parsed.pathname === '/api/v1/auth/approval-pin' ||
       parsed.pathname.startsWith('/api/v1/pos/') ||
       parsed.pathname === '/api/v1/pos' ||

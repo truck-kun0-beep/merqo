@@ -27,6 +27,7 @@ import type {
   ReturnReason,
   SaleDetail,
   SaleReturnRecord,
+  VariantSummary,
 } from '../api/models'
 import { ApiError } from '../api/types'
 import { formatMinorUnits, parseMinorUnits } from '../lib/money'
@@ -34,6 +35,7 @@ import { calculateCartTotals, validatePayment, type PosCartLine } from '../lib/p
 import { filterLocationsByPermission, hasLocationPermission } from '../lib/scopes'
 import { useSession } from '../session/sessionContext'
 import { ScanInput } from '../components/ScanInput'
+import { PosProductSearch } from '../components/PosProductSearch'
 import { HelpHint } from '../components/help/HelpHint'
 import { Receipt } from '../components/Receipt'
 import {
@@ -114,6 +116,7 @@ export default function PosPage() {
   } | null>(null)
 
   const scanContainerRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const lastSaleAttemptRef = useRef<{ signature: string; key: string } | null>(null)
 
   const anyDialogOpen =
@@ -198,6 +201,35 @@ export default function PosPage() {
         ]
       })
     }
+  }
+
+  function focusScanInput() {
+    window.setTimeout(() => {
+      scanContainerRef.current?.querySelector('input')?.focus()
+    }, 0)
+  }
+
+  function handleSelectSearchVariant(v: VariantSummary) {
+    const netPrice = v.netUnitPrice ?? v.sellingPrice
+    const listPrice = v.listPrice ?? v.sellingPrice
+    addScannedItem({
+      variant: { ...v, productName: v.productName ?? v.sku },
+      barcodes: [],
+      promotion: v.promotion ?? null,
+      listPrice,
+      promotionDiscount: v.promotionDiscount ?? '0.00',
+      manualDiscount: '0.00',
+      netUnitPrice: netPrice,
+      quantity: 1,
+      subtotal: netPrice,
+      taxRatePercent: v.taxRatePercent ?? '0',
+      taxInclusive: v.taxInclusive ?? false,
+      tax: '0.00',
+      total: netPrice,
+      belowCost: v.belowCost ?? false,
+      ...(v.cost != null ? { cost: v.cost } : {}),
+      stock: v.stock ?? null,
+    })
   }
 
   function updateLineQty(variantId: string, nextQty: number) {
@@ -339,13 +371,19 @@ export default function PosPage() {
     },
   })
 
-  // Keyboard shortcuts: F2 focus scan, F4 pay, Ctrl+Backspace clear cart
+  // Keyboard shortcuts: F2 focus scan, F3/Ctrl+K search, F4 pay, Ctrl+Backspace clear cart
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'F2') {
         event.preventDefault()
         const input = scanContainerRef.current?.querySelector('input')
         input?.focus()
+      } else if (
+        event.key === 'F3' ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')
+      ) {
+        event.preventDefault()
+        searchInputRef.current?.focus()
       } else if (event.key === 'F4') {
         event.preventDefault()
         if (!anyDialogOpen && cart.length > 0 && cashSession) {
@@ -477,6 +515,12 @@ export default function PosPage() {
         </span>
         <span>
           <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px]">
+            F3 / Ctrl+K
+          </kbd>{' '}
+          Search products
+        </span>
+        <span>
+          <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px]">
             F4
           </kbd>{' '}
           Pay
@@ -498,20 +542,27 @@ export default function PosPage() {
       {/* Main POS Workspace */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
-          <div
-            ref={scanContainerRef}
-            className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-          >
-            <ScanInput<LookupResult>
-              label="Scan or enter barcode"
-              placeholder="Scan item barcode and press Enter..."
-              submitLabel="Add"
-              scope="POS"
-              locationId={locationId}
-              restoreFocusWhen={!anyDialogOpen}
-              onScan={(code) => posLookupBarcode(code, locationId)}
-              onSuccess={addScannedItem}
-            />
+          <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:grid-cols-2">
+            <div ref={scanContainerRef} className="min-w-0">
+              <ScanInput<LookupResult>
+                label="Scan or enter barcode"
+                placeholder="Scan item barcode and press Enter..."
+                submitLabel="Add"
+                scope="POS"
+                locationId={locationId}
+                restoreFocusWhen={!anyDialogOpen}
+                onScan={(code) => posLookupBarcode(code, locationId)}
+                onSuccess={addScannedItem}
+              />
+            </div>
+            <div className="min-w-0">
+              <PosProductSearch
+                locationId={locationId}
+                inputRef={searchInputRef}
+                onSelect={handleSelectSearchVariant}
+                onFocusScan={focusScanInput}
+              />
+            </div>
           </div>
 
           {belowCostWarnings.length > 0 ? (

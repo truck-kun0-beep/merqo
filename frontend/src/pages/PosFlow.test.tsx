@@ -304,4 +304,79 @@ describe('POS & Sales History flows', () => {
       within(drawer).queryByRole('button', { name: 'Reprint (DUPLICATE)' }),
     ).not.toBeInTheDocument()
   })
+
+  it('supports POS search by name, SKU, and partial barcode without stealing scan focus', async () => {
+    uninstallMocks = setupMockFetch(fullCashier)
+
+    render(
+      <QueryClientProvider client={createClient()}>
+        <SessionProvider>
+          <MemoryRouter>
+            <PosPage />
+          </MemoryRouter>
+        </SessionProvider>
+      </QueryClientProvider>,
+    )
+
+    const scanInput = await screen.findByLabelText('Scan or enter barcode')
+    const searchInput = screen.getByLabelText('Search products by name, SKU, or barcode')
+
+    // Never steals initial focus from scan input
+    expect(scanInput).toHaveFocus()
+    expect(within(screen.getByLabelText('Keyboard shortcuts')).getByText(/F3/)).toBeInTheDocument()
+
+    // Ctrl+K and F3 focus the search box
+    await userEvent.keyboard('{Control>}k{/Control}')
+    expect(searchInput).toHaveFocus()
+
+    await userEvent.keyboard('{F2}')
+    expect(scanInput).toHaveFocus()
+
+    await userEvent.keyboard('{F3}')
+    expect(searchInput).toHaveFocus()
+
+    // Search by product name -> shows promo price + stock, adds on Enter, returns focus to scan input
+    await userEvent.type(searchInput, 'Cotton Crew')
+    const list = await screen.findByRole('listbox', { name: 'Product search results' })
+    const options = await within(list).findAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    expect(options.length).toBeLessThanOrEqual(20)
+    expect(options[0]).toHaveTextContent('Cotton Crew T-Shirt')
+    expect(options[0]).toHaveTextContent('TEE01-BLA-M')
+    expect(options[0]).toHaveTextContent('675.00')
+
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}{Enter}')
+    expect(await screen.findByText('Cart (1 items)')).toBeInTheDocument()
+    expect(scanInput).toHaveFocus()
+
+    // Search by SKU and click to add
+    await userEvent.click(searchInput)
+    await userEvent.type(searchInput, 'POL02-NAV-M')
+    const skuList = await screen.findByRole('listbox', { name: 'Product search results' })
+    const skuOptions = await within(skuList).findAllByRole('option')
+    await userEvent.click(skuOptions[0])
+    expect(await screen.findByText('Cart (2 items)')).toBeInTheDocument()
+    expect(scanInput).toHaveFocus()
+
+    // Search by partial barcode -> Esc closes
+    await userEvent.click(searchInput)
+    await userEvent.type(searchInput, '200000000000')
+    const bcList = await screen.findByRole('listbox', { name: 'Product search results' })
+    await within(bcList).findAllByRole('option')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox', { name: 'Product search results' })).not.toBeInTheDocument()
+
+    // Out-of-stock variant is shown disabled and cannot be added
+    await userEvent.clear(searchInput)
+    await userEvent.type(searchInput, 'BLT10-BLA-34')
+    const oosList = await screen.findByRole('listbox', { name: 'Product search results' })
+    const oosBtn = await within(oosList).findByRole('option')
+    expect(oosBtn).toBeDisabled()
+    expect(oosBtn).toHaveTextContent(/Out of stock/i)
+
+    // Existing barcode scan still works unchanged
+    await userEvent.click(scanInput)
+    await userEvent.type(scanInput, '2000000000001{Enter}')
+    expect(await screen.findByText('Cart (3 items)')).toBeInTheDocument()
+  })
 })

@@ -15,6 +15,7 @@ import type {
   SaleDetail,
   SaleReturnRecord,
   SaleSummary,
+  VariantSummary,
 } from './models'
 
 /**
@@ -107,6 +108,25 @@ export interface ResolveInspectionRequest {
 export function posLookupBarcode(barcode: string, locationId: string): Promise<LookupResult> {
   return apiRequest<LookupResult>(
     `/catalog/lookup${toQueryString({ barcode, scope: 'POS', locationId })}`,
+  )
+}
+
+/**
+ * Searches active sellable variants by name, SKU, or partial barcode scoped to POS and a branch.
+ */
+export function searchPosVariants(
+  q: string,
+  locationId: string,
+): Promise<PageResponse<VariantSummary>> {
+  return apiRequest<PageResponse<VariantSummary>>(
+    `/catalog/variants${toQueryString({
+      q: q.trim(),
+      activeOnly: true,
+      scope: 'POS',
+      locationId,
+      page: 0,
+      size: 20,
+    })}`,
   )
 }
 

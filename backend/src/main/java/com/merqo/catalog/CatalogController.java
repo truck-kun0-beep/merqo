@@ -435,6 +435,8 @@ public class CatalogController {
     public PageResponse<Map<String, Object>> listVariants(
             @RequestParam(required = false) String q,
             @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(required = false) Scope scope,
+            @RequestParam(required = false) UUID locationId,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         AccessContext context = currentUserService.requireAccessContext();
@@ -443,6 +445,11 @@ public class CatalogController {
                 catalogService.searchVariants(q, activeOnly, request.toSpring());
         List<Map<String, Object>> items =
                 catalogService.toVariantSummaries(result.getContent(), maySeeCost(context));
+        if (scope != null || locationId != null) {
+            Scope effectiveScope = scope == null ? Scope.POS : scope;
+            pricingService.enrichVariantSearchItems(
+                    context, result.getContent(), items, effectiveScope, locationId);
+        }
         return PageResponse.of(
                 new PageImpl<>(items, result.getPageable(), result.getTotalElements()));
     }

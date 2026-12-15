@@ -353,6 +353,16 @@ export interface VariantSummary {
   belowCost?: boolean
   /** The sentence that explains the below-cost warning, when there is one. */
   belowCostWarning?: string
+  /** POS-scoped search enrichment fields (present when `scope=POS` & `locationId` passed). */
+  listPrice?: string
+  promotion?: AppliedPromotion | null
+  promotionDiscount?: string
+  netUnitPrice?: string
+  taxRatePercent?: string
+  taxInclusive?: boolean
+  cost?: string | null
+  stock?: LookupStock | null
+  availableQuantity?: number
 }
 
 /**

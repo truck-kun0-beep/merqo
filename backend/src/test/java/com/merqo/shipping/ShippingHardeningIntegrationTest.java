@@ -146,8 +146,8 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
             jdbcTemplate.update(
                     """
                     INSERT INTO shipment_events
-                      (id, shipment_id, status, raw_status, source, actor_id, occurred_at, recorded_at, needs_review)
-                    VALUES (?, ?, 'IN_TRANSIT', 'In Transit', 'COURIER_POLL', ?, ?, ?, false)
+                      (id, business_id, shipment_id, status, raw_status, source, actor_id, occurred_at, recorded_at, needs_review)
+                    VALUES (?, current_setting('app.business_id')::uuid, ?, 'IN_TRANSIT', 'In Transit', 'COURIER_POLL', ?, ?, ?, false)
                     """,
                     staleEventId,
                     staleParcel.shipmentId(),
@@ -172,9 +172,9 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
             jdbcTemplate.update(
                     """
                     INSERT INTO shipments
-                      (id, shipment_number, order_id, courier, source, consignment_id, merchant_ref,
+                      (id, business_id, shipment_number, order_id, courier, source, consignment_id, merchant_ref,
                        recipient_name, recipient_phone, recipient_address, cod_amount, weight_kg, booked_by, booked_at)
-                    VALUES (?, ?, ?, 'PATHAO', 'API', ?, ?, 'Stale User', ?, ?, 550.00, 0.50, ?, ?)
+                    VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'PATHAO', 'API', ?, ?, 'Stale User', ?, ?, 550.00, 0.50, ?, ?)
                     """,
                     dedicatedStaleShipId,
                     staleNumber,
@@ -188,8 +188,8 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
             jdbcTemplate.update(
                     """
                     INSERT INTO shipment_events
-                      (id, shipment_id, status, raw_status, source, actor_id, occurred_at, recorded_at, needs_review)
-                    VALUES (?, ?, 'IN_TRANSIT', 'In Transit', 'COURIER_POLL', ?, ?, ?, false)
+                      (id, business_id, shipment_id, status, raw_status, source, actor_id, occurred_at, recorded_at, needs_review)
+                    VALUES (?, current_setting('app.business_id')::uuid, ?, 'IN_TRANSIT', 'In Transit', 'COURIER_POLL', ?, ?, ?, false)
                     """,
                     UUID.randomUUID(),
                     dedicatedStaleShipId,
@@ -954,7 +954,8 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                         passwordEncoder.encode(rawPassword),
                         AccountType.STAFF,
                         now);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), user.getCreatedAt());
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),

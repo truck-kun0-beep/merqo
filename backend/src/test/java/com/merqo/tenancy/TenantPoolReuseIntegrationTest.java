@@ -27,6 +27,7 @@ import com.zaxxer.hikari.HikariDataSource;
         properties = {"spring.datasource.hikari.maximum-pool-size=1", "merqo.demo-mode=false"})
 @ActiveProfiles("test")
 @DirtiesContext(classMode = ClassMode.AFTER_CLASS)
+@WithoutDefaultTenant
 class TenantPoolReuseIntegrationTest {
 
     @Autowired private DataSource dataSource;

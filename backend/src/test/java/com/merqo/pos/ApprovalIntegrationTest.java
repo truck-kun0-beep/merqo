@@ -64,6 +64,7 @@ class ApprovalIntegrationTest {
     @Autowired private ApprovalTokenRepository tokenRepository;
     @Autowired private LocationRepository locationRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private PermissionTemplateRepository templateRepository;
     @Autowired private UserTemplateAssignmentRepository userTemplateRepository;
@@ -316,7 +317,8 @@ class ApprovalIntegrationTest {
                         passwordEncoder.encode(rawPassword),
                         accountType,
                         now);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), now);
 
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(

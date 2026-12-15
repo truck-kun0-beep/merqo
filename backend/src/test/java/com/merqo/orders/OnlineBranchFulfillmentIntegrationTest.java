@@ -73,6 +73,10 @@ class OnlineBranchFulfillmentIntegrationTest extends PosIntegrationSupport {
     @Autowired private StockMovementRepository stockMovementRepository;
     @Autowired private InventoryPolicyRepository policyRepository;
     @Autowired private IntegrationClientRepository clientRepository;
+
+    @Autowired
+    private com.merqo.tenancy.IntegrationKeyDirectoryService integrationKeyDirectoryService;
+
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private SecretCipher secretCipher;
 
@@ -876,7 +880,8 @@ class OnlineBranchFulfillmentIntegrationTest extends PosIntegrationSupport {
                         passwordEncoder.encode(rawPassword),
                         accountType,
                         now);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), now);
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),
@@ -918,16 +923,20 @@ class OnlineBranchFulfillmentIntegrationTest extends PosIntegrationSupport {
 
     private IntegrationClient createIntegrationClient(String name, String secret) {
         AppUser owner = demoOwner();
-        return clientRepository.saveAndFlush(
-                new IntegrationClient(
-                        UUID.randomUUID(),
-                        name,
-                        "mk_test_" + shortId(),
-                        secretCipher.encrypt(secret),
-                        true,
-                        owner.getId(),
-                        Instant.now(),
-                        null));
+        IntegrationClient saved =
+                clientRepository.saveAndFlush(
+                        new IntegrationClient(
+                                UUID.randomUUID(),
+                                name,
+                                "mk_test_" + shortId(),
+                                secretCipher.encrypt(secret),
+                                true,
+                                owner.getId(),
+                                Instant.now(),
+                                null));
+        integrationKeyDirectoryService.register(
+                saved.getKeyId(), saved.getId(), owner.getBusinessId(), Instant.now());
+        return saved;
     }
 
     private MockHttpServletRequestBuilder signedGet(

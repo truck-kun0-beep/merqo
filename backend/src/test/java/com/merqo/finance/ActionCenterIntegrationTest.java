@@ -87,6 +87,7 @@ class ActionCenterIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private VariantCostHistoryRepository variantCostRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private UserPermissionOverrideRepository overrideRepository;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -119,8 +120,8 @@ class ActionCenterIntegrationTest {
                 createVariant("AC-LOW-" + uniq, new BigDecimal("200.00"), new BigDecimal("150.00"));
         jdbc.update(
                 """
-                INSERT INTO inventory_balances (id, location_id, variant_id, on_hand, in_inspection)
-                VALUES (?, ?, ?, 2, 0)
+                INSERT INTO inventory_balances (id, business_id, location_id, variant_id, on_hand, in_inspection)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 2, 0)
                 """,
                 UUID.randomUUID(),
                 dm.getId(),
@@ -130,17 +131,17 @@ class ActionCenterIntegrationTest {
                 createVariant("AC-DEAD-" + uniq, new BigDecimal("80.00"), new BigDecimal("200.00"));
         jdbc.update(
                 """
-                INSERT INTO inventory_balances (id, location_id, variant_id, on_hand, in_inspection)
-                VALUES (?, ?, ?, 12, 0)
+                INSERT INTO inventory_balances (id, business_id, location_id, variant_id, on_hand, in_inspection)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 12, 0)
                 """,
                 UUID.randomUUID(),
                 dm.getId(),
                 deadVar);
         jdbc.update(
                 """
-                INSERT INTO stock_movements (id, location_id, variant_id, movement_type,
+                INSERT INTO stock_movements (id, business_id, location_id, variant_id, movement_type,
                     quantity_delta, on_hand_after, unit_cost, created_by, created_at)
-                VALUES (?, ?, ?, 'OPENING_BALANCE', 12, 12, 80.00, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'OPENING_BALANCE', 12, 12, 80.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 dm.getId(),
@@ -188,9 +189,9 @@ class ActionCenterIntegrationTest {
                 curPeriodTs);
         jdbc.update(
                 """
-                INSERT INTO stock_movements (id, location_id, variant_id, movement_type,
+                INSERT INTO stock_movements (id, business_id, location_id, variant_id, movement_type,
                     quantity_delta, on_hand_after, unit_cost, created_by, created_at)
-                VALUES (?, ?, ?, 'ADJUSTMENT_OUT', -5, 0, 100.00, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'ADJUSTMENT_OUT', -5, 0, 100.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 ut.getId(),
@@ -202,17 +203,17 @@ class ActionCenterIntegrationTest {
         UUID supId = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO suppliers (id, name, payment_terms_days, created_by)
-                VALUES (?, ?, 15, ?)
+                INSERT INTO suppliers (id, business_id, name, payment_terms_days, created_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 15, ?)
                 """,
                 supId,
                 "AC Supplier " + uniq,
                 owner.getId());
         jdbc.update(
                 """
-                INSERT INTO supplier_ledger_entries (id, entry_number, supplier_id, entry_type,
+                INSERT INTO supplier_ledger_entries (id, business_id, entry_number, supplier_id, entry_type,
                     amount, entry_date, created_by)
-                VALUES (?, ?, ?, 'PURCHASE', 5000.00, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'PURCHASE', 5000.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 "SLE-AC-" + uniq,
@@ -289,10 +290,10 @@ class ActionCenterIntegrationTest {
         UUID ordCod = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO orders (id, order_number, channel, status, location_id, customer_name,
+                INSERT INTO orders (id, business_id, order_number, channel, status, location_id, customer_name,
                     phone_raw, phone_normalized, address, subtotal, discount_total, shipping_fee,
                     total, payment_mode, advance_amount, cod_amount, created_by, created_at)
-                VALUES (?, ?, 'ONLINE', 'DELIVERED', ?, 'Cust', '+8801811111111', '+8801811111111',
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'ONLINE', 'DELIVERED', ?, 'Cust', '+8801811111111', '+8801811111111',
                     'Dhaka', 800, 0, 60, 860, 'ADVANCE_COD', 300, 560, ?, ?)
                 """,
                 ordCod,
@@ -302,8 +303,8 @@ class ActionCenterIntegrationTest {
                 Timestamp.from(now.minus(12, ChronoUnit.DAYS)));
         jdbc.update(
                 """
-                INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by)
-                VALUES (?, ?, 'PATHAO', 560.00, ?, ?)
+                INSERT INTO cod_collections (id, business_id, order_id, courier, amount, collected_on, recorded_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'PATHAO', 560.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 ordCod,
@@ -312,8 +313,8 @@ class ActionCenterIntegrationTest {
         UUID verPayId = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO order_payments (id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
-                VALUES (?, ?, ?, 'BKASH', 300.00, 'STAFF_ENTERED', ?, ?)
+                INSERT INTO order_payments (id, business_id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'BKASH', 300.00, 'STAFF_ENTERED', ?, ?)
                 """,
                 verPayId,
                 "PAY-VER-" + uniq,
@@ -322,8 +323,8 @@ class ActionCenterIntegrationTest {
                 Timestamp.from(now.minus(12, ChronoUnit.DAYS)));
         jdbc.update(
                 """
-                INSERT INTO payment_decisions (id, payment_id, decision, decided_by, decider_kind, decided_at)
-                VALUES (?, ?, 'VERIFIED', ?, 'OWNER', ?)
+                INSERT INTO payment_decisions (id, business_id, payment_id, decision, decided_by, decider_kind, decided_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'VERIFIED', ?, 'OWNER', ?)
                 """,
                 UUID.randomUUID(),
                 verPayId,
@@ -331,8 +332,8 @@ class ActionCenterIntegrationTest {
                 Timestamp.from(now.minus(11, ChronoUnit.DAYS)));
         jdbc.update(
                 """
-                INSERT INTO refund_requests (id, refund_number, order_id, amount, reason, requested_by, requested_at)
-                VALUES (?, ?, ?, 200.00, 'CUSTOMER_REQUEST', ?, ?)
+                INSERT INTO refund_requests (id, business_id, refund_number, order_id, amount, reason, requested_by, requested_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 200.00, 'CUSTOMER_REQUEST', ?, ?)
                 """,
                 UUID.randomUUID(),
                 "RFD-AC-" + uniq,
@@ -351,8 +352,8 @@ class ActionCenterIntegrationTest {
                         now.minus(40, ChronoUnit.HOURS));
         jdbc.update(
                 """
-                INSERT INTO order_payments (id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
-                VALUES (?, ?, ?, 'BKASH', 300.00, 'WEBSITE_CLAIM', ?, ?)
+                INSERT INTO order_payments (id, business_id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'BKASH', 300.00, 'WEBSITE_CLAIM', ?, ?)
                 """,
                 UUID.randomUUID(),
                 "PAY-AC-" + uniq,
@@ -372,9 +373,9 @@ class ActionCenterIntegrationTest {
         UUID shpUt = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO shipments (id, shipment_number, order_id, courier, source, consignment_id,
+                INSERT INTO shipments (id, business_id, shipment_number, order_id, courier, source, consignment_id,
                     recipient_name, recipient_phone, recipient_address, cod_amount, booked_by, booked_at)
-                VALUES (?, ?, ?, 'PATHAO', 'API', ?, 'Cust', '01911111111', 'Uttara', 500, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'PATHAO', 'API', ?, 'Cust', '01911111111', 'Uttara', 500, ?, ?)
                 """,
                 shpUt,
                 "SHP-UT-" + uniq,
@@ -384,8 +385,8 @@ class ActionCenterIntegrationTest {
                 Timestamp.from(now.minus(8, ChronoUnit.DAYS)));
         jdbc.update(
                 """
-                INSERT INTO shipment_events (id, shipment_id, status, raw_status, source, occurred_at)
-                VALUES (?, ?, 'DELIVERY_FAILED', 'delivery failed', 'COURIER_POLL', ?)
+                INSERT INTO shipment_events (id, business_id, shipment_id, status, raw_status, source, occurred_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'DELIVERY_FAILED', 'delivery failed', 'COURIER_POLL', ?)
                 """,
                 UUID.randomUUID(),
                 shpUt,
@@ -394,8 +395,8 @@ class ActionCenterIntegrationTest {
         // UNUSUAL_ADJUSTMENT at DM
         jdbc.update(
                 """
-                INSERT INTO stock_adjustments (id, number, location_id, reason, is_flagged, total_value_at_cost, created_by, created_at)
-                VALUES (?, ?, ?, 'DAMAGED', TRUE, 7500.00, ?, ?)
+                INSERT INTO stock_adjustments (id, business_id, number, location_id, reason, is_flagged, total_value_at_cost, created_by, created_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'DAMAGED', TRUE, 7500.00, ?, ?)
                 """,
                 UUID.randomUUID(),
                 "ADJ-AC-" + uniq,
@@ -540,7 +541,8 @@ class ActionCenterIntegrationTest {
                         Instant.now());
         u.setCreatedBy(ownerId);
         u.setMustChangePassword(false);
-        userRepository.save(u);
+        u = userRepository.save(u);
+        loginDirectoryService.register(u, u.getBusinessId(), Instant.now());
         assignmentRepository.save(
                 new LocationAssignment(
                         UUID.randomUUID(),
@@ -604,8 +606,8 @@ class ActionCenterIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO cash_sessions (id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
-                VALUES (?, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
+                INSERT INTO cash_sessions (id, business_id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
                 """,
                 id,
                 num,
@@ -628,10 +630,10 @@ class ActionCenterIntegrationTest {
         BigDecimal total = unitNetPrice.multiply(BigDecimal.valueOf(qty));
         jdbc.update(
                 """
-                INSERT INTO sales (id, receipt_number, location_id, cash_session_id, cashier_id,
+                INSERT INTO sales (id, business_id, receipt_number, location_id, cash_session_id, cashier_id,
                     subtotal, promotion_discount, manual_discount, tax_total, total,
                     payment_method, idempotency_key, request_hash, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 'CASH', ?, 'h', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, 0, 0, 0, ?, 'CASH', ?, 'h', ?)
                 """,
                 saleId,
                 "RCP-AC-" + saleId.toString().substring(0, 6),
@@ -644,10 +646,10 @@ class ActionCenterIntegrationTest {
                 Timestamp.from(createdAt));
         jdbc.update(
                 """
-                INSERT INTO sale_lines (id, sale_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO sale_lines (id, business_id, sale_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, list_price, promotion_discount, manual_discount,
                     tax_amount, net_unit_price, line_subtotal, line_total, unit_cost_snapshot)
-                VALUES (?, ?, 0, ?, 'Prod', 'SKU', ?, ?, 0, 0, 0, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 0, ?, 'Prod', 'SKU', ?, ?, 0, 0, 0, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 saleId,
@@ -670,9 +672,9 @@ class ActionCenterIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO purchase_orders (id, po_number, supplier_id, destination_location_id,
+                INSERT INTO purchase_orders (id, business_id, po_number, supplier_id, destination_location_id,
                     status, created_by, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, ?)
                 """,
                 id,
                 num,
@@ -688,9 +690,9 @@ class ActionCenterIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO purchase_order_lines (id, purchase_order_id, variant_id,
+                INSERT INTO purchase_order_lines (id, business_id, purchase_order_id, variant_id,
                     product_name_snapshot, sku_snapshot, quantity_ordered, unit_cost)
-                VALUES (?, ?, ?, 'Prod', 'SKU', ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'Prod', 'SKU', ?, ?)
                 """,
                 id,
                 poId,
@@ -711,9 +713,9 @@ class ActionCenterIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO goods_receipts (id, receipt_number, purchase_order_id, supplier_id,
+                INSERT INTO goods_receipts (id, business_id, receipt_number, purchase_order_id, supplier_id,
                     location_id, received_by, received_at, idempotency_key, request_hash, total_value)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'h', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, ?, ?, 'h', ?)
                 """,
                 id,
                 num,
@@ -731,9 +733,9 @@ class ActionCenterIntegrationTest {
             UUID grId, UUID poLineId, UUID variantId, String sku, int qty, BigDecimal unitCost) {
         jdbc.update(
                 """
-                INSERT INTO goods_receipt_lines (id, goods_receipt_id, purchase_order_line_id,
+                INSERT INTO goods_receipt_lines (id, business_id, goods_receipt_id, purchase_order_line_id,
                     variant_id, product_name_snapshot, sku_snapshot, quantity, unit_cost, po_unit_cost)
-                VALUES (?, ?, ?, ?, 'Prod', ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 'Prod', ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 grId,
@@ -755,10 +757,10 @@ class ActionCenterIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO orders (id, order_number, channel, status, location_id, customer_name,
+                INSERT INTO orders (id, business_id, order_number, channel, status, location_id, customer_name,
                     phone_raw, phone_normalized, address, subtotal, discount_total, shipping_fee,
                     total, payment_mode, advance_amount, cod_amount, created_by, created_at)
-                VALUES (?, ?, 'ONLINE', ?, ?, 'Cust', ?, ?, 'Dhaka', 500, 0, 60, 560, 'COD', 0, 560, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'ONLINE', ?, ?, 'Cust', ?, ?, 'Dhaka', 500, 0, 60, 560, 'COD', 0, 560, ?, ?)
                 """,
                 id,
                 num,

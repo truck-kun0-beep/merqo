@@ -78,6 +78,7 @@ class DemoModeOffIntegrationTest {
     @Autowired private ApplicationContext applicationContext;
 
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
 
     @Autowired private LoginAttemptRepository attemptRepository;
 
@@ -219,6 +220,8 @@ class DemoModeOffIntegrationTest {
                         Instant.now());
         account.setDemo(true);
         account.setDemoKey(username);
-        return userRepository.save(account);
+        AppUser saved = userRepository.save(account);
+        loginDirectoryService.register(saved, saved.getBusinessId(), Instant.now());
+        return saved;
     }
 }

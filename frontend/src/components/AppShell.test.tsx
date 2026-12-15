@@ -403,4 +403,28 @@ describe('AppShell', () => {
     })
     expect(screen.getByRole('link', { name: 'Merqo — Home' })).toBeInTheDocument()
   })
+
+  it('displays business.name in header when business object is provided by /auth/me', async () => {
+    renderShell({
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
+      '/auth/me': {
+        body: {
+          ...staffUser,
+          businessName: undefined,
+          business: {
+            id: 'biz-1',
+            name: 'Atlas Apparel',
+            slug: 'atlas-apparel',
+            planCode: 'TRIAL',
+            status: 'ACTIVE',
+          },
+        },
+      },
+      '/health': { body: { status: 'UP', database: { status: 'UP' } } },
+    })
+
+    expect(
+      await screen.findByRole('link', { name: 'Atlas Apparel — Home' }),
+    ).toHaveTextContent('Atlas Apparel')
+  })
 })

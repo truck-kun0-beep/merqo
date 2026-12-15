@@ -20,6 +20,13 @@ import com.merqo.access.AccountType;
 import com.merqo.audit.AuditAction;
 import com.merqo.audit.AuditEvent;
 import com.merqo.audit.AuditService;
+import com.merqo.settings.SettingKey;
+import com.merqo.settings.SettingService;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.LoginDirectoryService;
+import com.merqo.tenancy.TenantContext;
+import com.merqo.tenancy.TenantProvisioningService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 import com.merqo.user.PasswordPolicy;
@@ -72,6 +79,10 @@ public class OwnerBootstrapService {
     private static final Logger log = LoggerFactory.getLogger(OwnerBootstrapService.class);
 
     private final AppUserRepository userRepository;
+    private final BusinessRepository businessRepository;
+    private final TenantProvisioningService tenantProvisioningService;
+    private final LoginDirectoryService loginDirectoryService;
+    private final SettingService settingService;
     private final AuditService auditService;
     private final PasswordPolicy passwordPolicy;
     private final PasswordEncoder passwordEncoder;
@@ -79,6 +90,7 @@ public class OwnerBootstrapService {
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate readTransaction;
 
+    private final String initialBusinessName;
     private final String initialOwnerUsername;
     private final String initialOwnerEmail;
     private final String initialOwnerPassword;
@@ -88,11 +100,16 @@ public class OwnerBootstrapService {
      * Creates the service.
      *
      * @param userRepository the accounts
+     * @param businessRepository the tenant businesses
+     * @param tenantProvisioningService tenant provisioning service
+     * @param loginDirectoryService platform identifier lookup directory
+     * @param settingService tenant settings service
      * @param auditService the audit log
      * @param passwordPolicy the password rules
      * @param passwordEncoder the BCrypt encoder
      * @param clock the clock
      * @param transactionManager the transaction manager
+     * @param initialBusinessName the display name of the initial business
      * @param initialOwnerUsername the username of the first owner
      * @param initialOwnerEmail the email of the first owner, may be empty
      * @param initialOwnerPassword the password of the first owner, may be empty
@@ -100,17 +117,26 @@ public class OwnerBootstrapService {
      */
     public OwnerBootstrapService(
             AppUserRepository userRepository,
+            BusinessRepository businessRepository,
+            TenantProvisioningService tenantProvisioningService,
+            LoginDirectoryService loginDirectoryService,
+            SettingService settingService,
             AuditService auditService,
             PasswordPolicy passwordPolicy,
             PasswordEncoder passwordEncoder,
             Clock clock,
             PlatformTransactionManager transactionManager,
+            @Value("${merqo.initial-business-name:My Business}") String initialBusinessName,
             @Value("${merqo.initial-owner-username:owner}") String initialOwnerUsername,
             @Value("${merqo.initial-owner-email:}") String initialOwnerEmail,
             @Value("${merqo.initial-owner-password:}") String initialOwnerPassword,
             @Value("${merqo.reset-owner-password-on-start:false}")
                     boolean resetOwnerPasswordOnStart) {
         this.userRepository = userRepository;
+        this.businessRepository = businessRepository;
+        this.tenantProvisioningService = tenantProvisioningService;
+        this.loginDirectoryService = loginDirectoryService;
+        this.settingService = settingService;
         this.auditService = auditService;
         this.passwordPolicy = passwordPolicy;
         this.passwordEncoder = passwordEncoder;
@@ -120,6 +146,7 @@ public class OwnerBootstrapService {
         // The recovery lookup after a lost race must not join the broken transaction of the failed
         // insert, so it always runs in a transaction of its own.
         this.readTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.initialBusinessName = initialBusinessName;
         this.initialOwnerUsername = initialOwnerUsername;
         this.initialOwnerEmail = initialOwnerEmail;
         this.initialOwnerPassword = initialOwnerPassword;
@@ -162,7 +189,25 @@ public class OwnerBootstrapService {
             return null;
         }
 
-        return createOwnerIfAbsent(username, initialOwnerPassword);
+        String resolvedBusinessName = resolveInitialBusinessName();
+        if (businessRepository.count() == 0) {
+            return tenantProvisioningService
+                    .createBusinessWithOwner(
+                            resolvedBusinessName,
+                            null,
+                            username,
+                            blankToNull(initialOwnerEmail),
+                            initialOwnerPassword,
+                            "TRIAL",
+                            false,
+                            true)
+                    .owner();
+        }
+
+        UUID targetBusinessId = TenantProvisioningService.DEFAULT_BUSINESS_ID;
+        applyInitialBusinessNameIfEmpty(targetBusinessId, resolvedBusinessName);
+        return TenantContext.callWith(
+                targetBusinessId, () -> createOwnerIfAbsent(username, initialOwnerPassword));
     }
 
     /**
@@ -193,31 +238,42 @@ public class OwnerBootstrapService {
             return null;
         }
 
-        try {
-            return writeOwner(username, rawPassword);
-        } catch (DataIntegrityViolationException exception) {
-            // Two instances may have started at the same moment. The unique index is the guard and
-            // one of them loses, which is the correct outcome. The lookup runs in a new
-            // transaction, because the transaction of the failed insert is already aborted.
-            AppUser winner = findOwner();
-            if (winner != null) {
-                log.info(
-                        "Another instance created the owner first. This instance continues without"
-                                + " changing anything.");
-                return winner;
-            }
-            throw exception;
-        }
+        UUID targetBusinessId =
+                TenantContext.get() != null
+                        ? TenantContext.get()
+                        : TenantProvisioningService.DEFAULT_BUSINESS_ID;
+
+        return TenantContext.callWith(
+                targetBusinessId,
+                () -> {
+                    try {
+                        return writeOwner(targetBusinessId, username, rawPassword);
+                    } catch (DataIntegrityViolationException exception) {
+                        // Two instances may have started at the same moment. The unique index is
+                        // the guard and one of them loses, which is the correct outcome. The
+                        // lookup runs in a new transaction, because the transaction of the failed
+                        // insert is already aborted.
+                        AppUser winner = findOwner();
+                        if (winner != null) {
+                            log.info(
+                                    "Another instance created the owner first. This instance continues without"
+                                            + " changing anything.");
+                            return winner;
+                        }
+                        throw exception;
+                    }
+                });
     }
 
     /**
-     * Writes the owner account and its audit row in one transaction.
+     * Writes the owner account, directory entry and its audit row in one transaction.
      *
+     * @param businessId the tenant id
      * @param username the username of the owner
      * @param rawPassword the password of the owner
      * @return the new owner
      */
-    private AppUser writeOwner(String username, String rawPassword) {
+    private AppUser writeOwner(UUID businessId, String username, String rawPassword) {
         return writeTransaction.execute(
                 status -> {
                     Instant now = Instant.now(clock);
@@ -231,7 +287,8 @@ public class OwnerBootstrapService {
                                     AccountType.OWNER,
                                     now);
                     owner.setMustChangePassword(true);
-                    userRepository.saveAndFlush(owner);
+                    owner = userRepository.saveAndFlush(owner);
+                    loginDirectoryService.register(owner, businessId, now);
 
                     auditService.record(
                             new AuditEvent.Builder(AuditAction.OWNER_BOOTSTRAPPED, "app_users")
@@ -249,8 +306,28 @@ public class OwnerBootstrapService {
      * @return the owner, or {@code null}
      */
     public AppUser findOwner() {
-        return readTransaction.execute(
-                status -> userRepository.findFirstByAccountType(AccountType.OWNER).orElse(null));
+        UUID activeTenant = TenantContext.get();
+        if (activeTenant != null) {
+            return readTransaction.execute(
+                    status ->
+                            userRepository.findFirstByAccountType(AccountType.OWNER).orElse(null));
+        }
+        for (Business business : businessRepository.findAll()) {
+            AppUser owner =
+                    TenantContext.callWith(
+                            business.getId(),
+                            () ->
+                                    readTransaction.execute(
+                                            status ->
+                                                    userRepository
+                                                            .findFirstByAccountType(
+                                                                    AccountType.OWNER)
+                                                            .orElse(null)));
+            if (owner != null) {
+                return owner;
+            }
+        }
+        return null;
     }
 
     /**
@@ -278,23 +355,29 @@ public class OwnerBootstrapService {
                     result.message());
             return owner;
         }
-        writeTransaction.executeWithoutResult(
-                status -> {
-                    AppUser current = userRepository.findById(owner.getId()).orElse(null);
-                    if (current == null) {
-                        return;
-                    }
-                    current.setPasswordHash(passwordEncoder.encode(initialOwnerPassword));
-                    current.setMustChangePassword(true);
-                    current.setUpdatedAt(Instant.now(clock));
-                    userRepository.save(current);
-                    auditService.record(
-                            new AuditEvent.Builder(
-                                            AuditAction.OWNER_PASSWORD_RESET_BY_ENV, "app_users")
-                                    .entityId(current.getId())
-                                    .actor(current.getId(), current.getUsername())
-                                    .build());
-                });
+        TenantContext.runWith(
+                owner.getBusinessId(),
+                () ->
+                        writeTransaction.executeWithoutResult(
+                                status -> {
+                                    AppUser current =
+                                            userRepository.findById(owner.getId()).orElse(null);
+                                    if (current == null) {
+                                        return;
+                                    }
+                                    current.setPasswordHash(
+                                            passwordEncoder.encode(initialOwnerPassword));
+                                    current.setMustChangePassword(true);
+                                    current.setUpdatedAt(Instant.now(clock));
+                                    userRepository.save(current);
+                                    auditService.record(
+                                            new AuditEvent.Builder(
+                                                            AuditAction.OWNER_PASSWORD_RESET_BY_ENV,
+                                                            "app_users")
+                                                    .entityId(current.getId())
+                                                    .actor(current.getId(), current.getUsername())
+                                                    .build());
+                                }));
         log.warn(
                 "WARNING: the owner password was reset from the environment. Remove"
                         + " RESET_OWNER_PASSWORD_ON_START from the deployment now. See"
@@ -305,10 +388,40 @@ public class OwnerBootstrapService {
     /**
      * Whether the system still needs an owner.
      *
-     * @return {@code true} when no owner exists
+     * @return {@code true} when no owner exists across any business
      */
     public boolean setupRequired() {
-        return userRepository.countByAccountType(AccountType.OWNER) == 0;
+        return findOwner() == null;
+    }
+
+    private String resolveInitialBusinessName() {
+        String trimmed = initialBusinessName == null ? "" : initialBusinessName.trim();
+        return trimmed.isEmpty() ? "My Business" : trimmed;
+    }
+
+    private void applyInitialBusinessNameIfEmpty(UUID businessId, String businessName) {
+        TenantContext.runWith(
+                businessId,
+                () ->
+                        writeTransaction.executeWithoutResult(
+                                status -> {
+                                    Business business =
+                                            businessRepository.findById(businessId).orElse(null);
+                                    if (business != null && !business.isDemo()) {
+                                        business.setName(businessName);
+                                        if ("my-business".equals(business.getSlug())
+                                                && !"My Business".equals(businessName)) {
+                                            business.setSlug(
+                                                    tenantProvisioningService.deriveUniqueSlug(
+                                                            businessName));
+                                        }
+                                        businessRepository.save(business);
+                                        settingService.writeAll(
+                                                java.util.Map.of(
+                                                        SettingKey.BUSINESS_NAME.getKey(),
+                                                        businessName));
+                                    }
+                                }));
     }
 
     private String blankToNull(String value) {

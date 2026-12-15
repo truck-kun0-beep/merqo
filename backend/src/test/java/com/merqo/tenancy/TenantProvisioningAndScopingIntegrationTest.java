@@ -48,6 +48,7 @@ import com.merqo.tenancy.TenantProvisioningService.ProvisionedBusiness;
 
 @SpringBootTest(properties = "merqo.demo-mode=false")
 @ActiveProfiles("test")
+@WithoutDefaultTenant
 class TenantProvisioningAndScopingIntegrationTest {
 
     @Autowired private TenantProvisioningService provisioningService;
@@ -351,6 +352,9 @@ class TenantProvisioningAndScopingIntegrationTest {
                                     for (CostCategoryEntity c :
                                             costCategoryRepository
                                                     .findAllByOrderBySortOrderAscLabelAsc()) {
+                                        if (!c.isSystem()) {
+                                            continue;
+                                        }
                                         map.put(
                                                 c.getCode(),
                                                 new CostCategorySnapshot(

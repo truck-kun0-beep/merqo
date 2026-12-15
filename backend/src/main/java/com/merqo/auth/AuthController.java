@@ -33,6 +33,9 @@ import com.merqo.payments.domain.PaymentVerifierRegistry;
 import com.merqo.pos.ApprovalService;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.TenantContext;
 import com.merqo.user.AppUser;
 import com.merqo.user.AuthService;
 import com.merqo.user.CurrentUserService;
@@ -67,6 +70,7 @@ public class AuthController {
     private final SessionSecurityContextRepository sessionRepository;
     private final ApprovalService approvalService;
     private final PaymentVerifierRegistry paymentVerifierRegistry;
+    private final BusinessRepository businessRepository;
 
     /**
      * Creates the controller.
@@ -90,7 +94,8 @@ public class AuthController {
             OwnerBootstrapService ownerBootstrapService,
             SessionSecurityContextRepository sessionRepository,
             ApprovalService approvalService,
-            PaymentVerifierRegistry paymentVerifierRegistry) {
+            PaymentVerifierRegistry paymentVerifierRegistry,
+            BusinessRepository businessRepository) {
         this.authService = authService;
         this.currentUserService = currentUserService;
         this.assignmentRepository = assignmentRepository;
@@ -101,6 +106,7 @@ public class AuthController {
         this.sessionRepository = sessionRepository;
         this.approvalService = approvalService;
         this.paymentVerifierRegistry = paymentVerifierRegistry;
+        this.businessRepository = businessRepository;
     }
 
     /**
@@ -145,7 +151,7 @@ public class AuthController {
                         request.password(),
                         AuditServiceSupport.clientIp(httpRequest),
                         correlationId());
-        return signIn(user, httpRequest);
+        return TenantContext.callWith(user.getBusinessId(), () -> signIn(user, httpRequest));
     }
 
     /**
@@ -187,11 +193,21 @@ public class AuthController {
         body.put("employeeCode", user.getEmployeeCode());
         body.put("maxDiscountPercent", user.getMaxDiscountPercent());
         String rawBusinessName = settingService.getString(SettingKey.BUSINESS_NAME);
+        Business business = businessRepository.findById(user.getBusinessId()).orElse(null);
         body.put(
                 "businessName",
                 rawBusinessName == null || rawBusinessName.isBlank()
                         ? "Merqo"
                         : rawBusinessName.trim());
+        if (business != null) {
+            Map<String, Object> businessBody = new java.util.LinkedHashMap<>();
+            businessBody.put("id", business.getId());
+            businessBody.put("name", business.getName());
+            businessBody.put("slug", business.getSlug());
+            businessBody.put("planCode", business.getPlanCode());
+            businessBody.put("status", business.getStatus().name());
+            body.put("business", businessBody);
+        }
         body.put("locations", assignedLocations(user));
         body.put("permissions", permissionList(context.getPermissions()));
         return body;
@@ -274,7 +290,7 @@ public class AuthController {
                         request.accountKey(),
                         AuditServiceSupport.clientIp(httpRequest),
                         correlationId());
-        return signIn(user, httpRequest);
+        return TenantContext.callWith(user.getBusinessId(), () -> signIn(user, httpRequest));
     }
 
     private Map<String, Object> signIn(AppUser user, HttpServletRequest httpRequest) {

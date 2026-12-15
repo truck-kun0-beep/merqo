@@ -54,6 +54,10 @@ import com.merqo.shipping.adapter.MockStatusMapper;
 import com.merqo.shipping.domain.ShipmentStatus;
 import com.merqo.shipping.persistence.MockCourierState;
 import com.merqo.shipping.persistence.MockCourierStateRepository;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.IntegrationKeyDirectoryService;
+import com.merqo.tenancy.TenantContext;
 import com.merqo.user.CurrentUserService;
 
 /**
@@ -81,6 +85,8 @@ public class DemoSimulatorController {
     private final MockProviderTransactionRepository mockProviderRepository;
     private final OrderPaymentRepository orderPaymentRepository;
     private final MockCourierStateRepository mockCourierStateRepository;
+    private final BusinessRepository businessRepository;
+    private final IntegrationKeyDirectoryService integrationKeyDirectoryService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -97,6 +103,8 @@ public class DemoSimulatorController {
             MockProviderTransactionRepository mockProviderRepository,
             OrderPaymentRepository orderPaymentRepository,
             MockCourierStateRepository mockCourierStateRepository,
+            BusinessRepository businessRepository,
+            IntegrationKeyDirectoryService integrationKeyDirectoryService,
             ObjectMapper objectMapper,
             Clock clock) {
         this.modeProperties = modeProperties;
@@ -111,6 +119,8 @@ public class DemoSimulatorController {
         this.mockProviderRepository = mockProviderRepository;
         this.orderPaymentRepository = orderPaymentRepository;
         this.mockCourierStateRepository = mockCourierStateRepository;
+        this.businessRepository = businessRepository;
+        this.integrationKeyDirectoryService = integrationKeyDirectoryService;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -531,6 +541,12 @@ public class DemoSimulatorController {
         if (!modeProperties.isDemoMode()) {
             throw new NotFoundException("The requested record was not found.");
         }
+        UUID tenantId = TenantContext.get();
+        Business business =
+                tenantId == null ? null : businessRepository.findById(tenantId).orElse(null);
+        if (business == null || !business.isDemo()) {
+            throw new NotFoundException("The requested record was not found.");
+        }
         AccessContext context = currentUserService.requireAccessContext();
         if (!context.isOwner()) {
             throw new ForbiddenException(
@@ -543,17 +559,25 @@ public class DemoSimulatorController {
         return clientRepository
                 .findByDemoKey(DEMO_CLIENT_KEY)
                 .orElseGet(
-                        () ->
-                                clientRepository.save(
-                                        new IntegrationClient(
-                                                UUID.randomUUID(),
-                                                "Demo Webshop",
-                                                DEMO_CLIENT_KEY_ID,
-                                                secretCipher.encrypt(DEMO_CLIENT_SECRET),
-                                                true,
-                                                ownerUserId,
-                                                Instant.now(clock),
-                                                DEMO_CLIENT_KEY)));
+                        () -> {
+                            IntegrationClient saved =
+                                    clientRepository.save(
+                                            new IntegrationClient(
+                                                    UUID.randomUUID(),
+                                                    "Demo Webshop",
+                                                    DEMO_CLIENT_KEY_ID,
+                                                    secretCipher.encrypt(DEMO_CLIENT_SECRET),
+                                                    true,
+                                                    ownerUserId,
+                                                    Instant.now(clock),
+                                                    DEMO_CLIENT_KEY));
+                            integrationKeyDirectoryService.register(
+                                    saved.getKeyId(),
+                                    saved.getId(),
+                                    TenantContext.require(),
+                                    Instant.now(clock));
+                            return saved;
+                        });
     }
 
     public record SimulateOrderRequest(

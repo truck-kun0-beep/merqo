@@ -107,7 +107,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
   })
 
   const showFixedMerqoBranding = !user || user.mustChangePassword
-  const businessName = showFixedMerqoBranding ? 'Merqo' : user.businessName?.trim() || 'Merqo'
+  const businessName = showFixedMerqoBranding
+    ? 'Merqo'
+    : user.businessName?.trim() || user.business?.name?.trim() || 'Merqo'
   const demoMode = statusQuery.data?.demoMode === true
   const isOffline = browserOffline || isBackendOffline
 

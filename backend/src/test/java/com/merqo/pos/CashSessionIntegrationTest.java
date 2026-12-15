@@ -59,6 +59,7 @@ class CashSessionIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private LocationRepository locationRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private PermissionTemplateRepository templateRepository;
     @Autowired private UserTemplateAssignmentRepository userTemplateRepository;
@@ -303,7 +304,8 @@ class CashSessionIntegrationTest {
                         passwordEncoder.encode(rawPassword),
                         AccountType.STAFF,
                         now);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), now);
 
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(

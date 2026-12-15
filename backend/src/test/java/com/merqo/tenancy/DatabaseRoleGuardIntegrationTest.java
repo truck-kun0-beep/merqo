@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = "merqo.demo-mode=false")
 @ActiveProfiles("test")
+@WithoutDefaultTenant
 class DatabaseRoleGuardIntegrationTest {
 
     @Autowired private DataSource dataSource;

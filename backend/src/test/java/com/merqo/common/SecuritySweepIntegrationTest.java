@@ -95,6 +95,10 @@ class SecuritySweepIntegrationTest {
     @Autowired private LoginAttemptRepository loginAttemptRepository;
     @Autowired private PinAttemptRepository pinAttemptRepository;
     @Autowired private IntegrationClientRepository clientRepository;
+
+    @Autowired
+    private com.merqo.tenancy.IntegrationKeyDirectoryService integrationKeyDirectoryService;
+
     @Autowired private IntegrationRateAttemptRepository rateAttemptRepository;
     @Autowired private SecretCipher secretCipher;
     @Autowired private LocationRepository locationRepository;
@@ -166,6 +170,8 @@ class SecuritySweepIntegrationTest {
                                 owner.getId(),
                                 Instant.now(clock),
                                 null));
+        integrationKeyDirectoryService.register(
+                client.getKeyId(), client.getId(), owner.getBusinessId(), Instant.now(clock));
         try {
             long ts = Instant.now(clock).getEpochSecond();
             String sig = RequestSignature.computeHex(secret, ts, "");
@@ -189,6 +195,8 @@ class SecuritySweepIntegrationTest {
                     rateAttemptRepository.findAll().stream()
                             .filter(a -> client.getId().equals(a.getClientId()))
                             .toList());
+            jdbcTemplate.update(
+                    "DELETE FROM integration_key_directory WHERE key_id = ?", client.getKeyId());
             clientRepository.deleteById(client.getId());
         }
     }
@@ -222,6 +230,9 @@ class SecuritySweepIntegrationTest {
         MockHttpSession expiredAbsSession = new MockHttpSession();
         expiredAbsSession.setAttribute(
                 SessionSecurityContextRepository.SESSION_USER_ID, owner.getId().toString());
+        expiredAbsSession.setAttribute(
+                SessionSecurityContextRepository.SESSION_BUSINESS_ID,
+                owner.getBusinessId().toString());
         expiredAbsSession.setAttribute(
                 SessionSecurityContextRepository.SESSION_LOGIN_AT,
                 Instant.now(clock).minus(Duration.ofHours(13)).toString());
@@ -345,6 +356,11 @@ class SecuritySweepIntegrationTest {
                                 owner.getId(),
                                 Instant.now(clock),
                                 null));
+        integrationKeyDirectoryService.register(
+                rateClient.getKeyId(),
+                rateClient.getId(),
+                owner.getBusinessId(),
+                Instant.now(clock));
         try {
             Instant now = Instant.now(clock);
             for (int i = 0; i < IntegrationRateLimiter.LIMIT_PER_MINUTE; i++) {
@@ -369,6 +385,9 @@ class SecuritySweepIntegrationTest {
             jdbcTemplate.update(
                     "DELETE FROM integration_rate_attempts WHERE client_id = ?",
                     rateClient.getId());
+            jdbcTemplate.update(
+                    "DELETE FROM integration_key_directory WHERE key_id = ?",
+                    rateClient.getKeyId());
             clientRepository.deleteById(rateClient.getId());
         }
     }
@@ -441,6 +460,11 @@ class SecuritySweepIntegrationTest {
                                 owner.getId(),
                                 Instant.now(clock),
                                 null));
+        integrationKeyDirectoryService.register(
+                sizeClient.getKeyId(),
+                sizeClient.getId(),
+                owner.getBusinessId(),
+                Instant.now(clock));
         try {
             byte[] oversizedInt =
                     ("{\"note\":\""
@@ -458,6 +482,9 @@ class SecuritySweepIntegrationTest {
                     .andExpect(status().isContentTooLarge())
                     .andExpect(jsonPath("$.errorCode").value(ErrorCodes.PAYLOAD_TOO_LARGE));
         } finally {
+            jdbcTemplate.update(
+                    "DELETE FROM integration_key_directory WHERE key_id = ?",
+                    sizeClient.getKeyId());
             clientRepository.deleteById(sizeClient.getId());
         }
 

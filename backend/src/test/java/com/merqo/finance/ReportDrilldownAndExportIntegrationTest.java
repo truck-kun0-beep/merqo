@@ -86,6 +86,7 @@ class ReportDrilldownAndExportIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private VariantCostHistoryRepository variantCostRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private UserPermissionOverrideRepository overrideRepository;
     @Autowired private AuditLogRepository auditLogRepository;
@@ -118,10 +119,10 @@ class ReportDrilldownAndExportIntegrationTest {
         UUID saleId = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO sales (id, receipt_number, location_id, cash_session_id, cashier_id,
+                INSERT INTO sales (id, business_id, receipt_number, location_id, cash_session_id, cashier_id,
                     subtotal, promotion_discount, manual_discount, tax_total, total,
                     payment_method, idempotency_key, request_hash, created_at)
-                VALUES (?, ?, ?, ?, ?, 300.00, 0.00, 20.00, 0.00, 280.00, 'CASH', ?, 'h', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, 300.00, 0.00, 20.00, 0.00, 280.00, 'CASH', ?, 'h', ?)
                 """,
                 saleId,
                 "RCP-D-" + uniq,
@@ -132,10 +133,10 @@ class ReportDrilldownAndExportIntegrationTest {
                 Timestamp.from(july10));
         jdbc.update(
                 """
-                INSERT INTO sale_lines (id, sale_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO sale_lines (id, business_id, sale_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, list_price, promotion_discount, manual_discount,
                     tax_amount, net_unit_price, line_subtotal, line_total, unit_cost_snapshot)
-                VALUES (?, ?, 0, ?, '=SUM(A1:A2) Promo Product', ?, 2, 150.00, 0.00, 20.00, 0.00, 140.00, 300.00, 280.00, 60.00)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 0, ?, '=SUM(A1:A2) Promo Product', ?, 2, 150.00, 0.00, 20.00, 0.00, 140.00, 300.00, 280.00, 60.00)
                 """,
                 UUID.randomUUID(),
                 saleId,
@@ -146,10 +147,10 @@ class ReportDrilldownAndExportIntegrationTest {
         UUID ordWh = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO orders (id, order_number, channel, status, location_id, customer_name,
+                INSERT INTO orders (id, business_id, order_number, channel, status, location_id, customer_name,
                     phone_raw, address, subtotal, discount_total, shipping_fee, total,
                     payment_mode, advance_amount, cod_amount, created_by, created_at, confirmed_at)
-                VALUES (?, ?, 'ONLINE', 'DELIVERED', ?, 'Cust', '01700000000', 'Dhaka',
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'ONLINE', 'DELIVERED', ?, 'Cust', '01700000000', 'Dhaka',
                     150.00, 0.00, 60.00, 210.00, 'COD', 0, 210.00, ?, ?, ?)
                 """,
                 ordWh,
@@ -160,9 +161,9 @@ class ReportDrilldownAndExportIntegrationTest {
                 Timestamp.from(july10.plusSeconds(600)));
         jdbc.update(
                 """
-                INSERT INTO order_lines (id, order_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO order_lines (id, business_id, order_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, unit_price, line_total, unit_cost_snapshot)
-                VALUES (?, ?, 0, ?, '=SUM(A1:A2) Promo Product', ?, 1, 150.00, 150.00, 60.00)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 0, ?, '=SUM(A1:A2) Promo Product', ?, 1, 150.00, 150.00, 60.00)
                 """,
                 UUID.randomUUID(),
                 ordWh,
@@ -170,9 +171,9 @@ class ReportDrilldownAndExportIntegrationTest {
                 "D-SKU-" + uniq);
         jdbc.update(
                 """
-                INSERT INTO order_status_history (id, order_id, from_status, to_status,
+                INSERT INTO order_status_history (id, business_id, order_id, from_status, to_status,
                     changed_by, actor_label, created_at)
-                VALUES (?, ?, 'READY_TO_SHIP', 'SHIPPED', ?, 'Owner', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'READY_TO_SHIP', 'SHIPPED', ?, 'Owner', ?)
                 """,
                 UUID.randomUUID(),
                 ordWh,
@@ -182,9 +183,9 @@ class ReportDrilldownAndExportIntegrationTest {
         // Stock balance for valuation check
         jdbc.update(
                 """
-                INSERT INTO inventory_balances (id, location_id, variant_id, on_hand, in_inspection)
-                VALUES (?, ?, ?, 15, 2)
-                ON CONFLICT (location_id, variant_id) DO NOTHING
+                INSERT INTO inventory_balances (id, business_id, location_id, variant_id, on_hand, in_inspection)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 15, 2)
+                ON CONFLICT (business_id, location_id, variant_id) DO NOTHING
                 """,
                 UUID.randomUUID(),
                 dm.getId(),
@@ -194,16 +195,16 @@ class ReportDrilldownAndExportIntegrationTest {
         UUID supId = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO suppliers (id, name, created_by) VALUES (?, ?, ?)
+                INSERT INTO suppliers (id, business_id, name, created_by) VALUES (?, current_setting('app.business_id')::uuid, ?, ?)
                 """,
                 supId,
                 "Supplier Debt " + uniq,
                 owner.getId());
         jdbc.update(
                 """
-                INSERT INTO supplier_ledger_entries (id, entry_number, supplier_id, entry_type,
+                INSERT INTO supplier_ledger_entries (id, business_id, entry_number, supplier_id, entry_type,
                     amount, entry_date, created_by)
-                VALUES (?, ?, ?, 'PURCHASE', 2500.00, '2025-07-05', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'PURCHASE', 2500.00, '2025-07-05', ?)
                 """,
                 UUID.randomUUID(),
                 "SLE-D-" + uniq,
@@ -512,7 +513,8 @@ class ReportDrilldownAndExportIntegrationTest {
                         Instant.now());
         u.setCreatedBy(ownerId);
         u.setMustChangePassword(false);
-        userRepository.save(u);
+        u = userRepository.save(u);
+        loginDirectoryService.register(u, u.getBusinessId(), Instant.now());
         assignmentRepository.save(
                 new LocationAssignment(
                         UUID.randomUUID(),
@@ -576,8 +578,8 @@ class ReportDrilldownAndExportIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO cash_sessions (id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
-                VALUES (?, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
+                INSERT INTO cash_sessions (id, business_id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
                 """,
                 id,
                 num,

@@ -96,6 +96,7 @@ class ReportEngineIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private VariantCostHistoryRepository variantCostRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private UserPermissionOverrideRepository overrideRepository;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -340,13 +341,13 @@ class ReportEngineIntegrationTest {
         // Record COD collections before settling Ord1 (300) and Ord3 (30) so PaymentHardening
         // invariants hold
         jdbc.update(
-                "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', 300.00, ?, ?)",
+                "INSERT INTO cod_collections (id, business_id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, current_setting('app.business_id')::uuid, ?, 'PATHAO', 300.00, ?, ?)",
                 UUID.randomUUID(),
                 ord1,
                 java.sql.Date.valueOf(LocalDate.of(2024, 3, 14)),
                 owner.getId());
         jdbc.update(
-                "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', 30.00, ?, ?)",
+                "INSERT INTO cod_collections (id, business_id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, current_setting('app.business_id')::uuid, ?, 'PATHAO', 30.00, ?, ?)",
                 UUID.randomUUID(),
                 ord3,
                 java.sql.Date.valueOf(LocalDate.of(2024, 3, 14)),
@@ -571,7 +572,8 @@ class ReportEngineIntegrationTest {
                         Instant.now());
         salesViewer.setCreatedBy(owner.getId());
         salesViewer.setMustChangePassword(false);
-        userRepository.save(salesViewer);
+        salesViewer = userRepository.save(salesViewer);
+        loginDirectoryService.register(salesViewer, salesViewer.getBusinessId(), Instant.now());
         assignmentRepository.save(
                 new LocationAssignment(
                         UUID.randomUUID(),
@@ -830,8 +832,8 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO cash_sessions (id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
-                VALUES (?, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
+                INSERT INTO cash_sessions (id, business_id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
                 """,
                 id,
                 num + "-" + UUID.randomUUID().toString().substring(0, 5),
@@ -855,10 +857,10 @@ class ReportEngineIntegrationTest {
             Instant createdAt) {
         jdbc.update(
                 """
-                INSERT INTO sales (id, receipt_number, location_id, cash_session_id, cashier_id,
+                INSERT INTO sales (id, business_id, receipt_number, location_id, cash_session_id, cashier_id,
                     subtotal, promotion_discount, manual_discount, tax_total, total,
                     payment_method, idempotency_key, request_hash, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CASH', ?, 'hash', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CASH', ?, 'hash', ?)
                 """,
                 id,
                 num + "-" + id.toString().substring(0, 4),
@@ -889,10 +891,10 @@ class ReportEngineIntegrationTest {
         BigDecimal netUnit = lineTotal.divide(BigDecimal.valueOf(qty), 2, RoundingMode.HALF_UP);
         jdbc.update(
                 """
-                INSERT INTO sale_lines (id, sale_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO sale_lines (id, business_id, sale_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, list_price, promotion_discount, manual_discount,
                     tax_amount, net_unit_price, line_subtotal, line_total, unit_cost_snapshot)
-                VALUES (?, ?, ?, ?, 'Test Prod', 'SKU', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 'Test Prod', 'SKU', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 id,
                 saleId,
@@ -920,10 +922,10 @@ class ReportEngineIntegrationTest {
             Instant createdAt) {
         jdbc.update(
                 """
-                INSERT INTO sale_returns (id, return_number, sale_id, location_id, reason,
+                INSERT INTO sale_returns (id, business_id, return_number, sale_id, location_id, reason,
                     refund_method, refund_amount, cash_session_id, idempotency_key, request_hash,
                     created_by, created_at)
-                VALUES (?, ?, ?, ?, 'DEFECTIVE', 'CASH', ?, ?, ?, 'hash', ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 'DEFECTIVE', 'CASH', ?, ?, ?, 'hash', ?, ?)
                 """,
                 id,
                 num + "-" + id.toString().substring(0, 5),
@@ -946,9 +948,9 @@ class ReportEngineIntegrationTest {
             String disposition) {
         jdbc.update(
                 """
-                INSERT INTO sale_return_lines (id, sale_return_id, sale_line_id, variant_id,
+                INSERT INTO sale_return_lines (id, business_id, sale_return_id, sale_line_id, variant_id,
                     quantity, refund_amount, disposition)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, ?)
                 """,
                 id,
                 returnId,
@@ -969,9 +971,9 @@ class ReportEngineIntegrationTest {
             Instant createdAt) {
         jdbc.update(
                 """
-                INSERT INTO stock_movements (id, location_id, variant_id, movement_type,
+                INSERT INTO stock_movements (id, business_id, location_id, variant_id, movement_type,
                     quantity_delta, on_hand_after, unit_cost, created_by, created_at)
-                VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, 0, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 locId,
@@ -997,10 +999,10 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO orders (id, order_number, channel, status, location_id, fulfillment_location_id,
+                INSERT INTO orders (id, business_id, order_number, channel, status, location_id, fulfillment_location_id,
                     customer_name, phone_raw, address, subtotal, discount_total, shipping_fee, total,
                     payment_mode, advance_amount, cod_amount, created_by, created_at)
-                VALUES (?, ?, 'ONLINE', ?, ?, ?, 'Customer', '01711111111', 'Dhaka', ?, ?, ?, ?,
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'ONLINE', ?, ?, ?, 'Customer', '01711111111', 'Dhaka', ?, ?, ?, ?,
                     'COD', 0, ?, ?, ?)
                 """,
                 id,
@@ -1029,9 +1031,9 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO order_lines (id, order_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO order_lines (id, business_id, order_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, unit_price, line_total, unit_cost_snapshot)
-                VALUES (?, ?, ?, ?, 'Prod', 'SKU', ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 'Prod', 'SKU', ?, ?, ?, ?)
                 """,
                 id,
                 orderId,
@@ -1048,9 +1050,9 @@ class ReportEngineIntegrationTest {
             UUID orderId, String from, String to, UUID userId, Instant createdAt) {
         jdbc.update(
                 """
-                INSERT INTO order_status_history (id, order_id, from_status, to_status,
+                INSERT INTO order_status_history (id, business_id, order_id, from_status, to_status,
                     changed_by, actor_label, created_at)
-                VALUES (?, ?, ?, ?, ?, 'Owner', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, 'Owner', ?)
                 """,
                 UUID.randomUUID(),
                 orderId,
@@ -1065,9 +1067,9 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO order_payments (id, payment_number, order_id, method, amount, source,
+                INSERT INTO order_payments (id, business_id, payment_number, order_id, method, amount, source,
                     recorded_by, recorded_at)
-                VALUES (?, ?, ?, 'BKASH', ?, 'STAFF_ENTERED', ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'BKASH', ?, 'STAFF_ENTERED', ?, ?)
                 """,
                 id,
                 num + "-" + id.toString().substring(0, 5),
@@ -1082,8 +1084,8 @@ class ReportEngineIntegrationTest {
             UUID paymentId, String decision, UUID decidedBy, Instant decidedAt) {
         jdbc.update(
                 """
-                INSERT INTO payment_decisions (id, payment_id, decision, decided_by, decider_kind, decided_at)
-                VALUES (?, ?, ?, ?, 'OWNER', ?)
+                INSERT INTO payment_decisions (id, business_id, payment_id, decision, decided_by, decider_kind, decided_at)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 'OWNER', ?)
                 """,
                 UUID.randomUUID(),
                 paymentId,
@@ -1097,9 +1099,9 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO shipments (id, shipment_number, order_id, courier, source, consignment_id,
+                INSERT INTO shipments (id, business_id, shipment_number, order_id, courier, source, consignment_id,
                     recipient_name, recipient_phone, recipient_address, cod_amount, booked_by, booked_at)
-                VALUES (?, ?, ?, 'PATHAO', 'API', ?, 'Customer', '01711111111', 'Dhaka', 0, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, 'PATHAO', 'API', ?, 'Customer', '01711111111', 'Dhaka', 0, ?, ?)
                 """,
                 id,
                 num + "-" + id.toString().substring(0, 5),
@@ -1120,10 +1122,10 @@ class ReportEngineIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO courier_settlements (id, settlement_number, courier, reference,
+                INSERT INTO courier_settlements (id, business_id, settlement_number, courier, reference,
                     received_on, receive_method, amount_received, fees_total, difference,
                     difference_kind, recorded_by)
-                VALUES (?, ?, 'PATHAO', ?, ?, 'BANK', ?, ?, 0, 'NONE', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'PATHAO', ?, ?, 'BANK', ?, ?, 0, 'NONE', ?)
                 """,
                 id,
                 num + "-" + id.toString().substring(0, 5),
@@ -1143,9 +1145,9 @@ class ReportEngineIntegrationTest {
             BigDecimal net) {
         jdbc.update(
                 """
-                INSERT INTO courier_settlement_lines (id, settlement_id, order_id,
+                INSERT INTO courier_settlement_lines (id, business_id, settlement_id, order_id,
                     cod_collected_amount, fee, net)
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 settlementId,

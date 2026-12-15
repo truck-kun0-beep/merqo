@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest(properties = "merqo.demo-mode=true")
 @ActiveProfiles("test")
+@WithoutDefaultTenant
 class DemoSeederTenancyIntegrationTest {
 
     @Autowired private BusinessRepository businessRepository;

@@ -263,4 +263,39 @@ describe('LoginPage', () => {
     expect(screen.queryByRole('heading', { name: 'Monoform' })).not.toBeInTheDocument()
     expect(document.title).toBe('Merqo')
   })
+
+  it('shows a clear suspended message when login returns 403 TENANT_SUSPENDED', async () => {
+    const fetchMock = createFetchMock({
+      '/auth/status': { body: { setupRequired: false, demoMode: false } },
+      '/auth/login': {
+        status: 403,
+        body: {
+          status: 403,
+          title: 'Forbidden',
+          detail: 'This business account is suspended.',
+          errorCode: 'TENANT_SUSPENDED',
+          correlationId: 'susp-1',
+          timestamp: '2026-11-20T12:00:00Z',
+          fieldErrors: {},
+          errors: [],
+          type: 'about:blank',
+          instance: '/api/v1/auth/login',
+        },
+      },
+      '/auth/me': { status: 401, body: { errorCode: 'UNAUTHENTICATED' } },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderLoginPage()
+
+    await userEvent.type(await screen.findByLabelText('Username or email'), 'owner.b')
+    await userEvent.type(screen.getByLabelText('Password'), 'ValidPass123!')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/This business account is suspended/i),
+      ).toBeInTheDocument()
+    })
+  })
 })

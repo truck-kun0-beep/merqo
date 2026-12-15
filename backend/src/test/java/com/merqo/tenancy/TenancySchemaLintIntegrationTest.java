@@ -31,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest(properties = "merqo.demo-mode=false")
 @ActiveProfiles("test")
+@WithoutDefaultTenant
 class TenancySchemaLintIntegrationTest {
 
     private static final UUID DEFAULT_BUSINESS_ID =
@@ -191,13 +192,14 @@ class TenancySchemaLintIntegrationTest {
                 jdbcTemplate.queryForObject("SELECT count(*) FROM cost_categories", Integer.class);
         assertEquals(0, unsetCount, "Unset TenantContext must return 0 tenant rows (fail-closed)");
 
-        // Default business sees its 10 seeded cost_categories
+        // Default business sees its 10 system cost_categories (even if demo mode added custom ones)
         Integer defaultCount =
                 TenantContext.callWith(
                         DEFAULT_BUSINESS_ID,
                         () ->
                                 jdbcTemplate.queryForObject(
-                                        "SELECT count(*) FROM cost_categories", Integer.class));
+                                        "SELECT count(*) FROM cost_categories WHERE is_system = true",
+                                        Integer.class));
         assertEquals(10, defaultCount);
 
         // Second business sees 0 cost_categories and non-matching writes cannot cross tenants

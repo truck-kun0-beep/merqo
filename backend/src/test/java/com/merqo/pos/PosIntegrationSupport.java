@@ -167,7 +167,8 @@ public abstract class PosIntegrationSupport extends ScopeTestSupport {
         if (maxDiscountPercent != null) {
             user.setMaxDiscountPercent(maxDiscountPercent);
         }
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), now);
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),

@@ -3,6 +3,7 @@ package com.merqo.user;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,13 +11,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.merqo.audit.AuditAction;
 import com.merqo.audit.AuditEvent;
 import com.merqo.audit.AuditService;
 import com.merqo.common.error.BusinessException;
 import com.merqo.common.error.ErrorCodes;
+import com.merqo.common.error.ForbiddenException;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.LoginDirectoryEntry;
+import com.merqo.tenancy.LoginDirectoryService;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * The login and session rules of Merqo.
@@ -54,39 +63,50 @@ public class AuthService {
     public static final String GENERIC_LOGIN_ERROR = "Invalid username or password";
 
     private final AppUserRepository userRepository;
+    private final LoginDirectoryService loginDirectoryService;
+    private final BusinessRepository businessRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottlePolicy throttlePolicy;
     private final PasswordPolicy passwordPolicy;
     private final AuditService auditService;
     private final LoginAttemptRecorder attemptRecorder;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     /**
      * Creates the service.
      *
      * @param userRepository the accounts
-     * @param attemptRepository the login attempts
+     * @param loginDirectoryService platform identifier lookup directory
+     * @param businessRepository the tenant businesses
      * @param passwordEncoder the BCrypt encoder
      * @param throttlePolicy the throttle rules
      * @param passwordPolicy the password rules
      * @param auditService the audit log
      * @param attemptRecorder the writer of the throttle rows
+     * @param transactionManager the transaction manager
      * @param clock the clock
      */
     public AuthService(
             AppUserRepository userRepository,
+            LoginDirectoryService loginDirectoryService,
+            BusinessRepository businessRepository,
             PasswordEncoder passwordEncoder,
             LoginThrottlePolicy throttlePolicy,
             PasswordPolicy passwordPolicy,
             AuditService auditService,
             LoginAttemptRecorder attemptRecorder,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.userRepository = userRepository;
+        this.loginDirectoryService = loginDirectoryService;
+        this.businessRepository = businessRepository;
         this.passwordEncoder = passwordEncoder;
         this.throttlePolicy = throttlePolicy;
         this.passwordPolicy = passwordPolicy;
         this.auditService = auditService;
         this.attemptRecorder = attemptRecorder;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
@@ -98,21 +118,63 @@ public class AuthService {
      * @param ipAddress the address the request came from
      * @param correlationId the correlation id of the request
      * @return the account that signed in
-     * @throws BusinessException when the credentials are wrong, the account is locked or the
-     *     address sent too many attempts
+     * @throws BusinessException when the credentials are wrong, the account is locked, the business
+     *     is suspended, or the address sent too many attempts
      */
-    @Transactional
     public AppUser login(
             String identifier, String password, String ipAddress, String correlationId) {
         Instant now = clock.instant();
-        String normalized =
-                identifier == null ? "" : identifier.trim().toLowerCase(java.util.Locale.ROOT);
+        String normalized = identifier == null ? "" : identifier.trim().toLowerCase(Locale.ROOT);
 
+        // Resolve tenant via platform directory BEFORE borrowing a tenant DB connection.
+        Optional<LoginDirectoryEntry> directoryEntry = loginDirectoryService.lookup(normalized);
+        if (directoryEntry.isEmpty()) {
+            // Constant-time timing even when no account exists anywhere.
+            passwordEncoder.encode(randomPassword());
+            LoginThrottlePolicy.Decision decision =
+                    decideThrottle(normalized, ipAddress, null, now);
+            attemptRecorder.recordFailure(normalized, ipAddress, now);
+            if (!decision.allowed()) {
+                if (decision.locked()) {
+                    throw new LoginLockedException(decision.retryAfter());
+                }
+                throw new TooManyRequestsException(decision.retryAfter());
+            }
+            throw new InvalidCredentialsException();
+        }
+
+        UUID businessId = directoryEntry.get().getBusinessId();
+        Business business = businessRepository.findById(businessId).orElse(null);
+        if (business == null) {
+            passwordEncoder.encode(randomPassword());
+            attemptRecorder.recordFailure(normalized, ipAddress, now);
+            throw new InvalidCredentialsException();
+        }
+
+        return TenantContext.callWith(
+                businessId,
+                () ->
+                        transactionTemplate.execute(
+                                status ->
+                                        authenticateInsideTenant(
+                                                business,
+                                                normalized,
+                                                password,
+                                                ipAddress,
+                                                correlationId,
+                                                now)));
+    }
+
+    private AppUser authenticateInsideTenant(
+            Business business,
+            String normalized,
+            String password,
+            String ipAddress,
+            String correlationId,
+            Instant now) {
         Optional<AppUser> found = userRepository.findByIdentifier(normalized);
         AppUser user = found.orElse(null);
 
-        // A hash is computed even when the account does not exist, so that both answers take the
-        // same time. The hash is thrown away immediately.
         String storedHash =
                 user == null ? passwordEncoder.encode(randomPassword()) : user.getPasswordHash();
         boolean passwordMatches =
@@ -121,9 +183,6 @@ public class AuthService {
         LoginThrottlePolicy.Decision decision = decideThrottle(normalized, ipAddress, user, now);
 
         if (!decision.allowed()) {
-            // The attempt is written in a transaction of its own. The sign in ends with an
-            // exception, so a row written in this transaction would be rolled back with it and
-            // the throttle would never count anything.
             attemptRecorder.recordFailure(normalized, ipAddress, now);
             if (decision.locked()) {
                 if (user != null) {
@@ -141,19 +200,20 @@ public class AuthService {
                 boolean locked =
                         attemptRecorder.registerAccountFailure(user, now, ipAddress, correlationId);
                 if (locked) {
-                    // The attempt that reaches the limit is the one that locks the account, so the
-                    // caller is told the truth at once instead of being told "wrong password" and
-                    // only learning about the lock on the next try.
                     throw new LoginLockedException(now.plus(LoginThrottlePolicy.LOCK_DURATION));
                 }
             }
             throw new InvalidCredentialsException();
         }
 
-        // A demo account never signs in with a password. It only signs in through the one click
-        // login, which is only available in demo mode.
         if (user.isDemo()) {
             throw new InvalidCredentialsException();
+        }
+
+        if (business.getStatus() == Business.Status.SUSPENDED) {
+            throw new ForbiddenException(
+                    ErrorCodes.TENANT_SUSPENDED,
+                    "This business account is suspended. Please contact your administrator or support.");
         }
 
         attemptRecorder.recordSuccess(normalized, ipAddress, now);
@@ -176,35 +236,55 @@ public class AuthService {
     /**
      * Signs a demo account in without a password.
      *
-     * <p>Only the demo service may call this, and it only exists in demo mode.
+     * <p>Only the demo service may call this, and it only exists in demo mode. Operates strictly
+     * inside the active demo business.
      *
      * @param demoKey the demo key
      * @param ipAddress the address the request came from
      * @param correlationId the correlation id of the request
      * @return the demo account
      */
-    @Transactional
     public AppUser loginDemoAccount(String demoKey, String ipAddress, String correlationId) {
-        AppUser user =
-                userRepository
-                        .findByDemoKey(demoKey)
+        Business demoBusiness =
+                businessRepository
+                        .findFirstByDemoTrue()
                         .orElseThrow(() -> new InvalidCredentialsException());
-        if (!user.isActive()) {
-            throw new InvalidCredentialsException();
+        if (demoBusiness.getStatus() == Business.Status.SUSPENDED) {
+            throw new ForbiddenException(
+                    ErrorCodes.TENANT_SUSPENDED,
+                    "This business account is suspended. Please contact your administrator or support.");
         }
-        Instant now = clock.instant();
-        attemptRecorder.recordSuccess(user.getUsername(), ipAddress, now);
-        user.setLastLoginAt(now);
-        userRepository.save(user);
-        auditService.record(
-                new AuditEvent.Builder(AuditAction.LOGIN_SUCCEEDED, "app_users")
-                        .entityId(user.getId())
-                        .actor(user.getId(), user.getUsername())
-                        .added("demoKey", demoKey)
-                        .ipAddress(ipAddress)
-                        .correlationId(correlationId)
-                        .build());
-        return user;
+        return TenantContext.callWith(
+                demoBusiness.getId(),
+                () ->
+                        transactionTemplate.execute(
+                                status -> {
+                                    AppUser user =
+                                            userRepository
+                                                    .findByDemoKey(demoKey)
+                                                    .orElseThrow(
+                                                            () ->
+                                                                    new InvalidCredentialsException());
+                                    if (!user.isActive()) {
+                                        throw new InvalidCredentialsException();
+                                    }
+                                    Instant now = clock.instant();
+                                    attemptRecorder.recordSuccess(
+                                            user.getUsername(), ipAddress, now);
+                                    user.setLastLoginAt(now);
+                                    userRepository.save(user);
+                                    auditService.record(
+                                            new AuditEvent.Builder(
+                                                            AuditAction.LOGIN_SUCCEEDED,
+                                                            "app_users")
+                                                    .entityId(user.getId())
+                                                    .actor(user.getId(), user.getUsername())
+                                                    .added("demoKey", demoKey)
+                                                    .ipAddress(ipAddress)
+                                                    .correlationId(correlationId)
+                                                    .build());
+                                    return user;
+                                }));
     }
 
     /**

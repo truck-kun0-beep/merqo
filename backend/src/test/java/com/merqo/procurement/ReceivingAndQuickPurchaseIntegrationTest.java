@@ -762,7 +762,8 @@ class ReceivingAndQuickPurchaseIntegrationTest extends ScopeTestSupport {
                         AccountType.STAFF,
                         now);
         user.setMustChangePassword(false);
-        userRepository.save(user);
+        user = userRepository.save(user);
+        loginDirectoryService.register(user, user.getBusinessId(), user.getCreatedAt());
 
         assignmentRepository.save(
                 new LocationAssignment(

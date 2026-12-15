@@ -31,6 +31,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // first failed attempt, not only after every retry has been used. Waiting
   // for the retries would leave the user looking at a spinner for a minute.
   const [unreachable, setUnreachable] = useState(false)
+  const [tenantSuspended, setTenantSuspended] = useState(false)
 
   // The flag that says "the user asked to sign out".
   //
@@ -47,14 +48,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         const user = await fetchCurrentUser()
         setUnreachable(false)
+        setTenantSuspended(false)
         return user
       } catch (error) {
         if (error instanceof BackendUnreachableError) {
           setUnreachable(true)
         }
-        if (error instanceof ApiError && error.status === 401) {
+        if (error instanceof ApiError && error.errorCode === 'TENANT_SUSPENDED') {
+          setTenantSuspended(true)
+          setSignedOut(true)
+        } else if (error instanceof ApiError && error.status === 401) {
           // Nobody is signed in any more, so the screens must not keep showing
           // the signed in shell with the answer the cache still holds.
+          setTenantSuspended(false)
           setSignedOut(true)
         }
         throw error
@@ -65,7 +71,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // A backend that cannot be reached is the free instance waking up, so it
     // is retried for a while before the user is told anything.
     retry: (failureCount, error) => {
-      if (error instanceof ApiError && error.status === 401) {
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.errorCode === 'TENANT_SUSPENDED')
+      ) {
         return false
       }
       if (error instanceof BackendUnreachableError) {
@@ -88,6 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (identifier: string, password: string) => {
       const signedIn = await loginRequest(identifier, password)
       setSignedOut(false)
+      setTenantSuspended(false)
       queryClient.setQueryData(SESSION_QUERY_KEY, signedIn)
       return signedIn
     },
@@ -98,6 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (accountKey: string) => {
       const signedIn = await loginAsDemoAccount(accountKey)
       setSignedOut(false)
+      setTenantSuspended(false)
       queryClient.setQueryData(SESSION_QUERY_KEY, signedIn)
       return signedIn
     },
@@ -112,6 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // has to go with it. Writing `undefined` with `setQueryData` does
       // nothing at all, so the cache is emptied and the flag is raised.
       setSignedOut(true)
+      setTenantSuspended(false)
       queryClient.clear()
     }
   }, [queryClient])
@@ -128,8 +140,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A signed out session is known, so the screens must not wait for a
       // call that cannot succeed. The screen would show "checking the
       // session" for a moment after every sign out.
-      isLoading: query.isPending && !unreachable && !signedOut,
+      isLoading: query.isPending && !unreachable && !signedOut && !tenantSuspended,
       isBackendUnreachable: unreachable,
+      isTenantSuspended: tenantSuspended,
       can,
       signIn,
       signInAsDemo,
@@ -140,6 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       query.isPending,
       unreachable,
+      tenantSuspended,
       signedOut,
       can,
       signIn,

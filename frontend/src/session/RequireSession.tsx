@@ -17,7 +17,7 @@ export default function RequireSession({
   anyPermission?: string[]
   allPermissions?: string[]
 }) {
-  const { user, isLoading, isBackendUnreachable, can } = useSession()
+  const { user, isLoading, isBackendUnreachable, isTenantSuspended, signOut, can } = useSession()
   const location = useLocation()
 
   if (isLoading) {
@@ -30,6 +30,27 @@ export default function RequireSession({
 
   if (isBackendUnreachable) {
     return <ServerWakingUp />
+  }
+
+  if (isTenantSuspended) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16">
+        <div
+          role="alert"
+          className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 px-6 py-5 text-sm text-rose-900"
+        >
+          <p className="font-semibold">This business account is suspended.</p>
+          <p>Please contact your administrator or support to restore access.</p>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+          >
+            Back to sign in
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (!user) {

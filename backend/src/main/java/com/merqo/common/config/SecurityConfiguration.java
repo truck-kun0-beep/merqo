@@ -84,6 +84,8 @@ public class SecurityConfiguration {
     public SecurityFilterChain integrationSecurityFilterChain(
             HttpSecurity http,
             IntegrationClientRepository clientRepository,
+            com.merqo.tenancy.IntegrationKeyDirectoryService integrationKeyDirectoryService,
+            com.merqo.tenancy.BusinessRepository businessRepository,
             SecretCipher secretCipher,
             IntegrationRateLimiter rateLimiter,
             SettingService settingService,
@@ -96,6 +98,8 @@ public class SecurityConfiguration {
         IntegrationAuthFilter integrationAuthFilter =
                 new IntegrationAuthFilter(
                         clientRepository,
+                        integrationKeyDirectoryService,
+                        businessRepository,
                         secretCipher,
                         rateLimiter,
                         settingService,
@@ -130,6 +134,9 @@ public class SecurityConfiguration {
                                         .httpStrictTransportSecurity(hsts -> {}))
                 .logout(logout -> logout.disable())
                 .anonymous(Customizer.withDefaults())
+                .addFilterBefore(
+                        new com.merqo.tenancy.TenantRequestCleanupFilter(),
+                        AnonymousAuthenticationFilter.class)
                 .addFilterBefore(integrationAuthFilter, AnonymousAuthenticationFilter.class);
 
         return http.build();
@@ -208,6 +215,11 @@ public class SecurityConfiguration {
                 .logout(logout -> logout.disable())
                 .anonymous(Customizer.withDefaults());
 
+        // Clear TenantContext strictly before and after every HTTP request on this chain.
+        http.addFilterBefore(
+                new com.merqo.tenancy.TenantRequestCleanupFilter(),
+                org.springframework.security.web.csrf.CsrfFilter.class);
+
         // Enforce 1 MB payload cap on non-multipart API requests before reading/parsing bodies.
         http.addFilterBefore(
                 new com.merqo.common.web.RequestSizeLimitFilter(problemResponseWriter),
@@ -221,6 +233,10 @@ public class SecurityConfiguration {
         http.addFilterAfter(
                 new com.merqo.common.web.CsrfTokenCookieFilter(csrfTokenRepository),
                 org.springframework.security.web.csrf.CsrfFilter.class);
+
+        http.addFilterAfter(
+                new com.merqo.tenancy.TenantSuspendedFilter(problemResponseWriter),
+                org.springframework.security.web.access.ExceptionTranslationFilter.class);
 
         http.addFilterAfter(
                 new com.merqo.user.PasswordChangeRequiredFilter(problemResponseWriter),

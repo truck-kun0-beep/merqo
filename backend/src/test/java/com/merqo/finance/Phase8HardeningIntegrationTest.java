@@ -124,6 +124,7 @@ class Phase8HardeningIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private VariantCostHistoryRepository variantCostRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private com.merqo.tenancy.LoginDirectoryService loginDirectoryService;
     @Autowired private LocationAssignmentRepository assignmentRepository;
     @Autowired private UserPermissionOverrideRepository overrideRepository;
     @Autowired private PasswordEncoder passwordEncoder;
@@ -479,18 +480,22 @@ class Phase8HardeningIntegrationTest {
             tasks.add(() -> awaitAndPostAlloc(gate, ownerCookie, "2030-07", "BY_SALES"));
 
             // Live sale insertion + concurrent report reads
+            UUID tenantId = com.merqo.tenancy.TenantContext.require();
             tasks.add(
                     () -> {
                         gate.await();
-                        insertSale(
-                                dm.getId(),
-                                csDm,
-                                owner.getId(),
-                                varId,
-                                1,
-                                bd("100.00"),
-                                bd("40.00"),
-                                Instant.parse("2030-06-15T10:00:00Z"));
+                        com.merqo.tenancy.TenantContext.runWith(
+                                tenantId,
+                                () ->
+                                        insertSale(
+                                                dm.getId(),
+                                                csDm,
+                                                owner.getId(),
+                                                varId,
+                                                1,
+                                                bd("100.00"),
+                                                bd("40.00"),
+                                                Instant.parse("2030-06-15T10:00:00Z")));
                         return 200;
                     });
             tasks.add(
@@ -640,7 +645,8 @@ class Phase8HardeningIntegrationTest {
                         Instant.now());
         u.setCreatedBy(ownerId);
         u.setMustChangePassword(false);
-        userRepository.save(u);
+        u = userRepository.save(u);
+        loginDirectoryService.register(u, u.getBusinessId(), Instant.now());
         assignmentRepository.save(
                 new LocationAssignment(
                         UUID.randomUUID(),
@@ -704,8 +710,8 @@ class Phase8HardeningIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO cash_sessions (id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
-                VALUES (?, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
+                INSERT INTO cash_sessions (id, business_id, session_number, location_id, cashier_id, opening_cash, opened_at, status, closed_at, closed_by)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, 0, now(), 'CLOSED', now(), ?)
                 """,
                 id,
                 num,
@@ -728,10 +734,10 @@ class Phase8HardeningIntegrationTest {
         BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(qty));
         jdbc.update(
                 """
-                INSERT INTO sales (id, receipt_number, location_id, cash_session_id, cashier_id,
+                INSERT INTO sales (id, business_id, receipt_number, location_id, cash_session_id, cashier_id,
                     subtotal, promotion_discount, manual_discount, tax_total, total,
                     payment_method, idempotency_key, request_hash, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 'CASH', ?, 'h', ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, ?, ?, ?, ?, 0, 0, 0, ?, 'CASH', ?, 'h', ?)
                 """,
                 saleId,
                 "RCP-H-" + saleId.toString().substring(0, 6),
@@ -744,10 +750,10 @@ class Phase8HardeningIntegrationTest {
                 Timestamp.from(createdAt));
         jdbc.update(
                 """
-                INSERT INTO sale_lines (id, sale_id, line_index, variant_id, product_name_snapshot,
+                INSERT INTO sale_lines (id, business_id, sale_id, line_index, variant_id, product_name_snapshot,
                     sku_snapshot, quantity, list_price, promotion_discount, manual_discount,
                     tax_amount, net_unit_price, line_subtotal, line_total, unit_cost_snapshot)
-                VALUES (?, ?, 0, ?, 'Prod', 'SKU', ?, ?, 0, 0, 0, ?, ?, ?, ?)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 0, ?, 'Prod', 'SKU', ?, ?, 0, 0, 0, ?, ?, ?, ?)
                 """,
                 UUID.randomUUID(),
                 saleId,

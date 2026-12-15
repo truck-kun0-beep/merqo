@@ -280,7 +280,8 @@ class PosGroup3DiscountsIntegrationTest extends PosIntegrationSupport {
                         AccountType.STAFF,
                         now);
         user.setMaxDiscountPercent(limit);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), now);
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),

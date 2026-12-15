@@ -439,43 +439,50 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             // Simultaneous PICKED_UP and IN_TRANSIT -> stock fulfilled ONCE
+            java.util.UUID tenantId = com.merqo.tenancy.TenantContext.require();
             CountDownLatch gate1 = new CountDownLatch(1);
             Future<?> s1 =
                     pool.submit(
                             () -> {
                                 gate1.await();
-                                trackingService.applyStatus(
-                                        p1.shipmentId(),
-                                        ShipmentStatus.PICKED_UP,
-                                        "Picked",
-                                        ShipmentEvent.Source.COURIER_POLL,
-                                        null,
-                                        "poller",
-                                        Instant.now(),
-                                        null,
-                                        null,
-                                        null,
-                                        null,
-                                        null);
+                                com.merqo.tenancy.TenantContext.runWith(
+                                        tenantId,
+                                        () ->
+                                                trackingService.applyStatus(
+                                                        p1.shipmentId(),
+                                                        ShipmentStatus.PICKED_UP,
+                                                        "Picked",
+                                                        ShipmentEvent.Source.COURIER_POLL,
+                                                        null,
+                                                        "poller",
+                                                        Instant.now(),
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null));
                                 return null;
                             });
             Future<?> s2 =
                     pool.submit(
                             () -> {
                                 gate1.await();
-                                trackingService.applyStatus(
-                                        p1.shipmentId(),
-                                        ShipmentStatus.IN_TRANSIT,
-                                        "In Transit",
-                                        ShipmentEvent.Source.COURIER_REFRESH,
-                                        demoOwner().getId(),
-                                        "owner",
-                                        Instant.now(),
-                                        null,
-                                        null,
-                                        null,
-                                        null,
-                                        null);
+                                com.merqo.tenancy.TenantContext.runWith(
+                                        tenantId,
+                                        () ->
+                                                trackingService.applyStatus(
+                                                        p1.shipmentId(),
+                                                        ShipmentStatus.IN_TRANSIT,
+                                                        "In Transit",
+                                                        ShipmentEvent.Source.COURIER_REFRESH,
+                                                        demoOwner().getId(),
+                                                        "owner",
+                                                        Instant.now(),
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null));
                                 return null;
                             });
             gate1.countDown();
@@ -505,38 +512,44 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
                     pool.submit(
                             () -> {
                                 gate2.await();
-                                trackingService.applyStatus(
-                                        p1.shipmentId(),
-                                        ShipmentStatus.DELIVERED,
-                                        "Delivered",
-                                        ShipmentEvent.Source.COURIER_POLL,
-                                        null,
-                                        "poller",
-                                        Instant.now(),
-                                        new BigDecimal("800.00"),
-                                        null,
-                                        null,
-                                        null,
-                                        null);
+                                com.merqo.tenancy.TenantContext.runWith(
+                                        tenantId,
+                                        () ->
+                                                trackingService.applyStatus(
+                                                        p1.shipmentId(),
+                                                        ShipmentStatus.DELIVERED,
+                                                        "Delivered",
+                                                        ShipmentEvent.Source.COURIER_POLL,
+                                                        null,
+                                                        "poller",
+                                                        Instant.now(),
+                                                        new BigDecimal("800.00"),
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null));
                                 return null;
                             });
             Future<?> d2 =
                     pool.submit(
                             () -> {
                                 gate2.await();
-                                trackingService.applyStatus(
-                                        p1.shipmentId(),
-                                        ShipmentStatus.DELIVERED,
-                                        "Delivered",
-                                        ShipmentEvent.Source.COURIER_REFRESH,
-                                        demoOwner().getId(),
-                                        "owner",
-                                        Instant.now(),
-                                        new BigDecimal("800.00"),
-                                        null,
-                                        null,
-                                        null,
-                                        null);
+                                com.merqo.tenancy.TenantContext.runWith(
+                                        tenantId,
+                                        () ->
+                                                trackingService.applyStatus(
+                                                        p1.shipmentId(),
+                                                        ShipmentStatus.DELIVERED,
+                                                        "Delivered",
+                                                        ShipmentEvent.Source.COURIER_REFRESH,
+                                                        demoOwner().getId(),
+                                                        "owner",
+                                                        Instant.now(),
+                                                        new BigDecimal("800.00"),
+                                                        null,
+                                                        null,
+                                                        null,
+                                                        null));
                                 return null;
                             });
             gate2.countDown();

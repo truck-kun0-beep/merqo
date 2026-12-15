@@ -847,7 +847,8 @@ class ProcurementHardeningIntegrationTest extends PosIntegrationSupport {
                         AccountType.STAFF,
                         now);
         user.setMustChangePassword(false);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), user.getCreatedAt());
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),

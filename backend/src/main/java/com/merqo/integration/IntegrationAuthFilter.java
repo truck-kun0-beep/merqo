@@ -24,6 +24,11 @@ import com.merqo.orders.domain.RequestSignature;
 import com.merqo.orders.domain.RequestSignature.VerificationOutcome;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.IntegrationKeyDirectoryEntry;
+import com.merqo.tenancy.IntegrationKeyDirectoryService;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * Stateless authentication filter for {@code /integration/v1/**}.
@@ -40,6 +45,8 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
     public static final String CLIENT_REQUEST_ATTRIBUTE = "MERQO_INTEGRATION_CLIENT";
 
     private final IntegrationClientRepository clientRepository;
+    private final IntegrationKeyDirectoryService keyDirectoryService;
+    private final BusinessRepository businessRepository;
     private final SecretCipher secretCipher;
     private final IntegrationRateLimiter rateLimiter;
     private final SettingService settingService;
@@ -49,6 +56,8 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
 
     public IntegrationAuthFilter(
             IntegrationClientRepository clientRepository,
+            IntegrationKeyDirectoryService keyDirectoryService,
+            BusinessRepository businessRepository,
             SecretCipher secretCipher,
             IntegrationRateLimiter rateLimiter,
             SettingService settingService,
@@ -56,6 +65,8 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
             ProblemResponseWriter problemWriter,
             Clock clock) {
         this.clientRepository = clientRepository;
+        this.keyDirectoryService = keyDirectoryService;
+        this.businessRepository = businessRepository;
         this.secretCipher = secretCipher;
         this.rateLimiter = rateLimiter;
         this.settingService = settingService;
@@ -91,8 +102,21 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        IntegrationClient client = clientRepository.findByKeyId(keyId.trim()).orElse(null);
-        if (client == null) {
+        IntegrationKeyDirectoryEntry directoryEntry =
+                keyDirectoryService.lookup(keyId.trim()).orElse(null);
+        if (directoryEntry == null) {
+            problemWriter.write(
+                    request,
+                    response,
+                    HttpStatus.UNAUTHORIZED,
+                    ErrorCodes.INVALID_SIGNATURE,
+                    "Invalid integration key or signature.");
+            return;
+        }
+
+        Business business =
+                businessRepository.findById(directoryEntry.getBusinessId()).orElse(null);
+        if (business == null) {
             problemWriter.write(
                     request,
                     response,
@@ -114,68 +138,93 @@ public class IntegrationAuthFilter extends OncePerRequestFilter {
                     "Integration request payload exceeds the maximum allowed size.");
             return;
         }
-        String secret = secretCipher.decrypt(client.getSecretEncrypted());
-        int windowSeconds =
-                settingService.get(SettingKey.INTEGRATION_SIGNATURE_WINDOW_SECONDS, Integer.class);
-        VerificationOutcome outcome =
-                RequestSignature.verify(
-                        secret,
-                        timestampHeader,
-                        cachedRequest.bodyAsString(),
-                        signatureHeader,
-                        windowSeconds,
-                        clock);
 
-        if (outcome == VerificationOutcome.SIGNATURE_EXPIRED) {
-            problemWriter.write(
-                    cachedRequest,
-                    response,
-                    HttpStatus.UNAUTHORIZED,
-                    ErrorCodes.SIGNATURE_EXPIRED,
-                    "Request timestamp is outside the allowed signature window.");
-            return;
-        }
-        if (outcome != VerificationOutcome.VALID) {
-            problemWriter.write(
-                    cachedRequest,
-                    response,
-                    HttpStatus.UNAUTHORIZED,
-                    ErrorCodes.INVALID_SIGNATURE,
-                    "Invalid integration signature.");
-            return;
-        }
-
-        if (!client.isActive()) {
-            problemWriter.write(
-                    cachedRequest,
-                    response,
-                    HttpStatus.FORBIDDEN,
-                    ErrorCodes.INTEGRATION_DISABLED,
-                    "This integration client has been disabled.");
-            return;
-        }
-
-        if (!rateLimiter.tryConsumeAndTouch(client.getId())) {
-            problemWriter.write(
-                    cachedRequest,
-                    response,
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    ErrorCodes.RATE_LIMITED,
-                    "Integration client exceeded the per-minute request limit.");
-            return;
-        }
-
-        cachedRequest.setAttribute(CLIENT_REQUEST_ATTRIBUTE, client);
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        client.getKeyId(),
-                        null,
-                        List.of(new SimpleGrantedAuthority("ROLE_INTEGRATION"))));
-        SecurityContextHolder.setContext(context);
+        TenantContext.set(directoryEntry.getBusinessId());
         try {
+            IntegrationClient client = clientRepository.findByKeyId(keyId.trim()).orElse(null);
+            if (client == null) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.UNAUTHORIZED,
+                        ErrorCodes.INVALID_SIGNATURE,
+                        "Invalid integration key or signature.");
+                return;
+            }
+
+            String secret = secretCipher.decrypt(client.getSecretEncrypted());
+            int windowSeconds =
+                    settingService.get(
+                            SettingKey.INTEGRATION_SIGNATURE_WINDOW_SECONDS, Integer.class);
+            VerificationOutcome outcome =
+                    RequestSignature.verify(
+                            secret,
+                            timestampHeader,
+                            cachedRequest.bodyAsString(),
+                            signatureHeader,
+                            windowSeconds,
+                            clock);
+
+            if (outcome == VerificationOutcome.SIGNATURE_EXPIRED) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.UNAUTHORIZED,
+                        ErrorCodes.SIGNATURE_EXPIRED,
+                        "Request timestamp is outside the allowed signature window.");
+                return;
+            }
+            if (outcome != VerificationOutcome.VALID) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.UNAUTHORIZED,
+                        ErrorCodes.INVALID_SIGNATURE,
+                        "Invalid integration signature.");
+                return;
+            }
+
+            if (business.getStatus() == Business.Status.SUSPENDED) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.FORBIDDEN,
+                        ErrorCodes.TENANT_SUSPENDED,
+                        "This business account is suspended. Please contact your administrator or support.");
+                return;
+            }
+
+            if (!client.isActive()) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.FORBIDDEN,
+                        ErrorCodes.INTEGRATION_DISABLED,
+                        "This integration client has been disabled.");
+                return;
+            }
+
+            if (!rateLimiter.tryConsumeAndTouch(client.getId())) {
+                problemWriter.write(
+                        cachedRequest,
+                        response,
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        ErrorCodes.RATE_LIMITED,
+                        "Integration client exceeded the per-minute request limit.");
+                return;
+            }
+
+            cachedRequest.setAttribute(CLIENT_REQUEST_ATTRIBUTE, client);
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                            client.getKeyId(),
+                            null,
+                            List.of(new SimpleGrantedAuthority("ROLE_INTEGRATION"))));
+            SecurityContextHolder.setContext(context);
             filterChain.doFilter(cachedRequest, response);
         } finally {
+            TenantContext.clear();
             SecurityContextHolder.clearContext();
         }
     }

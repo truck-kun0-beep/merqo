@@ -17,6 +17,8 @@ export interface SessionState {
    * shows the waking screen instead of sending the user to the login page.
    */
   isBackendUnreachable: boolean
+  /** Whether the signed in business is suspended (`403 TENANT_SUSPENDED`). */
+  isTenantSuspended?: boolean
   /** Whether the signed in user holds a permission. */
   can: (code: string) => boolean
   /** Signs a user in with a username or an email address. */

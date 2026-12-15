@@ -244,6 +244,13 @@ function readError(caught: unknown): { message: string; correlationId?: string }
         correlationId: caught.correlationId,
       }
     }
+    if (caught.errorCode === 'TENANT_SUSPENDED') {
+      return {
+        message:
+          'This business account is suspended. Please contact your administrator or support.',
+        correlationId: caught.correlationId,
+      }
+    }
     return { message: caught.message, correlationId: caught.correlationId }
   }
   if (caught instanceof BackendUnreachableError) {

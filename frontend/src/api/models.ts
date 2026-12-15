@@ -65,6 +65,14 @@ export interface EffectivePermission {
   locationIds: string[]
 }
 
+export interface BusinessSummary {
+  id: string
+  name: string
+  slug: string
+  planCode: string
+  status: 'ACTIVE' | 'SUSPENDED'
+}
+
 /**
  * The signed in user, with the scope and the effective permissions.
  */
@@ -79,6 +87,7 @@ export interface CurrentUser {
   employeeCode: string | null
   maxDiscountPercent: string
   businessName?: string
+  business?: BusinessSummary
   locations: Array<{ id: string }>
   permissions: EffectivePermission[]
 }

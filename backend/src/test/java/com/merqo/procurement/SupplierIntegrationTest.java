@@ -635,7 +635,8 @@ class SupplierIntegrationTest extends ScopeTestSupport {
                         AccountType.STAFF,
                         now);
         user.setMustChangePassword(false);
-        userRepository.save(user);
+        user = userRepository.save(user);
+        loginDirectoryService.register(user, user.getBusinessId(), user.getCreatedAt());
 
         Location wh = locationRepository.findByCodeIgnoreCase("WH").orElseThrow();
         assignmentRepository.save(

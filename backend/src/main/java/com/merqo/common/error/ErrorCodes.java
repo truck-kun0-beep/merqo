@@ -25,6 +25,9 @@ public final class ErrorCodes {
     /** Too many requests from this address. */
     public static final String TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS";
 
+    /** The business tenant has been suspended. */
+    public static final String TENANT_SUSPENDED = "TENANT_SUSPENDED";
+
     /** The caller may not do this. */
     public static final String FORBIDDEN = "FORBIDDEN";
 

@@ -44,8 +44,8 @@ class ShipmentStatusConverterTest extends PosIntegrationSupport {
         jdbcTemplate.update(
                 """
                 INSERT INTO shipment_events
-                  (id, shipment_id, status, raw_status, source, occurred_at, recorded_at, needs_review)
-                VALUES (?, ?, 'PARTIAL_DELIVERED', 'Partial Delivery', 'COURIER_POLL', ?, ?, true)
+                  (id, business_id, shipment_id, status, raw_status, source, occurred_at, recorded_at, needs_review)
+                VALUES (?, current_setting('app.business_id')::uuid, ?, 'PARTIAL_DELIVERED', 'Partial Delivery', 'COURIER_POLL', ?, ?, true)
                 """,
                 legacyEventId,
                 shipmentId,

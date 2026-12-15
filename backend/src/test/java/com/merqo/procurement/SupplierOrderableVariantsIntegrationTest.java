@@ -248,7 +248,8 @@ class SupplierOrderableVariantsIntegrationTest extends PosIntegrationSupport {
                         passwordEncoder.encode(rawPassword),
                         AccountType.STAFF,
                         now);
-        userRepository.saveAndFlush(user);
+        user = userRepository.saveAndFlush(user);
+        loginDirectoryService.register(user, user.getBusinessId(), user.getCreatedAt());
         assignmentRepository.saveAndFlush(
                 new LocationAssignment(
                         UUID.randomUUID(),

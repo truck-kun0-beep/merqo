@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.merqo.common.web.CsrfTestSupport;
+import com.merqo.tenancy.LoginDirectoryService;
 
 /**
  * The base class of every test that needs a signed in user.
@@ -49,6 +50,7 @@ public abstract class ScopeTestSupport {
     protected static final String SESSION_COOKIE = "MERQO_SESSION";
 
     @Autowired protected MockMvc mockMvc;
+    @Autowired protected LoginDirectoryService loginDirectoryService;
 
     /**
      * Signs a demo account in and returns the cookie that carries the session.

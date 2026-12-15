@@ -109,8 +109,8 @@ class UserOverridesIntegrationTest {
                         .orElseThrow();
 
         jdbcTemplate.update(
-                "INSERT INTO user_permission_overrides (id, user_id, permission, effect, location_id, created_by, created_at) "
-                        + "VALUES (?, ?, 'POS_VIEW_SALES', 'ALLOW', NULL, ?, NOW())",
+                "INSERT INTO user_permission_overrides (id, business_id, user_id, permission, effect, location_id, created_by, created_at) "
+                        + "VALUES (?, current_setting('app.business_id')::uuid, ?, 'POS_VIEW_SALES', 'ALLOW', NULL, ?, NOW())",
                 UUID.randomUUID(),
                 target.getId(),
                 owner.getId());
@@ -119,8 +119,8 @@ class UserOverridesIntegrationTest {
                 DataIntegrityViolationException.class,
                 () ->
                         jdbcTemplate.update(
-                                "INSERT INTO user_permission_overrides (id, user_id, permission, effect, location_id, created_by, created_at) "
-                                        + "VALUES (?, ?, 'POS_VIEW_SALES', 'DENY', NULL, ?, NOW())",
+                                "INSERT INTO user_permission_overrides (id, business_id, user_id, permission, effect, location_id, created_by, created_at) "
+                                        + "VALUES (?, current_setting('app.business_id')::uuid, ?, 'POS_VIEW_SALES', 'DENY', NULL, ?, NOW())",
                                 UUID.randomUUID(),
                                 target.getId(),
                                 owner.getId()));

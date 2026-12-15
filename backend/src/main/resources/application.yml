@@ -113,7 +113,8 @@ merqo:
   idle-timeout-minutes: ${SESSION_IDLE_TIMEOUT_MINUTES:480}
   absolute-timeout-minutes: ${SESSION_ABSOLUTE_TIMEOUT_MINUTES:720}
   secure-cookie: ${SESSION_SECURE_COOKIE:false}
-  # The first owner. The password is only read from the environment, never logged.
+  # The first owner and business. The password is only read from the environment, never logged.
+  initial-business-name: ${INITIAL_BUSINESS_NAME:My Business}
   initial-owner-username: ${INITIAL_OWNER_USERNAME:owner}
   initial-owner-email: ${INITIAL_OWNER_EMAIL:}
   initial-owner-password: ${INITIAL_OWNER_PASSWORD:}

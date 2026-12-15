@@ -16,37 +16,20 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpRequestResponseHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.merqo.common.config.MerqoSessionProperties;
+import com.merqo.tenancy.Business;
+import com.merqo.tenancy.BusinessRepository;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * Keeps the signed in user in the HTTP session.
  *
- * <p>Responsibility: read the user id from the session and build the {@link Authentication}, and
- * write the user id back when a session is created.
- *
- * <p><b>The session holds only the user id.</b> The account, the templates, the overrides and the
- * assignments are loaded again on every request, which is what makes a deactivation or a permission
- * change take effect on the very next request.
- *
- * <p>The two timeouts:
- *
- * <ul>
- *   <li>The <b>idle timeout</b> is handled by the session itself: the session ends after eight
- *       hours without a request.
- *   <li>The <b>absolute timeout</b> is handled here: the moment of the sign in is stored in the
- *       session, and the session is refused after twelve hours, no matter how often it was used.
- * </ul>
- *
- * <p>OOP concepts demonstrated:
- *
- * <ul>
- *   <li><b>Interface implementation</b> - the class implements Spring Security's {@link
- *       SecurityContextRepository}.
- *   <li><b>Strategy</b> - where the session is kept is one replaceable piece.
- *   <li><b>Single responsibility</b> - reading and writing the session is all this class does.
- * </ul>
+ * <p>Responsibility: read the user id and business id from the session, restore {@link
+ * TenantContext}, verify the business is active, and load the current {@link AppUser} inside that
+ * tenant's RLS scope.
  */
 @Component
 public class SessionSecurityContextRepository implements SecurityContextRepository {
@@ -54,31 +37,45 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
     /** The name of the session attribute that holds the user id. */
     public static final String SESSION_USER_ID = CurrentUserService.SESSION_USER_ID;
 
+    /** The name of the session attribute that holds the business id. */
+    public static final String SESSION_BUSINESS_ID = "MERQO_BUSINESS_ID";
+
     /** The name of the session attribute that holds the moment of the sign in. */
     public static final String SESSION_LOGIN_AT = "MERQO_LOGIN_AT";
 
+    /** Request attribute flagged when a valid session belongs to a suspended business. */
+    public static final String REQUEST_TENANT_SUSPENDED = "MERQO_TENANT_SUSPENDED";
+
     private final AppUserRepository userRepository;
+    private final BusinessRepository businessRepository;
     private final MerqoSessionProperties sessionProperties;
+    private final TransactionTemplate readTransaction;
     private final Clock clock;
 
     /**
      * Creates the repository.
      *
      * @param userRepository the accounts
+     * @param businessRepository the tenant businesses
      * @param sessionProperties the session settings
+     * @param transactionManager the transaction manager
      * @param clock the clock
      */
     public SessionSecurityContextRepository(
             AppUserRepository userRepository,
+            BusinessRepository businessRepository,
             MerqoSessionProperties sessionProperties,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.userRepository = userRepository;
+        this.businessRepository = businessRepository;
         this.sessionProperties = sessionProperties;
+        this.readTransaction = new TransactionTemplate(transactionManager);
+        this.readTransaction.setReadOnly(true);
         this.clock = clock;
     }
 
     @Override
-    @Transactional(readOnly = true)
     public SecurityContext loadContext(HttpRequestResponseHolder holder) {
         HttpServletRequest request = holder.getRequest();
         HttpSession session = request.getSession(false);
@@ -86,7 +83,11 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
             return SecurityContextHolder.createEmptyContext();
         }
         Object rawUserId = session.getAttribute(SESSION_USER_ID);
-        if (rawUserId == null) {
+        Object rawBusinessId = session.getAttribute(SESSION_BUSINESS_ID);
+        if (rawUserId == null || rawBusinessId == null) {
+            if (rawUserId != null) {
+                session.invalidate();
+            }
             return SecurityContextHolder.createEmptyContext();
         }
         if (isPastAbsoluteTimeout(session)) {
@@ -94,16 +95,33 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
             return SecurityContextHolder.createEmptyContext();
         }
         UUID userId;
+        UUID businessId;
         try {
             userId = UUID.fromString(rawUserId.toString());
+            businessId = UUID.fromString(rawBusinessId.toString());
         } catch (IllegalArgumentException exception) {
             session.invalidate();
             return SecurityContextHolder.createEmptyContext();
         }
-        AppUser user = userRepository.findById(userId).orElse(null);
-        if (user == null || !user.isActive()) {
-            // The account is gone or was deactivated, so the session is no longer good for
-            // anything.
+
+        // businesses is a platform table (no RLS). Check status before opening a tenant TX.
+        Business business = businessRepository.findById(businessId).orElse(null);
+        if (business == null) {
+            session.invalidate();
+            return SecurityContextHolder.createEmptyContext();
+        }
+        if (business.getStatus() == Business.Status.SUSPENDED) {
+            request.setAttribute(REQUEST_TENANT_SUSPENDED, Boolean.TRUE);
+            return SecurityContextHolder.createEmptyContext();
+        }
+
+        // Bind TenantContext BEFORE acquiring the Hibernate transaction connection so
+        // TenantAwareDataSource sets app.business_id for Row Level Security.
+        TenantContext.set(businessId);
+        AppUser user =
+                readTransaction.execute(status -> userRepository.findById(userId).orElse(null));
+        if (user == null || !user.isActive() || !businessId.equals(user.getBusinessId())) {
+            TenantContext.clear();
             session.invalidate();
             return SecurityContextHolder.createEmptyContext();
         }
@@ -115,7 +133,9 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
     @Override
     public boolean containsContext(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        return session != null && session.getAttribute(SESSION_USER_ID) != null;
+        return session != null
+                && session.getAttribute(SESSION_USER_ID) != null
+                && session.getAttribute(SESSION_BUSINESS_ID) != null;
     }
 
     @Override
@@ -129,6 +149,10 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
         }
         HttpSession session = request.getSession(true);
         session.setAttribute(SESSION_USER_ID, principal.userId().toString());
+        UUID tenantId = TenantContext.get();
+        if (tenantId != null && session.getAttribute(SESSION_BUSINESS_ID) == null) {
+            session.setAttribute(SESSION_BUSINESS_ID, tenantId.toString());
+        }
         if (session.getAttribute(SESSION_LOGIN_AT) == null) {
             session.setAttribute(SESSION_LOGIN_AT, Instant.now(clock).toString());
         }
@@ -151,6 +175,7 @@ public class SessionSecurityContextRepository implements SecurityContextReposito
         }
         HttpSession session = request.getSession(true);
         session.setAttribute(SESSION_USER_ID, user.getId().toString());
+        session.setAttribute(SESSION_BUSINESS_ID, user.getBusinessId().toString());
         session.setAttribute(SESSION_LOGIN_AT, Instant.now(clock).toString());
         session.setMaxInactiveInterval((int) sessionProperties.getIdleTimeout().toSeconds());
     }

@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.shipping.domain.ShipmentStatus;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One entry of the timeline of a parcel.
@@ -31,7 +32,7 @@ import com.merqo.shipping.domain.ShipmentStatus;
  */
 @Entity
 @Table(name = "shipment_events")
-public class ShipmentEvent {
+public class ShipmentEvent extends TenantOwned {
 
     /** Where the report came from. */
     public enum Source {

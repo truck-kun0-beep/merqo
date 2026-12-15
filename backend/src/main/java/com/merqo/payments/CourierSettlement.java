@@ -15,11 +15,12 @@ import jakarta.persistence.Table;
 import com.merqo.payments.domain.CodRules.Courier;
 import com.merqo.payments.domain.SettlementCalculator.DifferenceKind;
 import com.merqo.payments.domain.SettlementCalculator.ReceiveMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only courier COD settlement batch header. */
 @Entity
 @Table(name = "courier_settlements")
-public class CourierSettlement {
+public class CourierSettlement extends TenantOwned {
 
     @Id private UUID id;
 

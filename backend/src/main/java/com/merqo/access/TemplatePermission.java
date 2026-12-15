@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One permission that belongs to one template.
  *
@@ -22,7 +24,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "template_permissions")
 @IdClass(TemplatePermissionId.class)
-public class TemplatePermission {
+public class TemplatePermission extends TenantOwned {
 
     @Id
     @Column(name = "template_id")

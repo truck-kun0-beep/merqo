@@ -9,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One product of the catalogue.
  *
@@ -29,7 +31,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "products")
-public class Product {
+public class Product extends TenantOwned {
 
     @Id private UUID id;
 

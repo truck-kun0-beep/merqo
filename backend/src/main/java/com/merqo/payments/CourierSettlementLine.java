@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only per-order line allocated inside a {@link CourierSettlement}. */
 @Entity
 @Table(name = "courier_settlement_lines")
-public class CourierSettlementLine {
+public class CourierSettlementLine extends TenantOwned {
 
     @Id private UUID id;
 

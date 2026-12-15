@@ -15,11 +15,12 @@ import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
 import com.merqo.finance.domain.AllocationMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only versioned central overhead allocation rule protected by database trigger. */
 @Entity
 @Table(name = "allocation_rule_versions")
-public class AllocationRuleVersionEntity {
+public class AllocationRuleVersionEntity extends TenantOwned {
 
     @Id private UUID id;
 

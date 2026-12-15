@@ -9,6 +9,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.merqo.tenancy.TenantContext;
+
 /** Finds or atomically registers a customer record for a normalized Bangladeshi mobile number. */
 @Service
 public class CustomerService {
@@ -30,14 +32,16 @@ public class CustomerService {
      */
     @Transactional
     public Customer findOrCreateByPhone(String normalizedPhone, String latestName) {
+        UUID businessId = TenantContext.require();
         Instant now = Instant.now(clock);
         Timestamp ts = Timestamp.from(now);
         jdbcTemplate.update(
                 """
-                INSERT INTO customers (id, normalized_phone, name, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (normalized_phone) DO NOTHING
+                INSERT INTO customers (business_id, id, normalized_phone, name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (business_id, normalized_phone) DO NOTHING
                 """,
+                businessId,
                 UUID.randomUUID(),
                 normalizedPhone,
                 latestName,

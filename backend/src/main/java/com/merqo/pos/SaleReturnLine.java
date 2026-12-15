@@ -10,17 +10,19 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Append-only JPA entity representing a single returned line item.
  *
  * <p>Responsibility: persist the returned quantity, exact line refund amount, and stock disposition
  * ({@code RESTOCK} or {@code INSPECTION}). Database triggers forbid UPDATE and DELETE.
  *
- * <p>OOP concept: <b>Immutability &amp; Mapping</b> — models an immutable return line entry.
+ * <p>OOP concept: <b>Immutability &amp; Mapping</b> â€” models an immutable return line entry.
  */
 @Entity
 @Table(name = "sale_return_lines")
-public class SaleReturnLine {
+public class SaleReturnLine extends TenantOwned {
 
     @Id private UUID id;
 

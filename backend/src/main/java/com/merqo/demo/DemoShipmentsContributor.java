@@ -53,6 +53,7 @@ import com.merqo.shipping.service.CourierLocationService;
 import com.merqo.shipping.service.ShipmentBookingService;
 import com.merqo.shipping.service.ShipmentReturnService;
 import com.merqo.shipping.service.ShipmentTrackingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -83,6 +84,7 @@ public class DemoShipmentsContributor implements DemoDataContributor {
     private final ShipmentEventRepository shipmentEventRepository;
     private final MockCourierStateRepository mockCourierStateRepository;
     private final MerqoModeProperties modeProperties;
+    private final NumberService numberService;
     private final Clock clock;
 
     public DemoShipmentsContributor(
@@ -105,6 +107,7 @@ public class DemoShipmentsContributor implements DemoDataContributor {
             ShipmentEventRepository shipmentEventRepository,
             MockCourierStateRepository mockCourierStateRepository,
             MerqoModeProperties modeProperties,
+            NumberService numberService,
             Clock clock) {
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
@@ -125,6 +128,7 @@ public class DemoShipmentsContributor implements DemoDataContributor {
         this.shipmentEventRepository = shipmentEventRepository;
         this.mockCourierStateRepository = mockCourierStateRepository;
         this.modeProperties = modeProperties;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -735,7 +739,7 @@ public class DemoShipmentsContributor implements DemoDataContributor {
                         null));
 
         String shipmentNumber =
-                String.format("SHP-%06d", shipmentRepository.nextShipmentSequence());
+                String.format("SHP-%06d", numberService.next(NumberService.SHIPMENT_NUMBER));
         String consignmentId =
                 MockCourierAdapter.consignmentIdFor(Courier.PATHAO, order.getOrderNumber());
         String trackingCode = MockCourierAdapter.trackingCodeFor(consignmentId);

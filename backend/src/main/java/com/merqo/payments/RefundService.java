@@ -49,6 +49,7 @@ import com.merqo.payments.domain.RefundRules.RefundReason;
 import com.merqo.payments.domain.RefundStatus;
 import com.merqo.payments.domain.RefundStatus.RefundEventType;
 import com.merqo.payments.domain.RefundTransitions;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -68,6 +69,7 @@ public class RefundService {
     private final LocationRepository locationRepository;
     private final AppUserRepository userRepository;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
 
     public RefundService(
@@ -78,6 +80,7 @@ public class RefundService {
             LocationRepository locationRepository,
             AppUserRepository userRepository,
             AuditService auditService,
+            NumberService numberService,
             Clock clock) {
         this.refundRequestRepository = refundRequestRepository;
         this.refundEventRepository = refundEventRepository;
@@ -86,6 +89,7 @@ public class RefundService {
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -139,7 +143,7 @@ public class RefundService {
         RefundRules.validateRequest(position, amount, reason, cleanNote);
 
         UUID refundId = UUID.randomUUID();
-        String refundNumber = formatRefundNumber(refundRequestRepository.nextRefundSequence());
+        String refundNumber = formatRefundNumber(numberService.next(NumberService.REFUND_NUMBER));
         RefundRequest saved =
                 refundRequestRepository.saveAndFlush(
                         new RefundRequest(

@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * How much of a variant a location should keep.
  *
@@ -28,7 +30,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "inventory_policies")
-public class InventoryPolicy {
+public class InventoryPolicy extends TenantOwned {
 
     @Id private UUID id;
 

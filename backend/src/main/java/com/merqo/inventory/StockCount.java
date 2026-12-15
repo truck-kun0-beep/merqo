@@ -10,6 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One stock count of one location.
  *
@@ -30,7 +32,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "stock_counts")
-public class StockCount {
+public class StockCount extends TenantOwned {
 
     /** The states a count goes through. */
     public enum Status {

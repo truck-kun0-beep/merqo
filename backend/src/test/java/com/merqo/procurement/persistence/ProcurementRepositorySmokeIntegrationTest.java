@@ -27,6 +27,7 @@ import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
 import com.merqo.procurement.domain.LedgerEntryType;
 import com.merqo.procurement.domain.PurchaseOrderStatus;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -47,6 +48,7 @@ class ProcurementRepositorySmokeIntegrationTest {
     @Autowired private ProductVariantRepository variantRepository;
     @Autowired private LocationRepository locationRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private NumberService numberService;
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @Test
@@ -96,7 +98,7 @@ class ProcurementRepositorySmokeIntegrationTest {
                         .isPresent());
         supplierVariantRepository.deleteById(sv.getId());
 
-        long poSeq = purchaseOrderRepository.nextPoSequence();
+        long poSeq = numberService.next(NumberService.PO_NUMBER);
         assertTrue(poSeq >= 1);
         PurchaseOrder po =
                 purchaseOrderRepository.save(
@@ -138,7 +140,7 @@ class ProcurementRepositorySmokeIntegrationTest {
                                 "Created",
                                 now));
 
-        long grnSeq = goodsReceiptRepository.nextReceiptSequence();
+        long grnSeq = numberService.next(NumberService.GOODS_RECEIPT_NUMBER);
         assertTrue(grnSeq >= 1);
         GoodsReceipt receipt =
                 goodsReceiptRepository.save(
@@ -175,7 +177,7 @@ class ProcurementRepositorySmokeIntegrationTest {
                                 null));
         assertEquals(5, goodsReceiptLineRepository.sumReceivedForPoLine(line.getId()));
 
-        long ledSeq = ledgerEntryRepository.nextLedgerSequence();
+        long ledSeq = numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER);
         assertTrue(ledSeq >= 1);
         SupplierLedgerEntry ledgerEntry =
                 ledgerEntryRepository.save(

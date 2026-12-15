@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.pos.domain.PaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only JPA entity representing a POS return against a completed sale.
@@ -20,11 +21,11 @@ import com.merqo.pos.domain.PaymentMethod;
  * refund total, optional cash session link, and idempotency metadata. Database triggers forbid
  * UPDATE and DELETE.
  *
- * <p>OOP concept: <b>Immutability &amp; Mapping</b> — represents an immutable refund record.
+ * <p>OOP concept: <b>Immutability &amp; Mapping</b> â€” represents an immutable refund record.
  */
 @Entity
 @Table(name = "sale_returns")
-public class SaleReturn {
+public class SaleReturn extends TenantOwned {
 
     @Id private UUID id;
 

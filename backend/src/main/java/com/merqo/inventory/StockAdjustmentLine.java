@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One line of a stock adjustment.
  *
@@ -25,7 +27,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "stock_adjustment_lines")
-public class StockAdjustmentLine {
+public class StockAdjustmentLine extends TenantOwned {
 
     @Id private UUID id;
 

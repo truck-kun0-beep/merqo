@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.access.LocationType;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One place Merqo stocks and sells from: a branch or the warehouse.
@@ -28,7 +29,7 @@ import com.merqo.access.LocationType;
  */
 @Entity
 @Table(name = "locations")
-public class Location {
+public class Location extends TenantOwned {
 
     @Id private UUID id;
 

@@ -62,7 +62,4 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
             @Param("toInstant") Instant toInstant,
             @Param("q") String q,
             Pageable pageable);
-
-    @Query(value = "SELECT nextval('receipt_number_sequence')", nativeQuery = true)
-    long nextReceiptNumberSeq();
 }

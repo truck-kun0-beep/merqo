@@ -15,9 +15,6 @@ import org.springframework.data.repository.query.Param;
 /** Append-only repository for {@link OrderPayment}. */
 public interface OrderPaymentRepository extends JpaRepository<OrderPayment, UUID> {
 
-    @Query(value = "SELECT nextval('payment_number_sequence')", nativeQuery = true)
-    long nextPaymentSequence();
-
     List<OrderPayment> findByOrderIdOrderByRecordedAtAsc(UUID orderId);
 
     Optional<OrderPayment> findByDemoKey(String demoKey);

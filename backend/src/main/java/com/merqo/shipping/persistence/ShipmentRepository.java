@@ -24,14 +24,6 @@ import com.merqo.shipping.domain.Courier;
 public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
 
     /**
-     * The next number of the human readable shipment numbers.
-     *
-     * @return the sequence value
-     */
-    @Query(value = "SELECT nextval('shipment_number_sequence')", nativeQuery = true)
-    long nextShipmentSequence();
-
-    /**
      * Every parcel of one order, newest first.
      *
      * @param orderId the order

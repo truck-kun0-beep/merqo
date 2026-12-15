@@ -75,6 +75,7 @@ import com.merqo.pos.CashSessionService;
 import com.merqo.pos.CashSessionStatus;
 import com.merqo.pos.SaleRepository;
 import com.merqo.pos.SaleService;
+import com.merqo.tenancy.TenantContext;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -426,12 +427,14 @@ public class DemoFinanceContributor implements DemoDataContributor {
         // DEAD_STOCK at UT (append-only movement inserted directly at 75 days ago, never sold)
         if (inventoryService.balanceOf(ut.getId(), archiveVar.getId()) == null) {
             Instant oldAt = now.minus(75, ChronoUnit.DAYS);
+            UUID businessId = TenantContext.require();
             jdbc.update(
                     """
-                    INSERT INTO inventory_balances (id, location_id, variant_id, on_hand, reserved, in_inspection, updated_at)
-                    VALUES (?, ?, ?, 12, 0, 0, ?)
-                    ON CONFLICT (location_id, variant_id) DO NOTHING
+                    INSERT INTO inventory_balances (business_id, id, location_id, variant_id, on_hand, reserved, in_inspection, updated_at)
+                    VALUES (?, ?, ?, ?, 12, 0, 0, ?)
+                    ON CONFLICT (business_id, location_id, variant_id) DO NOTHING
                     """,
+                    businessId,
                     UUID.randomUUID(),
                     ut.getId(),
                     archiveVar.getId(),
@@ -439,11 +442,12 @@ public class DemoFinanceContributor implements DemoDataContributor {
             jdbc.update(
                     """
                     INSERT INTO stock_movements
-                        (id, location_id, variant_id, movement_type, quantity_delta, on_hand_after,
+                        (business_id, id, location_id, variant_id, movement_type, quantity_delta, on_hand_after,
                          unit_cost, reference_type, note, created_by, created_at)
-                    VALUES (?, ?, ?, 'OPENING_BALANCE', 12, 12, 600.00, 'FIN_DEMO_SEED',
+                    VALUES (?, ?, ?, ?, 'OPENING_BALANCE', 12, 12, 600.00, 'FIN_DEMO_SEED',
                             'Demo archive slow stock', ?, ?)
                     """,
+                    businessId,
                     UUID.randomUUID(),
                     ut.getId(),
                     archiveVar.getId(),
@@ -975,12 +979,14 @@ public class DemoFinanceContributor implements DemoDataContributor {
             return;
         }
         Instant adjAt = now.minus(4, ChronoUnit.DAYS);
+        UUID businessId = TenantContext.require();
         jdbc.update(
                 """
                 INSERT INTO stock_adjustments
-                    (id, number, location_id, reason, note, is_flagged, total_value_at_cost, created_by, created_at)
-                VALUES (?, 'ADJ-FIN-DEMO-01', ?, 'DAMAGED', 'Water leak near back shelf (demo)', TRUE, 7600.00, ?, ?)
+                    (business_id, id, number, location_id, reason, note, is_flagged, total_value_at_cost, created_by, created_at)
+                VALUES (?, ?, 'ADJ-FIN-DEMO-01', ?, 'DAMAGED', 'Water leak near back shelf (demo)', TRUE, 7600.00, ?, ?)
                 """,
+                businessId,
                 UUID.randomUUID(),
                 ut.getId(),
                 owner.getId(),
@@ -988,11 +994,12 @@ public class DemoFinanceContributor implements DemoDataContributor {
         jdbc.update(
                 """
                 INSERT INTO stock_movements
-                    (id, location_id, variant_id, movement_type, quantity_delta, on_hand_after,
+                    (business_id, id, location_id, variant_id, movement_type, quantity_delta, on_hand_after,
                      unit_cost, reference_type, note, created_by, created_at)
-                VALUES (?, ?, ?, 'ADJUSTMENT_OUT', -4, 180, 1900.00, 'STOCK_ADJUSTMENT',
+                VALUES (?, ?, ?, ?, 'ADJUSTMENT_OUT', -4, 180, 1900.00, 'STOCK_ADJUSTMENT',
                         'Demo flagged shrinkage', ?, ?)
                 """,
+                businessId,
                 UUID.randomUUID(),
                 ut.getId(),
                 sneaker40.getId(),
@@ -1024,6 +1031,7 @@ public class DemoFinanceContributor implements DemoDataContributor {
         java.util.List<UUID> settleOrderIds = new java.util.ArrayList<>();
         java.util.List<BigDecimal> settleCods = new java.util.ArrayList<>();
 
+        UUID businessId = TenantContext.require();
         for (int i = 0; i < 6; i++) {
             String key = String.format("fin-demo-ord-%02d", i + 1);
             Location fulLoc = deliverLocs[i];
@@ -1052,7 +1060,8 @@ public class DemoFinanceContributor implements DemoDataContributor {
                 markOrderFulfilledAndDelivered(
                         oid, fulLoc.getId(), currentCost(v), owner, ordAt, OrderStatus.DELIVERED);
                 jdbc.update(
-                        "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', ?, ?, ?)",
+                        "INSERT INTO cod_collections (business_id, id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, ?, 'PATHAO', ?, ?, ?)",
+                        businessId,
                         UUID.randomUUID(),
                         oid,
                         codAmt,
@@ -1079,10 +1088,11 @@ public class DemoFinanceContributor implements DemoDataContributor {
             jdbc.update(
                     """
                     INSERT INTO courier_settlements
-                        (id, settlement_number, courier, reference, received_on, receive_method,
+                        (business_id, id, settlement_number, courier, reference, received_on, receive_method,
                          amount_received, fees_total, difference, difference_kind, recorded_by)
-                    VALUES (?, 'STL-FIN-DEMO-01', 'PATHAO', 'PATHAO-DEMO-BATCH', ?, 'BANK', ?, ?, 0, 'NONE', ?)
+                    VALUES (?, ?, 'STL-FIN-DEMO-01', 'PATHAO', 'PATHAO-DEMO-BATCH', ?, 'BANK', ?, ?, 0, 'NONE', ?)
                     """,
+                    businessId,
                     settlementBatchId,
                     Date.valueOf(today.minusDays(5)),
                     totalNet,
@@ -1093,9 +1103,10 @@ public class DemoFinanceContributor implements DemoDataContributor {
                 jdbc.update(
                         """
                         INSERT INTO courier_settlement_lines
-                            (id, settlement_id, order_id, cod_collected_amount, fee, net)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                            (business_id, id, settlement_id, order_id, cod_collected_amount, fee, net)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
+                        businessId,
                         UUID.randomUUID(),
                         settlementBatchId,
                         settleOrderIds.get(i),
@@ -1197,9 +1208,10 @@ public class DemoFinanceContributor implements DemoDataContributor {
             jdbc.update(
                     """
                     INSERT INTO order_payments
-                        (id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
-                    VALUES (?, 'PAY-FIN-DEMO-OD', ?, 'BKASH', 500.00, 'WEBSITE_CLAIM', ?, ?)
+                        (business_id, id, payment_number, order_id, method, amount, source, recorded_by, recorded_at)
+                    VALUES (?, ?, 'PAY-FIN-DEMO-OD', ?, 'BKASH', 500.00, 'WEBSITE_CLAIM', ?, ?)
                     """,
+                    businessId,
                     UUID.randomUUID(),
                     payOdId,
                     owner.getId(),
@@ -1230,7 +1242,8 @@ public class DemoFinanceContributor implements DemoDataContributor {
                     now.minus(13, ChronoUnit.DAYS),
                     OrderStatus.DELIVERED);
             jdbc.update(
-                    "INSERT INTO cod_collections (id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, 'PATHAO', 2260.00, ?, ?)",
+                    "INSERT INTO cod_collections (business_id, id, order_id, courier, amount, collected_on, recorded_by) VALUES (?, ?, ?, 'PATHAO', 2260.00, ?, ?)",
+                    businessId,
                     UUID.randomUUID(),
                     codGapId,
                     Date.valueOf(today.minusDays(10)),
@@ -1264,20 +1277,22 @@ public class DemoFinanceContributor implements DemoDataContributor {
             jdbc.update(
                     """
                     INSERT INTO shipments
-                        (id, shipment_number, order_id, courier, source, consignment_id,
+                        (business_id, id, shipment_number, order_id, courier, source, consignment_id,
                          recipient_name, recipient_phone, recipient_address, cod_amount, booked_by, booked_at)
-                    VALUES (?, 'SHP-FIN-DEMO-EXC', ?, 'PATHAO', 'API', 'CON-FIN-EXC',
+                    VALUES (?, ?, 'SHP-FIN-DEMO-EXC', ?, 'PATHAO', 'API', 'CON-FIN-EXC',
                             'Tariqul Islam', '01677889900', 'Chittagong', 2660.00, ?, ?)
                     """,
+                    businessId,
                     shipmentId,
                     shpExcId,
                     owner.getId(),
                     Timestamp.from(now.minus(4, ChronoUnit.DAYS)));
             jdbc.update(
                     """
-                    INSERT INTO shipment_events (id, shipment_id, status, raw_status, source, occurred_at)
-                    VALUES (?, ?, 'DELIVERY_FAILED', 'customer unreachable', 'COURIER_POLL', ?)
+                    INSERT INTO shipment_events (business_id, id, shipment_id, status, raw_status, source, occurred_at)
+                    VALUES (?, ?, ?, 'DELIVERY_FAILED', 'customer unreachable', 'COURIER_POLL', ?)
                     """,
+                    businessId,
                     UUID.randomUUID(),
                     shipmentId,
                     Timestamp.from(now.minus(2, ChronoUnit.DAYS)));

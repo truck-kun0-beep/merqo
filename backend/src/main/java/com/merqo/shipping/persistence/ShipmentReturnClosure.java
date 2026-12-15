@@ -8,13 +8,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Append-only closure of a shipment return that came back short (missing units explained by a
  * required note).
  */
 @Entity
 @Table(name = "shipment_return_closures")
-public class ShipmentReturnClosure {
+public class ShipmentReturnClosure extends TenantOwned {
 
     @Id private UUID id;
 

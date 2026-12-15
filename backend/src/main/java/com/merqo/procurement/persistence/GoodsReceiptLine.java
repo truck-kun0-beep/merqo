@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Append-only goods receipt line item recording received quantity, unit cost snapshot, PO line cost
  * snapshot, and variance/over-receipt notes. Protected by a database trigger refusing {@code
@@ -15,7 +17,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "goods_receipt_lines")
-public class GoodsReceiptLine {
+public class GoodsReceiptLine extends TenantOwned {
 
     @Id private UUID id;
 

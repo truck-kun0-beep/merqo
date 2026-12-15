@@ -8,11 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Join entity linking a supplier to a product category they supply. */
 @Entity
 @Table(name = "supplier_categories")
 @IdClass(SupplierCategoryId.class)
-public class SupplierCategory {
+public class SupplierCategory extends TenantOwned {
 
     @Id
     @Column(name = "supplier_id", nullable = false)

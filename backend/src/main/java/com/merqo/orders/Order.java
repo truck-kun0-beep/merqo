@@ -15,11 +15,12 @@ import com.merqo.orders.domain.OrderChannel;
 import com.merqo.orders.domain.OrderStatus;
 import com.merqo.orders.domain.PaymentTerms.ClaimedAdvanceMethod;
 import com.merqo.orders.domain.PaymentTerms.PaymentMode;
+import com.merqo.tenancy.TenantOwned;
 
 /** Persistent online or manual order fulfilled at the online warehouse. */
 @Entity
 @Table(name = "orders")
-public class Order {
+public class Order extends TenantOwned {
 
     @Id private UUID id;
 

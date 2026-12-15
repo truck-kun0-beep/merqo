@@ -21,6 +21,8 @@ import com.merqo.access.Permission;
 import com.merqo.access.PermissionTemplateRepository;
 import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
+import com.merqo.tenancy.LoginDirectoryService;
+import com.merqo.tenancy.TenantContext;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 import com.merqo.user.UserTemplateAssignment;
@@ -58,6 +60,7 @@ public class DemoAccountsContributor implements DemoDataContributor {
     private final ManagerDelegationRepository delegationRepository;
     private final PermissionTemplateRepository templateRepository;
     private final DelegationDefaults delegationDefaults;
+    private final LoginDirectoryService loginDirectoryService;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
@@ -81,6 +84,7 @@ public class DemoAccountsContributor implements DemoDataContributor {
             ManagerDelegationRepository delegationRepository,
             PermissionTemplateRepository templateRepository,
             DelegationDefaults delegationDefaults,
+            LoginDirectoryService loginDirectoryService,
             PasswordEncoder passwordEncoder,
             Clock clock) {
         this.userRepository = userRepository;
@@ -90,6 +94,7 @@ public class DemoAccountsContributor implements DemoDataContributor {
         this.delegationRepository = delegationRepository;
         this.templateRepository = templateRepository;
         this.delegationDefaults = delegationDefaults;
+        this.loginDirectoryService = loginDirectoryService;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -157,7 +162,9 @@ public class DemoAccountsContributor implements DemoDataContributor {
             Instant now) {
         Optional<AppUser> existing = userRepository.findByDemoKey(demoKey);
         if (existing.isPresent()) {
-            return existing.get();
+            AppUser found = existing.get();
+            loginDirectoryService.register(found, TenantContext.require(), now);
+            return found;
         }
         AppUser user =
                 new AppUser(
@@ -171,7 +178,9 @@ public class DemoAccountsContributor implements DemoDataContributor {
         user.setDemo(true);
         user.setDemoKey(demoKey);
         user.setMustChangePassword(false);
-        return userRepository.save(user);
+        AppUser saved = userRepository.save(user);
+        loginDirectoryService.register(saved, TenantContext.require(), now);
+        return saved;
     }
 
     private void assign(AppUser user, String locationCode, AssignmentType type, Instant now) {

@@ -54,6 +54,8 @@ import com.merqo.promotion.PromotionRepository;
 import com.merqo.promotion.PromotionService;
 import com.merqo.promotion.PromotionService.ConflictAction;
 import com.merqo.promotion.PromotionService.PromotionRequest;
+import com.merqo.tenancy.IntegrationKeyDirectoryService;
+import com.merqo.tenancy.TenantContext;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -93,6 +95,7 @@ public class DemoOrdersContributor implements DemoDataContributor {
     private final ManualOrderService manualOrderService;
     private final AppUserRepository userRepository;
     private final PermissionService permissionService;
+    private final IntegrationKeyDirectoryService keyDirectoryService;
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
@@ -114,6 +117,7 @@ public class DemoOrdersContributor implements DemoDataContributor {
             ManualOrderService manualOrderService,
             AppUserRepository userRepository,
             PermissionService permissionService,
+            IntegrationKeyDirectoryService keyDirectoryService,
             ObjectMapper objectMapper,
             JdbcTemplate jdbcTemplate,
             Clock clock) {
@@ -133,6 +137,7 @@ public class DemoOrdersContributor implements DemoDataContributor {
         this.manualOrderService = manualOrderService;
         this.userRepository = userRepository;
         this.permissionService = permissionService;
+        this.keyDirectoryService = keyDirectoryService;
         this.objectMapper = objectMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
@@ -704,21 +709,26 @@ public class DemoOrdersContributor implements DemoDataContributor {
     }
 
     private IntegrationClient ensureDemoClient(UUID ownerUserId, Instant now) {
-        return clientRepository
-                .findByDemoKey(DemoSimulatorController.DEMO_CLIENT_KEY)
-                .orElseGet(
-                        () ->
-                                clientRepository.save(
-                                        new IntegrationClient(
-                                                UUID.randomUUID(),
-                                                "Demo Webshop",
-                                                DemoSimulatorController.DEMO_CLIENT_KEY_ID,
-                                                secretCipher.encrypt(
-                                                        DemoSimulatorController.DEMO_CLIENT_SECRET),
-                                                true,
-                                                ownerUserId,
-                                                now,
-                                                DemoSimulatorController.DEMO_CLIENT_KEY)));
+        IntegrationClient client =
+                clientRepository
+                        .findByDemoKey(DemoSimulatorController.DEMO_CLIENT_KEY)
+                        .orElseGet(
+                                () ->
+                                        clientRepository.save(
+                                                new IntegrationClient(
+                                                        UUID.randomUUID(),
+                                                        "Demo Webshop",
+                                                        DemoSimulatorController.DEMO_CLIENT_KEY_ID,
+                                                        secretCipher.encrypt(
+                                                                DemoSimulatorController
+                                                                        .DEMO_CLIENT_SECRET),
+                                                        true,
+                                                        ownerUserId,
+                                                        now,
+                                                        DemoSimulatorController.DEMO_CLIENT_KEY)));
+        keyDirectoryService.register(
+                client.getKeyId(), client.getId(), TenantContext.require(), now);
+        return client;
     }
 
     private UUID seedOnlineOrder(

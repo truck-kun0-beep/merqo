@@ -1,5 +1,7 @@
 package com.merqo.payments;
 
+import java.util.UUID;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
@@ -8,6 +10,7 @@ import org.springframework.stereotype.Component;
 import com.merqo.common.error.ConflictException;
 import com.merqo.common.error.ErrorCodes;
 import com.merqo.payments.domain.PaymentReferenceGuard;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * PostgreSQL advisory-lock implementation of {@link PaymentReferenceGuard}.
@@ -31,7 +34,8 @@ public class JpaPaymentReferenceGuard implements PaymentReferenceGuard {
         if (!"BKASH".equals(normalizedMethod) && !"NAGAD".equals(normalizedMethod)) {
             return;
         }
-        String lockKey = normalizedMethod + ":" + normalizedReference;
+        UUID businessId = TenantContext.require();
+        String lockKey = businessId + ":" + normalizedMethod + ":" + normalizedReference;
         entityManager
                 .createNativeQuery("SELECT pg_advisory_xact_lock(hashtext(?1))")
                 .setParameter(1, lockKey)

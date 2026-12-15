@@ -76,6 +76,7 @@ import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
+import com.merqo.tenancy.NumberService;
 
 /**
  * Books parcels with a courier, and holds the rules around it.
@@ -131,6 +132,7 @@ public class ShipmentBookingService {
     private final CourierLocationService locationService;
     private final SettingService settingService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
 
     /**
@@ -170,6 +172,7 @@ public class ShipmentBookingService {
             CourierLocationService locationService,
             SettingService settingService,
             AuditService auditService,
+            NumberService numberService,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
@@ -183,6 +186,7 @@ public class ShipmentBookingService {
         this.locationService = locationService;
         this.settingService = settingService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
         this.ownTransaction = new TransactionTemplate(transactionManager);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -1373,7 +1377,7 @@ public class ShipmentBookingService {
      * @return the number, for example {@code SHP-000001}
      */
     private String nextShipmentNumber() {
-        return "SHP-%06d".formatted(shipmentRepository.nextShipmentSequence());
+        return "SHP-%06d".formatted(numberService.next(NumberService.SHIPMENT_NUMBER));
     }
 
     /**

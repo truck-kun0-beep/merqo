@@ -8,13 +8,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Purchase order line item carrying variant snapshot fields at PO creation/draft update time.
  * Received and outstanding quantities are always derived from {@code goods_receipt_lines}.
  */
 @Entity
 @Table(name = "purchase_order_lines")
-public class PurchaseOrderLine {
+public class PurchaseOrderLine extends TenantOwned {
 
     @Id private UUID id;
 

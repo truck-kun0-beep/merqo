@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One line of a stock count.
  *
@@ -28,7 +30,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "stock_count_lines")
-public class StockCountLine {
+public class StockCountLine extends TenantOwned {
 
     @Id private UUID id;
 

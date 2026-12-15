@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * The link between a promotion and one variant it covers.
  *
@@ -31,7 +33,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "promotion_variants")
 @IdClass(PromotionVariantId.class)
-public class PromotionVariant {
+public class PromotionVariant extends TenantOwned {
 
     @Id
     @Column(name = "promotion_id", nullable = false)

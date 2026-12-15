@@ -21,6 +21,8 @@ import com.merqo.audit.AuditService;
 import com.merqo.common.error.ErrorCodes;
 import com.merqo.common.error.NotFoundException;
 import com.merqo.common.error.ValidationException;
+import com.merqo.tenancy.IntegrationKeyDirectoryService;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * Manages external website integration API keys for the owner.
@@ -33,6 +35,7 @@ public class IntegrationClientService {
 
     private final IntegrationClientRepository clientRepository;
     private final SecretCipher secretCipher;
+    private final IntegrationKeyDirectoryService keyDirectoryService;
     private final AuditService auditService;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -40,10 +43,12 @@ public class IntegrationClientService {
     public IntegrationClientService(
             IntegrationClientRepository clientRepository,
             SecretCipher secretCipher,
+            IntegrationKeyDirectoryService keyDirectoryService,
             AuditService auditService,
             Clock clock) {
         this.clientRepository = clientRepository;
         this.secretCipher = secretCipher;
+        this.keyDirectoryService = keyDirectoryService;
         this.auditService = auditService;
         this.clock = clock;
     }
@@ -77,6 +82,8 @@ public class IntegrationClientService {
                         now,
                         null);
         clientRepository.save(client);
+        keyDirectoryService.register(
+                client.getKeyId(), client.getId(), TenantContext.require(), now);
 
         auditService.record(
                 new AuditEvent.Builder(AuditAction.INTEGRATION_CLIENT_CREATED, "integration_client")

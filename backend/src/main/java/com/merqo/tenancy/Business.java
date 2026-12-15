@@ -100,6 +100,10 @@ public class Business {
         return slug;
     }
 
+    public void setSlug(String slug) {
+        this.slug = normalizeSlug(slug);
+    }
+
     public Status getStatus() {
         return status;
     }
@@ -126,6 +130,10 @@ public class Business {
 
     public boolean isDemo() {
         return demo;
+    }
+
+    public void setDemo(boolean demo) {
+        this.demo = demo;
     }
 
     public Instant getCreatedAt() {

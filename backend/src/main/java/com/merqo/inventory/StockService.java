@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +41,7 @@ import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 
 /**
  * The rules of the stock: the adjustments, the policies, the counts and the readings.
@@ -87,7 +87,7 @@ public class StockService {
     private final InventoryService inventoryService;
     private final SettingService settingService;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final NumberService numberService;
     private final Clock clock;
 
     /**
@@ -125,7 +125,7 @@ public class StockService {
             InventoryService inventoryService,
             SettingService settingService,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate,
+            NumberService numberService,
             Clock clock) {
         this.balanceRepository = balanceRepository;
         this.movementRepository = movementRepository;
@@ -141,7 +141,7 @@ public class StockService {
         this.inventoryService = inventoryService;
         this.settingService = settingService;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -907,7 +907,7 @@ public class StockService {
      * @return the number, for example {@code ADJ-000001}
      */
     private String nextAdjustmentNumber() {
-        return String.format("ADJ-%06d", nextSequenceValue("adjustment_number_sequence"));
+        return String.format("ADJ-%06d", numberService.next(NumberService.ADJUSTMENT_NUMBER));
     }
 
     /**
@@ -916,19 +916,7 @@ public class StockService {
      * @return the number, for example {@code CNT-000001}
      */
     private String nextCountNumber() {
-        return String.format("CNT-%06d", nextSequenceValue("count_number_sequence"));
-    }
-
-    /**
-     * The next value of one of the number sequences.
-     *
-     * @param sequenceName the name of the sequence
-     * @return the next value
-     */
-    private long nextSequenceValue(String sequenceName) {
-        Long value =
-                jdbcTemplate.queryForObject("select nextval('" + sequenceName + "')", Long.class);
-        return value == null ? 1L : value;
+        return String.format("CNT-%06d", numberService.next(NumberService.COUNT_NUMBER));
     }
 
     private Set<UUID> intersect(Set<UUID> first, Set<UUID> second) {

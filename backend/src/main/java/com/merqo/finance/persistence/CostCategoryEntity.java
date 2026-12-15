@@ -12,15 +12,16 @@ import jakarta.persistence.Table;
 
 import com.merqo.finance.domain.CostCategory;
 import com.merqo.finance.domain.CostKind;
+import com.merqo.tenancy.TenantOwned;
 
 /** Mutable master entity representing an operating cost category. */
 @Entity
 @Table(name = "cost_categories")
-public class CostCategoryEntity {
+public class CostCategoryEntity extends TenantOwned {
 
     @Id private UUID id;
 
-    @Column(name = "code", nullable = false, unique = true, length = 40)
+    @Column(name = "code", nullable = false, length = 40)
     private String code;
 
     @Column(name = "label", nullable = false, length = 120)

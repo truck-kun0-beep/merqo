@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only percentage share belonging to one {@link AllocationRuleVersionEntity}. */
 @Entity
 @Table(name = "allocation_rule_shares")
-public class AllocationRuleShareEntity {
+public class AllocationRuleShareEntity extends TenantOwned {
 
     @Id private UUID id;
 

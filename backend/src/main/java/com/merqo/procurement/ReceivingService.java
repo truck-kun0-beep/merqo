@@ -63,6 +63,7 @@ import com.merqo.procurement.persistence.SupplierLedgerEntryRepository;
 import com.merqo.procurement.persistence.SupplierRepository;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -97,6 +98,7 @@ public class ReceivingService {
     private final InventoryService inventoryService;
     private final SettingService settingService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
@@ -115,6 +117,7 @@ public class ReceivingService {
             InventoryService inventoryService,
             SettingService settingService,
             AuditService auditService,
+            NumberService numberService,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.purchaseOrderRepository = purchaseOrderRepository;
@@ -131,6 +134,7 @@ public class ReceivingService {
         this.inventoryService = inventoryService;
         this.settingService = settingService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -589,7 +593,7 @@ public class ReceivingService {
         Instant effectiveNow = explicitNow != null ? explicitNow : Instant.now(clock);
         String receiptNumber =
                 ProcurementFormatting.humanNumber(
-                        "GRN", goodsReceiptRepository.nextReceiptSequence());
+                        "GRN", numberService.next(NumberService.GOODS_RECEIPT_NUMBER));
 
         GoodsReceipt receipt =
                 new GoodsReceipt(
@@ -658,7 +662,7 @@ public class ReceivingService {
         if (totalValue.amount().signum() > 0) {
             String ledgerNumber =
                     ProcurementFormatting.humanNumber(
-                            "LED", ledgerEntryRepository.nextLedgerSequence());
+                            "LED", numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER));
             LocalDate entryDateDhaka =
                     effectiveNow.atZone(ProcurementFormatting.DHAKA_ZONE).toLocalDate();
             String ledgerNote = "Goods receipt " + receipt.getReceiptNumber();

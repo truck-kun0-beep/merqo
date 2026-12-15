@@ -40,6 +40,8 @@ import com.merqo.common.error.ConflictException;
 import com.merqo.common.error.ForbiddenException;
 import com.merqo.common.error.NotFoundException;
 import com.merqo.common.error.ValidationException;
+import com.merqo.tenancy.LoginDirectoryService;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * The rules of the user accounts.
@@ -84,6 +86,7 @@ public class UserService {
     private final DelegationDefaults delegationDefaults;
     private final PasswordPolicy passwordPolicy;
     private final PasswordEncoder passwordEncoder;
+    private final LoginDirectoryService loginDirectoryService;
     private final AuditService auditService;
     private final Clock clock;
 
@@ -117,6 +120,7 @@ public class UserService {
             DelegationDefaults delegationDefaults,
             PasswordPolicy passwordPolicy,
             PasswordEncoder passwordEncoder,
+            LoginDirectoryService loginDirectoryService,
             AuditService auditService,
             Clock clock) {
         this.userRepository = userRepository;
@@ -131,6 +135,7 @@ public class UserService {
         this.delegationDefaults = delegationDefaults;
         this.passwordPolicy = passwordPolicy;
         this.passwordEncoder = passwordEncoder;
+        this.loginDirectoryService = loginDirectoryService;
         this.auditService = auditService;
         this.clock = clock;
     }
@@ -225,10 +230,11 @@ public class UserService {
         }
 
         Username normalizedUsername = Username.of(username);
+        String normalizedEmail = normalizeEmail(email);
+        loginDirectoryService.assertAvailable(normalizedUsername.value(), normalizedEmail);
         if (userRepository.existsByUsernameIgnoreCase(normalizedUsername.value())) {
             throw new ConflictException("DUPLICATE_VALUE", "This username is already taken.");
         }
-        String normalizedEmail = normalizeEmail(email);
         if (normalizedEmail != null && userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException("DUPLICATE_VALUE", "This email address is already taken.");
         }
@@ -264,6 +270,7 @@ public class UserService {
             user.setMaxDiscountPercent(maxDiscountPercent);
         }
         userRepository.save(user);
+        loginDirectoryService.register(user, TenantContext.require(), now);
 
         if (templateIds != null && !templateIds.isEmpty()) {
             replaceTemplates(context, user, templateIds);
@@ -310,6 +317,7 @@ public class UserService {
         String oldEmail = user.getEmail();
         BigDecimal oldDiscount = user.getMaxDiscountPercent();
 
+        Instant now = Instant.now(clock);
         if (fullName != null && !fullName.isBlank()) {
             user.setFullName(fullName.trim());
         }
@@ -334,7 +342,11 @@ public class UserService {
             }
             user.setMaxDiscountPercent(maxDiscountPercent);
         }
-        user.setUpdatedAt(Instant.now(clock));
+        user.setUpdatedAt(now);
+        if (email != null) {
+            loginDirectoryService.updateEmail(
+                    user.getId(), TenantContext.require(), oldEmail, user.getEmail(), now);
+        }
         userRepository.save(user);
 
         auditService.record(

@@ -7,6 +7,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One line of a stock transfer.
  *
@@ -26,7 +28,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "stock_transfer_items")
-public class StockTransferItem {
+public class StockTransferItem extends TenantOwned {
 
     @Id private UUID id;
 

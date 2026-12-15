@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.procurement.domain.PurchaseOrderStatus;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Purchase order header entity. Mutable only while {@code status == DRAFT}; lifecycle transitions
@@ -19,7 +20,7 @@ import com.merqo.procurement.domain.PurchaseOrderStatus;
  */
 @Entity
 @Table(name = "purchase_orders")
-public class PurchaseOrder {
+public class PurchaseOrder extends TenantOwned {
 
     /** Origin channel of the purchase order. */
     public enum Source {

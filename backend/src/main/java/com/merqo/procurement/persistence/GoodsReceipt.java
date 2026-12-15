@@ -9,13 +9,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Append-only goods receipt header (GRN). Protected by a database trigger refusing {@code UPDATE}
  * and {@code DELETE}.
  */
 @Entity
 @Table(name = "goods_receipts")
-public class GoodsReceipt {
+public class GoodsReceipt extends TenantOwned {
 
     @Id private UUID id;
 

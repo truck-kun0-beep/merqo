@@ -45,6 +45,8 @@ import com.merqo.orders.domain.IncomingOrderValidator;
 import com.merqo.orders.domain.OrderChannel;
 import com.merqo.orders.domain.OrderRuleException;
 import com.merqo.orders.domain.OrderStatus;
+import com.merqo.tenancy.NumberService;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * Orchestrates idempotent external website order intake from HMAC-authenticated callers into {@code
@@ -66,6 +68,7 @@ public class OrderIntakeService {
     private final VariantBarcodeRepository barcodeRepository;
     private final OnlinePricingService onlinePricingService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
@@ -83,6 +86,7 @@ public class OrderIntakeService {
             VariantBarcodeRepository barcodeRepository,
             OnlinePricingService onlinePricingService,
             AuditService auditService,
+            NumberService numberService,
             JdbcTemplate jdbcTemplate,
             TransactionTemplate transactionTemplate,
             Clock clock) {
@@ -98,6 +102,7 @@ public class OrderIntakeService {
         this.barcodeRepository = barcodeRepository;
         this.onlinePricingService = onlinePricingService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
@@ -156,15 +161,17 @@ public class OrderIntakeService {
             String externalOrderId,
             String payloadHash,
             HttpServletRequest httpRequest) {
+        UUID businessId = TenantContext.require();
         Instant now = Instant.now(clock);
         Timestamp ts = Timestamp.from(now);
         jdbcTemplate.update(
                 """
                 INSERT INTO integration_inbox (
-                    id, client_id, external_order_id, payload_hash, status, attempts, received_at
-                ) VALUES (?, ?, ?, ?, 'RECEIVED', 1, ?)
-                ON CONFLICT (client_id, external_order_id) DO NOTHING
+                    business_id, id, client_id, external_order_id, payload_hash, status, attempts, received_at
+                ) VALUES (?, ?, ?, ?, ?, 'RECEIVED', 1, ?)
+                ON CONFLICT (business_id, client_id, external_order_id) DO NOTHING
                 """,
+                businessId,
                 UUID.randomUUID(),
                 client.getId(),
                 externalOrderId,
@@ -323,7 +330,7 @@ public class OrderIntakeService {
         }
 
         UUID orderId = UUID.randomUUID();
-        String orderNumber = OrderNumber.format(orderRepository.nextOrderSequence());
+        String orderNumber = OrderNumber.format(numberService.next(NumberService.ORDER_NUMBER));
         Order order =
                 new Order(
                         orderId,

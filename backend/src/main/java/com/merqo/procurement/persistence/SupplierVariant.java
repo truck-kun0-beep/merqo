@@ -9,13 +9,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Mutable supplier-to-variant link holding optional supplier SKU, agreed unit cost, lead time, and
  * whether this supplier is the preferred supplier for the variant.
  */
 @Entity
 @Table(name = "supplier_variants")
-public class SupplierVariant {
+public class SupplierVariant extends TenantOwned {
 
     @Id private UUID id;
 

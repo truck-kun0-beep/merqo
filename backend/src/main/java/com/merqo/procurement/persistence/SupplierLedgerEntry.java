@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 
 import com.merqo.procurement.domain.LedgerEntryType;
 import com.merqo.procurement.domain.SupplierPaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only supplier financial ledger entry. Protected by a database trigger refusing {@code
@@ -22,7 +23,7 @@ import com.merqo.procurement.domain.SupplierPaymentMethod;
  */
 @Entity
 @Table(name = "supplier_ledger_entries")
-public class SupplierLedgerEntry {
+public class SupplierLedgerEntry extends TenantOwned {
 
     @Id private UUID id;
 

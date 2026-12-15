@@ -37,6 +37,7 @@ import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
 import com.merqo.pos.domain.CashSessionReconciler;
 import com.merqo.pos.domain.PaymentMethod;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -57,6 +58,7 @@ public class CashSessionService {
     private final LocationRepository locationRepository;
     private final AppUserRepository userRepository;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
     private final TransactionTemplate requiresNewTemplate;
 
@@ -67,12 +69,14 @@ public class CashSessionService {
             LocationRepository locationRepository,
             AppUserRepository userRepository,
             AuditService auditService,
+            NumberService numberService,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.sessionRepository = sessionRepository;
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
         this.requiresNewTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTemplate.setPropagationBehavior(
@@ -151,7 +155,7 @@ public class CashSessionService {
                                             ErrorCodes.SESSION_ALREADY_OPEN,
                                             "You already have an open cash session.");
                                 }
-                                long seq = sessionRepository.nextSessionNumberSeq();
+                                long seq = numberService.next(NumberService.CASH_SESSION_NUMBER);
                                 String sessionNumber = "CS-%06d".formatted(seq);
                                 CashSession session =
                                         new CashSession(

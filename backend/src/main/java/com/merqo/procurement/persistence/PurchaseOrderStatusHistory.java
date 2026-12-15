@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.procurement.domain.PurchaseOrderStatus;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only status transition record for a purchase order. Protected by a database trigger
@@ -18,7 +19,7 @@ import com.merqo.procurement.domain.PurchaseOrderStatus;
  */
 @Entity
 @Table(name = "purchase_order_status_history")
-public class PurchaseOrderStatusHistory {
+public class PurchaseOrderStatusHistory extends TenantOwned {
 
     @Id private UUID id;
 

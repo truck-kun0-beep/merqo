@@ -11,6 +11,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * JPA entity representing a POS cash drawer shift session.
  *
@@ -18,12 +20,12 @@ import jakarta.persistence.Table;
  * cashier's shift at a single branch. Once {@link CashSessionStatus#CLOSED}, a database trigger
  * forbids any further updates or deletes.
  *
- * <p>OOP concept: <b>Encapsulation &amp; Entity State Guard</b> — {@link #close} encapsulates the
+ * <p>OOP concept: <b>Encapsulation &amp; Entity State Guard</b> â€” {@link #close} encapsulates the
  * transition from {@code OPEN} to {@code CLOSED} and prevents mutating an already closed session.
  */
 @Entity
 @Table(name = "cash_sessions")
-public class CashSession {
+public class CashSession extends TenantOwned {
 
     @Id private UUID id;
 

@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Mutable supplier master profile entity.
  *
@@ -15,12 +17,12 @@ import jakarta.persistence.Table;
  * never deleted. Contact fields ({@code phone}, {@code whatsappNumber}, {@code address}) must never
  * be written to application logs.
  *
- * <p>OOP concept: <b>Encapsulation</b> — updates happen through controlled domain/entity setters
+ * <p>OOP concept: <b>Encapsulation</b> â€” updates happen through controlled domain/entity setters
  * rather than arbitrary field mutation.
  */
 @Entity
 @Table(name = "suppliers")
-public class Supplier {
+public class Supplier extends TenantOwned {
 
     @Id private UUID id;
 

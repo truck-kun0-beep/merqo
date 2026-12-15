@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 
 import com.merqo.catalog.domain.DiscountType;
 import com.merqo.catalog.domain.Scope;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One promotion of the catalogue.
@@ -33,7 +34,7 @@ import com.merqo.catalog.domain.Scope;
  */
 @Entity
 @Table(name = "promotions")
-public class Promotion {
+public class Promotion extends TenantOwned {
 
     @Id private UUID id;
 

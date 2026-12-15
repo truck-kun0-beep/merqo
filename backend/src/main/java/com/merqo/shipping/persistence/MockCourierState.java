@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.shipping.domain.Courier;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * The state of one parcel of the simulated courier.
@@ -25,7 +26,7 @@ import com.merqo.shipping.domain.Courier;
  */
 @Entity
 @Table(name = "mock_courier_state")
-public class MockCourierState {
+public class MockCourierState extends TenantOwned {
 
     @Id private UUID id;
 

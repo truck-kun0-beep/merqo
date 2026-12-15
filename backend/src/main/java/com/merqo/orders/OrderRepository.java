@@ -16,9 +16,6 @@ import org.springframework.data.repository.query.Param;
 public interface OrderRepository
         extends JpaRepository<Order, UUID>, JpaSpecificationExecutor<Order> {
 
-    @Query(value = "SELECT nextval('order_number_sequence')", nativeQuery = true)
-    long nextOrderSequence();
-
     Optional<Order> findByIntegrationClientIdAndExternalOrderId(
             UUID integrationClientId, String externalOrderId);
 

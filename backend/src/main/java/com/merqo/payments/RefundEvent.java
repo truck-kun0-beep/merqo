@@ -12,11 +12,12 @@ import jakarta.persistence.Table;
 
 import com.merqo.payments.domain.RefundPayoutMethod;
 import com.merqo.payments.domain.RefundStatus.RefundEventType;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only transition event recorded against a {@link RefundRequest}. */
 @Entity
 @Table(name = "refund_events")
-public class RefundEvent {
+public class RefundEvent extends TenantOwned {
 
     @Id private UUID id;
 

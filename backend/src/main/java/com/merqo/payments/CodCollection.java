@@ -13,11 +13,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.payments.domain.CodRules.Courier;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only Cash-on-Delivery collection entry prior to courier settlement. */
 @Entity
 @Table(name = "cod_collections")
-public class CodCollection {
+public class CodCollection extends TenantOwned {
 
     /** Origin of the COD collection row. */
     public enum Source {

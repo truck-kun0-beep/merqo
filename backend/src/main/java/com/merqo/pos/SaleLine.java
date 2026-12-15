@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.catalog.domain.DiscountType;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only JPA entity representing a single line item of a completed POS sale.
@@ -18,12 +19,12 @@ import com.merqo.catalog.domain.DiscountType;
  * <p>Responsibility: persist immutable product/variant snapshots, resolved promotion and manual
  * discounts, tax breakdown, and internal cost snapshot. Database triggers forbid UPDATE and DELETE.
  *
- * <p>OOP concept: <b>Immutability &amp; Snapshot Pattern</b> — captures point-in-time prices,
+ * <p>OOP concept: <b>Immutability &amp; Snapshot Pattern</b> â€” captures point-in-time prices,
  * names, and cost so future catalog edits never rewrite historical receipts.
  */
 @Entity
 @Table(name = "sale_lines")
-public class SaleLine {
+public class SaleLine extends TenantOwned {
 
     @Id private UUID id;
 

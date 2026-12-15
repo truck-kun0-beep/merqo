@@ -9,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One sellable variant of a product.
  *
@@ -28,7 +30,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "product_variants")
-public class ProductVariant {
+public class ProductVariant extends TenantOwned {
 
     @Id private UUID id;
 

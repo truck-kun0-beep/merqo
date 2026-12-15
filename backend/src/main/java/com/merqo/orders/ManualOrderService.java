@@ -42,6 +42,7 @@ import com.merqo.orders.domain.PaymentTerms;
 import com.merqo.orders.domain.PaymentTerms.ClaimedAdvanceMethod;
 import com.merqo.orders.domain.PaymentTerms.PaymentMode;
 import com.merqo.orders.domain.PhoneNumber;
+import com.merqo.tenancy.NumberService;
 
 /**
  * Creates manual phone/WhatsApp orders with server-authoritative catalog + {@code ONLINE}
@@ -61,6 +62,7 @@ public class ManualOrderService {
     private final OnlinePricingService onlinePricingService;
     private final OrderStaffService orderStaffService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
 
     public ManualOrderService(
@@ -75,6 +77,7 @@ public class ManualOrderService {
             OnlinePricingService onlinePricingService,
             OrderStaffService orderStaffService,
             AuditService auditService,
+            NumberService numberService,
             Clock clock) {
         this.orderRepository = orderRepository;
         this.orderLineRepository = orderLineRepository;
@@ -87,6 +90,7 @@ public class ManualOrderService {
         this.onlinePricingService = onlinePricingService;
         this.orderStaffService = orderStaffService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -175,7 +179,7 @@ public class ManualOrderService {
 
         Instant now = Instant.now(clock);
         UUID orderId = UUID.randomUUID();
-        String orderNumber = OrderNumber.format(orderRepository.nextOrderSequence());
+        String orderNumber = OrderNumber.format(numberService.next(NumberService.ORDER_NUMBER));
         Order order =
                 new Order(
                         orderId,

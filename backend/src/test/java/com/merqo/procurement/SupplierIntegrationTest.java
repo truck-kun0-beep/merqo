@@ -56,6 +56,7 @@ import com.merqo.procurement.persistence.PurchaseOrderLineRepository;
 import com.merqo.procurement.persistence.PurchaseOrderRepository;
 import com.merqo.procurement.persistence.SupplierLedgerEntry;
 import com.merqo.procurement.persistence.SupplierLedgerEntryRepository;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -74,6 +75,7 @@ class SupplierIntegrationTest extends ScopeTestSupport {
     @Autowired private PurchaseOrderRepository purchaseOrderRepository;
     @Autowired private PurchaseOrderLineRepository purchaseOrderLineRepository;
     @Autowired private SupplierLedgerEntryRepository ledgerEntryRepository;
+    @Autowired private NumberService numberService;
     @Autowired private OpenPurchaseOrderLocationGuard openPurchaseOrderLocationGuard;
 
     @Test
@@ -446,7 +448,7 @@ class SupplierIntegrationTest extends ScopeTestSupport {
                                 .get("id")
                                 .asText());
 
-        long seq = ledgerEntryRepository.nextLedgerSequence();
+        long seq = numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER);
         ledgerEntryRepository.save(
                 new SupplierLedgerEntry(
                         UUID.randomUUID(),
@@ -515,7 +517,7 @@ class SupplierIntegrationTest extends ScopeTestSupport {
                                 .get("id")
                                 .asText());
 
-        long poSeq = purchaseOrderRepository.nextPoSequence();
+        long poSeq = numberService.next(NumberService.PO_NUMBER);
         PurchaseOrder po =
                 new PurchaseOrder(
                         UUID.randomUUID(),

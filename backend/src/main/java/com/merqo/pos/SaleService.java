@@ -72,6 +72,7 @@ import com.merqo.promotion.Promotion;
 import com.merqo.promotion.PromotionService;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -110,6 +111,7 @@ public class SaleService {
     private final AppUserRepository userRepository;
     private final AuditService auditService;
     private final PaymentReferenceGuard paymentReferenceGuard;
+    private final NumberService numberService;
     private final Clock clock;
     private final TransactionTemplate requiresNewTemplate;
 
@@ -131,6 +133,7 @@ public class SaleService {
             AppUserRepository userRepository,
             AuditService auditService,
             PaymentReferenceGuard paymentReferenceGuard,
+            NumberService numberService,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.saleRepository = saleRepository;
@@ -150,6 +153,7 @@ public class SaleService {
         this.userRepository = userRepository;
         this.auditService = auditService;
         this.paymentReferenceGuard = paymentReferenceGuard;
+        this.numberService = numberService;
         this.clock = clock;
         this.requiresNewTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTemplate.setPropagationBehavior(
@@ -419,7 +423,7 @@ public class SaleService {
                 validatedPayment.method().name(), validatedPayment.normalizedReference());
 
         UUID saleId = UUID.randomUUID();
-        long receiptSeq = saleRepository.nextReceiptNumberSeq();
+        long receiptSeq = numberService.next(NumberService.RECEIPT_NUMBER);
         String receiptNumber = ReceiptNumber.format(saleInstant, receiptSeq);
 
         // Aggregate and sort by variantId before locking inventory rows to prevent deadlocks.

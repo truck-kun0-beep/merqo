@@ -12,6 +12,8 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One row of the audit log.
  *
@@ -28,7 +30,7 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "audit_logs")
-public class AuditLog {
+public class AuditLog extends TenantOwned {
 
     @Id private UUID id;
 

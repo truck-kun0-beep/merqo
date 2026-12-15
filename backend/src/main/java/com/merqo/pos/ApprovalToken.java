@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.pos.domain.ApprovalTokenRules;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Single-use, short-lived manager discount approval token.
@@ -17,12 +18,12 @@ import com.merqo.pos.domain.ApprovalTokenRules;
  * <p>Responsibility: persist only the SHA-256 hash of a random 128-bit approval token together with
  * its cashier, branch, ceiling percentage, approver, expiry, and consumption timestamp.
  *
- * <p>OOP concept: <b>Encapsulation &amp; Value Adapter</b> — hides storage details and adapts the
+ * <p>OOP concept: <b>Encapsulation &amp; Value Adapter</b> â€” hides storage details and adapts the
  * entity into an immutable {@link ApprovalTokenRules.TokenSnapshot} for pure domain validation.
  */
 @Entity
 @Table(name = "approval_tokens")
-public class ApprovalToken {
+public class ApprovalToken extends TenantOwned {
 
     @Id private UUID id;
 

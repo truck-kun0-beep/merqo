@@ -10,13 +10,15 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Webhook intake idempotency record storing SHA-256 payload hash, processing outcome, and attempt
  * counter (never raw customer PII JSON).
  */
 @Entity
 @Table(name = "integration_inbox")
-public class IntegrationInbox {
+public class IntegrationInbox extends TenantOwned {
 
     public enum Status {
         RECEIVED,

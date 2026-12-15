@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * The link between a user and a permission template.
  *
@@ -21,7 +23,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "user_templates")
 @IdClass(UserTemplateAssignmentId.class)
-public class UserTemplateAssignment {
+public class UserTemplateAssignment extends TenantOwned {
 
     @Id
     @Column(name = "user_id")

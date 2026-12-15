@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 
 import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.LocationCandidate.LocationKind;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One cached city, zone or area of a courier.
@@ -30,7 +31,7 @@ import com.merqo.shipping.domain.LocationCandidate.LocationKind;
  */
 @Entity
 @Table(name = "courier_locations")
-public class CourierLocation {
+public class CourierLocation extends TenantOwned {
 
     @Id private UUID id;
 

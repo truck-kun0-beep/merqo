@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 
 import com.merqo.shipping.domain.BookingOutcome;
 import com.merqo.shipping.domain.Courier;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * The operational state of one attempt to book a parcel.
@@ -30,7 +31,7 @@ import com.merqo.shipping.domain.Courier;
  */
 @Entity
 @Table(name = "courier_booking_attempts")
-public class CourierBookingAttempt {
+public class CourierBookingAttempt extends TenantOwned {
 
     @Id private UUID id;
 

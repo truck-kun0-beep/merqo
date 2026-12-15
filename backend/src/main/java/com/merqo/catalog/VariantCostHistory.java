@@ -11,6 +11,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One row of the cost history of a variant.
  *
@@ -30,7 +32,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "variant_cost_history")
-public class VariantCostHistory {
+public class VariantCostHistory extends TenantOwned {
 
     /** Where a cost came from. */
     public enum SourceType {

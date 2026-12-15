@@ -5,7 +5,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 
 /**
  * Append-only repository for {@link GoodsReceipt}.
@@ -13,9 +12,6 @@ import org.springframework.data.jpa.repository.Query;
  * <p><b>No update or delete methods are declared.</b>
  */
 public interface GoodsReceiptRepository extends JpaRepository<GoodsReceipt, UUID> {
-
-    @Query(value = "SELECT nextval('goods_receipt_number_sequence')", nativeQuery = true)
-    long nextReceiptSequence();
 
     Optional<GoodsReceipt> findByDemoKey(String demoKey);
 

@@ -11,11 +11,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.orders.domain.OrderStatus;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only status transition record protected by PostgreSQL trigger. */
 @Entity
 @Table(name = "order_status_history")
-public class OrderStatusHistory {
+public class OrderStatusHistory extends TenantOwned {
 
     @Id private UUID id;
 

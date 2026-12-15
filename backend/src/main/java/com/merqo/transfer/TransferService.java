@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +35,7 @@ import com.merqo.inventory.InventoryService;
 import com.merqo.inventory.domain.MovementType;
 import com.merqo.location.Location;
 import com.merqo.location.LocationRepository;
+import com.merqo.tenancy.NumberService;
 import com.merqo.transfer.domain.InvalidTransitionException;
 import com.merqo.transfer.domain.TransferLine;
 import com.merqo.transfer.domain.TransferStatus;
@@ -83,7 +83,7 @@ public class TransferService {
     private final LocationRepository locationRepository;
     private final InventoryService inventoryService;
     private final AuditService auditService;
-    private final JdbcTemplate jdbcTemplate;
+    private final NumberService numberService;
     private final Clock clock;
 
     /**
@@ -111,7 +111,7 @@ public class TransferService {
             LocationRepository locationRepository,
             InventoryService inventoryService,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate,
+            NumberService numberService,
             Clock clock) {
         this.transferRepository = transferRepository;
         this.itemRepository = itemRepository;
@@ -122,7 +122,7 @@ public class TransferService {
         this.locationRepository = locationRepository;
         this.inventoryService = inventoryService;
         this.auditService = auditService;
-        this.jdbcTemplate = jdbcTemplate;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -816,10 +816,7 @@ public class TransferService {
     }
 
     private String nextTransferNumber() {
-        Long value =
-                jdbcTemplate.queryForObject(
-                        "select nextval('transfer_number_sequence')", Long.class);
-        return String.format("TRF-%06d", value == null ? 1L : value);
+        return String.format("TRF-%06d", numberService.next(NumberService.TRANSFER_NUMBER));
     }
 
     /**

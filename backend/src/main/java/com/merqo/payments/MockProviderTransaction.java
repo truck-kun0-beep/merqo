@@ -12,11 +12,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.payments.domain.OnlinePaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /** Mutable simulator state representing a provider transaction in {@code PAYMENT_MODE=mock}. */
 @Entity
 @Table(name = "mock_provider_transactions")
-public class MockProviderTransaction {
+public class MockProviderTransaction extends TenantOwned {
 
     @Id private UUID id;
 

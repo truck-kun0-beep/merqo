@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.access.AccountType;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One account of the Merqo system.
@@ -28,7 +29,7 @@ import com.merqo.access.AccountType;
  */
 @Entity
 @Table(name = "app_users")
-public class AppUser {
+public class AppUser extends TenantOwned {
 
     @Id private UUID id;
 

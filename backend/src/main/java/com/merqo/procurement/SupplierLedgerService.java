@@ -47,6 +47,7 @@ import com.merqo.procurement.persistence.Supplier;
 import com.merqo.procurement.persistence.SupplierLedgerEntry;
 import com.merqo.procurement.persistence.SupplierLedgerEntryRepository;
 import com.merqo.procurement.persistence.SupplierRepository;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -72,6 +73,7 @@ public class SupplierLedgerService {
     private final GoodsReceiptRepository goodsReceiptRepository;
     private final AppUserRepository userRepository;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
@@ -82,6 +84,7 @@ public class SupplierLedgerService {
             GoodsReceiptRepository goodsReceiptRepository,
             AppUserRepository userRepository,
             AuditService auditService,
+            NumberService numberService,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.supplierRepository = supplierRepository;
@@ -90,6 +93,7 @@ public class SupplierLedgerService {
         this.goodsReceiptRepository = goodsReceiptRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -284,7 +288,8 @@ public class SupplierLedgerService {
                                 effectiveNow.atZone(ProcurementFormatting.DHAKA_ZONE).toLocalDate();
                         String entryNumber =
                                 ProcurementFormatting.humanNumber(
-                                        "LED", ledgerEntryRepository.nextLedgerSequence());
+                                        "LED",
+                                        numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER));
 
                         SupplierLedgerEntry entry =
                                 new SupplierLedgerEntry(
@@ -576,7 +581,7 @@ public class SupplierLedgerService {
         LocalDate entryDate = effectiveNow.atZone(ProcurementFormatting.DHAKA_ZONE).toLocalDate();
         String entryNumber =
                 ProcurementFormatting.humanNumber(
-                        "LED", ledgerEntryRepository.nextLedgerSequence());
+                        "LED", numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER));
 
         SupplierLedgerEntry entry =
                 new SupplierLedgerEntry(
@@ -641,7 +646,7 @@ public class SupplierLedgerService {
         LocalDate entryDate = effectiveNow.atZone(ProcurementFormatting.DHAKA_ZONE).toLocalDate();
         String entryNumber =
                 ProcurementFormatting.humanNumber(
-                        "LED", ledgerEntryRepository.nextLedgerSequence());
+                        "LED", numberService.next(NumberService.SUPPLIER_LEDGER_NUMBER));
 
         SupplierLedgerEntry entry =
                 new SupplierLedgerEntry(

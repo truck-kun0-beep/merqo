@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One business setting.
  *
@@ -18,7 +20,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "settings")
-public class Setting {
+public class Setting extends TenantOwned {
 
     @Id private UUID id;
 

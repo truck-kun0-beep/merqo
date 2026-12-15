@@ -45,6 +45,7 @@ import com.merqo.location.LocationRepository;
 import com.merqo.pos.domain.ReturnRules;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -75,6 +76,7 @@ public class ReturnService {
     private final LocationRepository locationRepository;
     private final AppUserRepository userRepository;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
     private final TransactionTemplate requiresNewTemplate;
 
@@ -91,6 +93,7 @@ public class ReturnService {
             LocationRepository locationRepository,
             AppUserRepository userRepository,
             AuditService auditService,
+            NumberService numberService,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.saleRepository = saleRepository;
@@ -105,6 +108,7 @@ public class ReturnService {
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
         this.requiresNewTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTemplate.setPropagationBehavior(
@@ -330,7 +334,7 @@ public class ReturnService {
         }
 
         UUID returnId = UUID.randomUUID();
-        long seq = returnRepository.nextReturnNumberSeq();
+        long seq = numberService.next(NumberService.RETURN_NUMBER);
         String returnNumber = "RET-%06d".formatted(seq);
 
         SaleReturn saleReturn =

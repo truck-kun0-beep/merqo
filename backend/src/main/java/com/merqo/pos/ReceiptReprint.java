@@ -8,17 +8,19 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Append-only JPA entity recording every duplicate receipt reprint.
  *
  * <p>Responsibility: audit and count duplicate prints without logging the initial print. Database
  * triggers forbid UPDATE and DELETE.
  *
- * <p>OOP concept: <b>Immutability / Event Log</b> — represents an append-only reprint event.
+ * <p>OOP concept: <b>Immutability / Event Log</b> â€” represents an append-only reprint event.
  */
 @Entity
 @Table(name = "receipt_reprints")
-public class ReceiptReprint {
+public class ReceiptReprint extends TenantOwned {
 
     @Id private UUID id;
 

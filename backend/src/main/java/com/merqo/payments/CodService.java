@@ -58,6 +58,7 @@ import com.merqo.payments.domain.SettlementCalculator.SettlementCalculation;
 import com.merqo.payments.domain.SettlementCalculator.SettlementLineInput;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -81,6 +82,7 @@ public class CodService {
     private final AppUserRepository userRepository;
     private final SettingService settingService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
 
     public CodService(
@@ -92,6 +94,7 @@ public class CodService {
             AppUserRepository userRepository,
             SettingService settingService,
             AuditService auditService,
+            NumberService numberService,
             Clock clock) {
         this.collectionRepository = collectionRepository;
         this.settlementRepository = settlementRepository;
@@ -101,6 +104,7 @@ public class CodService {
         this.userRepository = userRepository;
         this.settingService = settingService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -332,7 +336,7 @@ public class CodService {
 
         UUID settlementId = UUID.randomUUID();
         String settlementNumber =
-                formatSettlementNumber(settlementRepository.nextSettlementSequence());
+                formatSettlementNumber(numberService.next(NumberService.SETTLEMENT_NUMBER));
 
         CourierSettlement saved;
         try {

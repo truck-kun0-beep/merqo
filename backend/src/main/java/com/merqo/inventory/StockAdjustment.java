@@ -11,6 +11,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One document that changes the stock of a location.
  *
@@ -31,7 +33,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "stock_adjustments")
-public class StockAdjustment {
+public class StockAdjustment extends TenantOwned {
 
     /** The reasons an adjustment may have. */
     public enum Reason {

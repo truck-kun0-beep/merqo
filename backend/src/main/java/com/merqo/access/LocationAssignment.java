@@ -10,6 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One assignment: this user works at this location, as manager or as staff.
  *
@@ -27,7 +29,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "location_assignments")
-public class LocationAssignment {
+public class LocationAssignment extends TenantOwned {
 
     @Id private UUID id;
 

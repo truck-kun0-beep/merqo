@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 
 import com.merqo.catalog.domain.DiscountType;
 import com.merqo.pos.domain.PaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only JPA entity representing a completed POS sale header.
@@ -21,12 +22,12 @@ import com.merqo.pos.domain.PaymentMethod;
  * optional discount approval reference, and idempotency metadata. Database triggers forbid UPDATE
  * and DELETE on {@code sales}.
  *
- * <p>OOP concept: <b>Immutability &amp; Encapsulation</b> — expose read-only getters with no public
- * mutators for monetary or identity fields.
+ * <p>OOP concept: <b>Immutability &amp; Encapsulation</b> â€” expose read-only getters with no
+ * public mutators for monetary or identity fields.
  */
 @Entity
 @Table(name = "sales")
-public class Sale {
+public class Sale extends TenantOwned {
 
     @Id private UUID id;
 

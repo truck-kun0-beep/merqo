@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only record of returned parcel units received back into inspection. */
 @Entity
 @Table(name = "shipment_return_receipts")
-public class ShipmentReturnReceipt {
+public class ShipmentReturnReceipt extends TenantOwned {
 
     @Id private UUID id;
 

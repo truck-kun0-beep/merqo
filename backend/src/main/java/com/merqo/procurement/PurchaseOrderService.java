@@ -58,6 +58,7 @@ import com.merqo.procurement.persistence.Supplier;
 import com.merqo.procurement.persistence.SupplierRepository;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -95,6 +96,7 @@ public class PurchaseOrderService {
     private final SupplierService supplierService;
     private final SettingService settingService;
     private final AuditService auditService;
+    private final NumberService numberService;
     private final Clock clock;
 
     public PurchaseOrderService(
@@ -111,6 +113,7 @@ public class PurchaseOrderService {
             SupplierService supplierService,
             SettingService settingService,
             AuditService auditService,
+            NumberService numberService,
             Clock clock) {
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.lineRepository = lineRepository;
@@ -125,6 +128,7 @@ public class PurchaseOrderService {
         this.supplierService = supplierService;
         this.settingService = settingService;
         this.auditService = auditService;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -302,7 +306,8 @@ public class PurchaseOrderService {
 
         Instant now = explicitNow != null ? explicitNow : Instant.now(clock);
         String poNumber =
-                ProcurementFormatting.humanNumber("PO", purchaseOrderRepository.nextPoSequence());
+                ProcurementFormatting.humanNumber(
+                        "PO", numberService.next(NumberService.PO_NUMBER));
         PurchaseOrder.Source source =
                 input.source() == null ? PurchaseOrder.Source.MANUAL : input.source();
         PurchaseOrder po =

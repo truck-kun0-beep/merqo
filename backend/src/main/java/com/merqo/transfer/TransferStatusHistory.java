@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
 import com.merqo.transfer.domain.TransferStatus;
 
 /**
@@ -30,7 +31,7 @@ import com.merqo.transfer.domain.TransferStatus;
  */
 @Entity
 @Table(name = "transfer_status_history")
-public class TransferStatusHistory {
+public class TransferStatusHistory extends TenantOwned {
 
     @Id private UUID id;
 

@@ -8,17 +8,19 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Operational throttle record for a manager approval PIN attempt.
  *
  * <p>Responsibility: record whether an approval PIN attempt by a cashier at a location succeeded or
  * failed so repeated failures can trigger a temporary lockout.
  *
- * <p>OOP concept: <b>Mapping / Entity</b> — models the {@code pin_attempts} throttle table.
+ * <p>OOP concept: <b>Mapping / Entity</b> â€” models the {@code pin_attempts} throttle table.
  */
 @Entity
 @Table(name = "pin_attempts")
-public class PinAttempt {
+public class PinAttempt extends TenantOwned {
 
     @Id private UUID id;
 

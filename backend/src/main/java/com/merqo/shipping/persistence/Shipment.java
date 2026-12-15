@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.shipping.domain.Courier;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * The booking record of one parcel.
@@ -36,7 +37,7 @@ import com.merqo.shipping.domain.Courier;
  */
 @Entity
 @Table(name = "shipments")
-public class Shipment {
+public class Shipment extends TenantOwned {
 
     /** How the parcel was booked. */
     public enum Source {

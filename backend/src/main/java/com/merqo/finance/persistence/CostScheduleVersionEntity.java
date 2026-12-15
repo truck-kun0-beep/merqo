@@ -13,10 +13,12 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only effective-dated cost schedule version protected by database trigger. */
 @Entity
 @Table(name = "cost_schedule_versions")
-public class CostScheduleVersionEntity {
+public class CostScheduleVersionEntity extends TenantOwned {
 
     @Id private UUID id;
 

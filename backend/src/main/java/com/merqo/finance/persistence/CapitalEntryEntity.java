@@ -12,10 +12,12 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only owner capital investment or withdrawal entry protected by database trigger. */
 @Entity
 @Table(name = "capital_entries")
-public class CapitalEntryEntity {
+public class CapitalEntryEntity extends TenantOwned {
 
     @Id private UUID id;
 

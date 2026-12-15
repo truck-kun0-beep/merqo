@@ -10,6 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One ALLOW or DENY override of one permission for one user.
  *
@@ -26,7 +28,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "user_permission_overrides")
-public class UserPermissionOverride {
+public class UserPermissionOverride extends TenantOwned {
 
     @Id private UUID id;
 

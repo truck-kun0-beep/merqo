@@ -6,7 +6,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 
 import com.merqo.procurement.domain.LedgerEntryType;
 import com.merqo.procurement.domain.SupplierPaymentMethod;
@@ -17,9 +16,6 @@ import com.merqo.procurement.domain.SupplierPaymentMethod;
  * <p><b>No update or delete methods are declared.</b>
  */
 public interface SupplierLedgerEntryRepository extends JpaRepository<SupplierLedgerEntry, UUID> {
-
-    @Query(value = "SELECT nextval('supplier_ledger_number_sequence')", nativeQuery = true)
-    long nextLedgerSequence();
 
     Optional<SupplierLedgerEntry> findByDemoKey(String demoKey);
 

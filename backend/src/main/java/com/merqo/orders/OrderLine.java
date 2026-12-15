@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Order line item capturing SKU, product metadata, and catalog online price at order creation. */
 @Entity
 @Table(name = "order_lines")
-public class OrderLine {
+public class OrderLine extends TenantOwned {
 
     @Id private UUID id;
 

@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.payments.domain.OnlinePaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only customer advance or prepayment record linked to an order.
@@ -21,7 +22,7 @@ import com.merqo.payments.domain.OnlinePaymentMethod;
  */
 @Entity
 @Table(name = "order_payments")
-public class OrderPayment {
+public class OrderPayment extends TenantOwned {
 
     @Id private UUID id;
 

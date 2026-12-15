@@ -8,12 +8,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Persistent customer record keyed by normalized Bangladeshi mobile number ({@code 01XXXXXXXXX}).
  */
 @Entity
 @Table(name = "customers")
-public class Customer {
+public class Customer extends TenantOwned {
 
     @Id private UUID id;
 

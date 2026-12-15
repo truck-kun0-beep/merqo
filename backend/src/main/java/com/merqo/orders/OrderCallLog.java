@@ -11,11 +11,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.orders.domain.CallResult;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only confirmation call log entry protected by PostgreSQL trigger. */
 @Entity
 @Table(name = "order_call_logs")
-public class OrderCallLog {
+public class OrderCallLog extends TenantOwned {
 
     @Id private UUID id;
 

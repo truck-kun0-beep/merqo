@@ -17,9 +17,6 @@ import com.merqo.procurement.domain.PurchaseOrderStatus;
 /** Repository for {@link PurchaseOrder} headers. */
 public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UUID> {
 
-    @Query(value = "SELECT nextval('po_number_sequence')", nativeQuery = true)
-    long nextPoSequence();
-
     Optional<PurchaseOrder> findByDemoKey(String demoKey);
 
     List<PurchaseOrder> findByDemoKeyNotNull();

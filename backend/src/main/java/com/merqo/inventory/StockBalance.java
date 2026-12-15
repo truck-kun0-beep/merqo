@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * The stock of one variant at one location, as it is stored.
  *
@@ -31,7 +33,7 @@ import jakarta.persistence.Version;
  */
 @Entity
 @Table(name = "inventory_balances")
-public class StockBalance {
+public class StockBalance extends TenantOwned {
 
     @Id private UUID id;
 

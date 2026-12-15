@@ -15,9 +15,6 @@ import org.springframework.data.repository.query.Param;
 /** Append-only repository for {@link RefundRequest}. */
 public interface RefundRequestRepository extends JpaRepository<RefundRequest, UUID> {
 
-    @Query(value = "SELECT nextval('refund_number_sequence')", nativeQuery = true)
-    long nextRefundSequence();
-
     List<RefundRequest> findByOrderIdOrderByRequestedAtAsc(UUID orderId);
 
     Optional<RefundRequest> findByDemoKey(String demoKey);

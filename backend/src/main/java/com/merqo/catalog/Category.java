@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One category of the product tree.
  *
@@ -25,7 +27,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "categories")
-public class Category {
+public class Category extends TenantOwned {
 
     @Id private UUID id;
 

@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One brand of the products.
  *
@@ -24,7 +26,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "brands")
-public class Brand {
+public class Brand extends TenantOwned {
 
     @Id private UUID id;
 

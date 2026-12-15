@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.inventory.domain.MovementType;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * One movement of the stock. The table is append only.
@@ -36,7 +37,7 @@ import com.merqo.inventory.domain.MovementType;
  */
 @Entity
 @Table(name = "stock_movements")
-public class StockMovement {
+public class StockMovement extends TenantOwned {
 
     @Id private UUID id;
 

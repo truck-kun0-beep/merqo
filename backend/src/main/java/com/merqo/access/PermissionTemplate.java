@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One permission template: a named set of permissions.
  *
@@ -24,7 +26,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "permission_templates")
-public class PermissionTemplate {
+public class PermissionTemplate extends TenantOwned {
 
     @Id private UUID id;
 

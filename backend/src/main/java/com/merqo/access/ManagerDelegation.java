@@ -9,6 +9,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One permission that one manager may delegate to a staff member.
  *
@@ -20,7 +22,7 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "manager_delegations")
 @IdClass(ManagerDelegationId.class)
-public class ManagerDelegation {
+public class ManagerDelegation extends TenantOwned {
 
     @Id
     @Column(name = "manager_user_id")

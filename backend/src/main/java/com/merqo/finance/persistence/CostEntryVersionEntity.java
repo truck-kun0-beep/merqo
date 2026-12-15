@@ -13,10 +13,12 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+import com.merqo.tenancy.TenantOwned;
+
 /** Append-only monthly cost entry version protected by database trigger. */
 @Entity
 @Table(name = "cost_entry_versions")
-public class CostEntryVersionEntity {
+public class CostEntryVersionEntity extends TenantOwned {
 
     @Id private UUID id;
 

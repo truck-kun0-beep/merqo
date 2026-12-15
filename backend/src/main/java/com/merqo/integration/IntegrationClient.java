@@ -8,12 +8,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * Registered external website API client holding a public key id and an AES-GCM encrypted secret.
  */
 @Entity
 @Table(name = "integration_clients")
-public class IntegrationClient {
+public class IntegrationClient extends TenantOwned {
 
     @Id private UUID id;
 

@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.pos.domain.PaymentMethod;
+import com.merqo.tenancy.TenantOwned;
 
 /**
  * Append-only JPA entity representing the single payment of a completed POS sale.
@@ -19,12 +20,12 @@ import com.merqo.pos.domain.PaymentMethod;
  * <p>Responsibility: store method, amount, cash tendered/change, and normalized payment reference
  * (never a full card number). Database triggers forbid UPDATE and DELETE.
  *
- * <p>OOP concept: <b>Immutability &amp; Mapping</b> — represents an unchangeable financial ledger
+ * <p>OOP concept: <b>Immutability &amp; Mapping</b> â€” represents an unchangeable financial ledger
  * entry.
  */
 @Entity
 @Table(name = "sale_payments")
-public class SalePayment {
+public class SalePayment extends TenantOwned {
 
     @Id private UUID id;
 

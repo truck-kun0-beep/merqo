@@ -12,11 +12,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.merqo.payments.domain.RefundRules.RefundReason;
+import com.merqo.tenancy.TenantOwned;
 
 /** Append-only refund request header for an online or manual order. */
 @Entity
 @Table(name = "refund_requests")
-public class RefundRequest {
+public class RefundRequest extends TenantOwned {
 
     @Id private UUID id;
 

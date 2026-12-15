@@ -60,6 +60,7 @@ import com.merqo.payments.domain.RecordedPaymentRules;
 import com.merqo.payments.domain.VerificationPolicy;
 import com.merqo.settings.SettingKey;
 import com.merqo.settings.SettingService;
+import com.merqo.tenancy.NumberService;
 import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
@@ -84,6 +85,7 @@ public class OrderPaymentService {
     private final AuditService auditService;
     private final RefundService refundService;
     private final CodService codService;
+    private final NumberService numberService;
     private final Clock clock;
 
     public OrderPaymentService(
@@ -99,6 +101,7 @@ public class OrderPaymentService {
             AuditService auditService,
             RefundService refundService,
             CodService codService,
+            NumberService numberService,
             Clock clock) {
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
@@ -112,6 +115,7 @@ public class OrderPaymentService {
         this.auditService = auditService;
         this.refundService = refundService;
         this.codService = codService;
+        this.numberService = numberService;
         this.clock = clock;
     }
 
@@ -231,7 +235,8 @@ public class OrderPaymentService {
 
         PaymentSource source = resolvePaymentSource(order, method, normalizedRef, fromClaim);
         UUID paymentId = UUID.randomUUID();
-        String paymentNumber = formatPaymentNumber(paymentRepository.nextPaymentSequence());
+        String paymentNumber =
+                formatPaymentNumber(numberService.next(NumberService.PAYMENT_NUMBER));
 
         OrderPayment saved =
                 paymentRepository.saveAndFlush(

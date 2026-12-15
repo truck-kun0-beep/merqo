@@ -10,6 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.merqo.tenancy.TenantOwned;
+
 /**
  * One barcode of a variant.
  *
@@ -29,7 +31,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "variant_barcodes")
-public class VariantBarcode {
+public class VariantBarcode extends TenantOwned {
 
     /** The kinds of barcode a variant may have. */
     public enum Kind {

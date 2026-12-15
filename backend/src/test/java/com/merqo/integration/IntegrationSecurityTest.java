@@ -325,9 +325,17 @@ class IntegrationSecurityTest {
     void startupCheckFailsWithoutEncryptionKeyWhenClientsExist() {
         IntegrationClientRepository repo = mock(IntegrationClientRepository.class);
         when(repo.count()).thenReturn(1L);
+        com.merqo.tenancy.BusinessRepository businessRepo =
+                mock(com.merqo.tenancy.BusinessRepository.class);
+        com.merqo.tenancy.Business activeBiz =
+                new com.merqo.tenancy.Business(
+                        UUID.randomUUID(), "Test", "test-co", "TRIAL", false, Instant.now());
+        when(businessRepo.findByStatusOrderByCreatedAtAsc(com.merqo.tenancy.Business.Status.ACTIVE))
+                .thenReturn(java.util.List.of(activeBiz));
         IntegrationProperties emptyProps = new IntegrationProperties();
 
-        IntegrationKeyStartupCheck check = new IntegrationKeyStartupCheck(repo, emptyProps);
+        IntegrationKeyStartupCheck check =
+                new IntegrationKeyStartupCheck(repo, emptyProps, businessRepo);
         assertThrows(
                 IllegalStateException.class, () -> check.run(new DefaultApplicationArguments()));
 

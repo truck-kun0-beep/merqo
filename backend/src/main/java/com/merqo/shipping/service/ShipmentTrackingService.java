@@ -69,6 +69,7 @@ import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
+import com.merqo.tenancy.TenantContext;
 
 /**
  * Single tracking, stock-fulfilment, and automatic COD collection path shared by the poller, manual
@@ -436,6 +437,9 @@ public class ShipmentTrackingService {
      * calls.
      */
     public int pollBatch() {
+        if (TenantContext.get() == null) {
+            return 0;
+        }
         List<Shipment> active = shipmentRepository.findActiveForPolling(POLL_BATCH_LIMIT);
         int processed = 0;
         for (Shipment shipment : active) {

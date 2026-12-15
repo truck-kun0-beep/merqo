@@ -35,14 +35,6 @@ public enum ShipmentStatus {
     /** The customer received the parcel and the cash was collected. */
     DELIVERED(60, false, true, true),
 
-    /**
-     * The customer took part of the parcel.
-     *
-     * <p>The status is not final for the courier: staff still resolve it, and the resolution moves
-     * the shipment on to {@link #DELIVERED}.
-     */
-    PARTIAL_DELIVERED(55, false, false, true),
-
     /** The delivery attempt failed and the parcel is coming back. */
     DELIVERY_FAILED(52, true, false, true),
 

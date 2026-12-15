@@ -686,7 +686,7 @@ scripts now report the same thing about the same deployment.
 
 ## A51 - No Customer-Initiated Post-Delivery Returns
 
-**Decision:** Return-to-origin inspection (`ShipmentReturnService`) handles `REFUSED` (failed delivery returning to sender) and unresolved `PARTIAL_DELIVERED` parcels resolved at delivery. Completed `DELIVERED` online orders do not accept post-delivery customer return requests in Phase 6.
+**Decision:** Return-to-origin inspection (`ShipmentReturnService`) handles `REFUSED` (failed delivery returning to sender) parcels. Completed `DELIVERED` online orders do not accept post-delivery customer return requests.
 
 **Reason:** scoped out of Phase 6 alongside supplier purchasing and cost/delivery-charge accounting.
 

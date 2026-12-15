@@ -719,7 +719,7 @@ public class DemoProcurementContributor implements DemoDataContributor {
                         demoKey,
                         supplierId,
                         locationId,
-                        "Partial delivery awaiting second carton",
+                        "First carton received awaiting second carton",
                         orderedAt,
                         List.of(
                                 new PoLineInput(whiteTeeId, 20, new BigDecimal("400.00")),
@@ -780,7 +780,7 @@ public class DemoProcurementContributor implements DemoDataContributor {
                                 new ReceiveLineInput(
                                         poLine.getId(), 9, new BigDecimal("415.00"), null)),
                         "BB-CH-1101",
-                        "Partial delivery before short close"),
+                        "First carton received before short close"),
                 demoKey + "-rec",
                 receivedAt,
                 demoKey + "-grn");

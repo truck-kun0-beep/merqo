@@ -55,10 +55,13 @@ class DemoShipmentsIntegrationTest extends PosIntegrationSupport {
 
     @Test
     @DisplayName(
-            "demo shipments contributor seeds ready orders, 13 shipments across Pathao and"
+            "demo shipments contributor seeds ready orders, 12 shipments across Pathao and"
                     + " Steadfast, and is idempotent")
     void seedsAllShippingStatesIdempotently() throws Exception {
         for (int i = 1; i <= 15; i++) {
+            if (i == 12) {
+                continue;
+            }
             String key = String.format("demo-shp-ord-%02d", i);
             Order order = orderRepository.findByDemoKey(key).orElse(null);
             assertNotNull(order, "Missing demo shipping order: " + key);
@@ -78,6 +81,9 @@ class DemoShipmentsIntegrationTest extends PosIntegrationSupport {
         Set<ShipmentStatus> latestStatuses = EnumSet.noneOf(ShipmentStatus.class);
         int demoShipmentCount = 0;
         for (int i = 4; i <= 15; i++) {
+            if (i == 12) {
+                continue;
+            }
             Order order =
                     orderRepository
                             .findByDemoKey(String.format("demo-shp-ord-%02d", i))
@@ -90,14 +96,13 @@ class DemoShipmentsIntegrationTest extends PosIntegrationSupport {
                 latestStatuses.add(latest.getStatus());
             }
         }
-        assertEquals(13, demoShipmentCount);
+        assertEquals(12, demoShipmentCount);
         assertTrue(couriers.contains(Courier.PATHAO));
         assertTrue(couriers.contains(Courier.STEADFAST));
         assertTrue(latestStatuses.contains(ShipmentStatus.BOOKED));
         assertTrue(latestStatuses.contains(ShipmentStatus.IN_TRANSIT));
         assertTrue(latestStatuses.contains(ShipmentStatus.OUT_FOR_DELIVERY));
         assertTrue(latestStatuses.contains(ShipmentStatus.DELIVERED));
-        assertTrue(latestStatuses.contains(ShipmentStatus.PARTIAL_DELIVERED));
         assertTrue(latestStatuses.contains(ShipmentStatus.RETURNING));
         assertTrue(latestStatuses.contains(ShipmentStatus.RETURNED_TO_SENDER));
         assertTrue(latestStatuses.contains(ShipmentStatus.CANCELLED));
@@ -115,7 +120,7 @@ class DemoShipmentsIntegrationTest extends PosIntegrationSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.courierMode").value("mock"));
 
-        // Exceptions feed sees stale, unknown, and partial delivery demo rows
+        // Exceptions feed sees stale, unknown, and awaiting return demo rows
         String exceptionsBody =
                 mockMvc.perform(get("/api/v1/shipping/exceptions").cookie(owner))
                         .andExpect(status().isOk())
@@ -125,7 +130,6 @@ class DemoShipmentsIntegrationTest extends PosIntegrationSupport {
         JsonNode exNode = json.readTree(exceptionsBody);
         assertTrue(exNode.get("staleShipments").size() >= 1);
         assertTrue(exNode.get("unknownStatusShipments").size() >= 1);
-        assertTrue(exNode.get("needsReviewShipments").size() >= 1);
         assertTrue(exNode.get("awaitingReturnReceipts").size() >= 1);
 
         // Delivery-refused demo order 13 has refund-due entry

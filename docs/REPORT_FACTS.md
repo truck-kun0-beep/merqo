@@ -81,7 +81,7 @@ Verified technical evidence extracted directly from the repository (`G:\Merqo`, 
 - **POS, Cash Sessions & Returns (9):** `pin_attempts`, `cash_sessions`, `approval_tokens`, `sales`, `sale_lines`, `sale_payments`, `sale_returns`, `sale_return_lines`, `receipt_reprints`
 - **Online Orders & Integrations (8):** `integration_clients`, `integration_rate_attempts`, `customers`, `orders`, `order_lines`, `order_status_history`, `order_call_logs`, `integration_inbox`
 - **Payments, Refunds & COD (8):** `order_payments`, `payment_decisions`, `refund_requests`, `refund_events`, `cod_collections`, `courier_settlements`, `courier_settlement_lines`, `mock_provider_transactions`
-- **Shipping & Returns-to-Origin (8):** `courier_locations`, `shipments`, `shipment_events`, `courier_booking_attempts`, `shipment_return_receipts`, `shipment_return_closures`, `mock_courier_state`, `shipment_partial_returns`
+- **Shipping & Returns-to-Origin (7):** `courier_locations`, `shipments`, `shipment_events`, `courier_booking_attempts`, `shipment_return_receipts`, `shipment_return_closures`, `mock_courier_state` (`shipment_partial_returns` dropped in `V18`)
 - **Procurement (9):** `suppliers`, `supplier_categories`, `supplier_variants`, `purchase_orders`, `purchase_order_lines`, `purchase_order_status_history`, `goods_receipts`, `goods_receipt_lines`, `supplier_ledger_entries`
 - **Finance, Costs, Allocation & Capital (6):** `cost_categories`, `cost_entry_versions`, `cost_schedule_versions`, `allocation_rule_versions`, `allocation_rule_shares`, `capital_entries`
 
@@ -532,7 +532,7 @@ public enum OrderStatus {
   - `customers`: `id`, `normalized_phone` (unique), `name`.
   - `orders`: `id`, `order_number`, `channel`, `status`, `location_id`, `fulfillment_location_id`, `customer_id`, `phone_normalized`, `total`, `payment_mode`, `advance_amount`, `cod_amount`, `integration_client_id`, `external_order_id`.
   - `order_lines`: `id`, `order_id`, `line_index`, `variant_id`, `quantity`, `unit_price`, `line_total`, `unit_cost_snapshot`.
-- **Payments & Shipping (`order_payments`, `payment_decisions`, `refund_requests`, `refund_events`, `cod_collections`, `courier_settlements`, `shipments`, `shipment_events`, `courier_booking_attempts`, `shipment_return_receipts`, `shipment_partial_returns`, `shipment_return_closures`):**
+- **Payments & Shipping (`order_payments`, `payment_decisions`, `refund_requests`, `refund_events`, `cod_collections`, `courier_settlements`, `shipments`, `shipment_events`, `courier_booking_attempts`, `shipment_return_receipts`, `shipment_return_closures`):**
   - `order_payments`: `id`, `payment_number`, `order_id`, `method`, `amount`, `reference`, `source`, `recorded_by`, `recorded_at`.
   - `payment_decisions`: `id`, `payment_id`, `decision`, `decided_by`, `decider_kind`.
   - `refund_requests` & `refund_events`: `id`, `refund_number`, `order_id`, `amount`, `reason`, `requested_by`; event `event_type`, `actor_id`, `payout_method`, `payout_reference`.
@@ -558,7 +558,7 @@ public enum OrderStatus {
   - `V7` (2): `order_status_history`, `order_call_logs`
   - `V8` (7): `order_payments`, `payment_decisions`, `refund_requests`, `refund_events`, `cod_collections`, `courier_settlements`, `courier_settlement_lines`
   - `V9` (4): `shipments`, `shipment_events`, `shipment_return_receipts`, `shipment_return_closures`
-  - `V11` (1): `shipment_partial_returns`
+  - `V18`: drops unused `shipment_partial_returns` table (retired in Phase 11)
   - `V12` (4): `purchase_order_status_history`, `goods_receipts`, `goods_receipt_lines`, `supplier_ledger_entries`
   - `V17` (5): `cost_entry_versions`, `cost_schedule_versions`, `allocation_rule_versions`, `allocation_rule_shares`, `capital_entries` *(count check: 4+6+2+7+4+1+4+5 = 33 trigger tables via `merqo_reject_append_only_mutation()`, plus `audit_logs` = **34 strict append-only tables**, plus `cash_sessions` closed-immutability guard)*
 
@@ -854,7 +854,7 @@ stateDiagram-v2
     READY_TO_SHIP --> CONFIRMED : unmarkReady
     READY_TO_SHIP --> SHIPPED : tracking PICKED_UP / IN_TRANSIT / OUT_FOR_DELIVERY
     READY_TO_SHIP --> CANCELLED : cancel (release reservation)
-    SHIPPED --> DELIVERED : tracking DELIVERED / resolvePartial
+    SHIPPED --> DELIVERED : tracking DELIVERED
     SHIPPED --> REFUSED : tracking DELIVERY_FAILED / RETURNING
     REFUSED --> RETURNED : receiveReturn / closeReturnShort
     DECLINED --> [*]
@@ -927,14 +927,12 @@ stateDiagram-v2
     IN_TRANSIT --> OUT_FOR_DELIVERY : courier advance
     OUT_FOR_DELIVERY --> DELIVERED : delivered
     OUT_FOR_DELIVERY --> DELIVERY_FAILED : failed attempt
-    OUT_FOR_DELIVERY --> PARTIAL_DELIVERED : partial delivered
     BOOKED --> ON_HOLD : exception hold
     PICKUP_PENDING --> ON_HOLD : exception hold
     PICKED_UP --> ON_HOLD : exception hold
     IN_TRANSIT --> ON_HOLD : exception hold
     OUT_FOR_DELIVERY --> ON_HOLD : exception hold
     ON_HOLD --> IN_TRANSIT : resume progression
-    PARTIAL_DELIVERED --> DELIVERED : resolvePartialDelivery
     DELIVERY_FAILED --> RETURNING : courier return
     RETURNING --> RETURNED_TO_SENDER : receiveReturn / closeReturnShort
     BOOKED --> CANCELLED : cancelShipment
@@ -1399,7 +1397,7 @@ classDiagram
 | **Phase 3B (POS Hardening & CSRF)** | `2026-11-27` | 9 | Repeatable `run-tests.bat`, CSRF cookie fix across proxy, full POS integration test closure (Groups 1–6: TrxID locks, discount caps, branch scoping, cost privacy). |
 | **Phase 4 (Online Orders & Integrations)** | `2026-11-28` | 12 | `V7` HMAC website webhook (`/integration/v1/*`), AES-GCM integration keys, soft holds, confirmation/call logs, manual orders, customer phone risk, `DemoConsolePage`. |
 | **Phase 5 (Payments, Refunds & COD)** | `2026-11-28` | 9 | `V8` append-only `order_payments`/`payment_decisions`, TrxID advisory lock, `PaymentVerifierRegistry` (`manual`/`mock`/`live` stub), four-eyes refunds, COD collections & courier settlements, native SQL CTE history. |
-| **Phase 6 (Shipping & Returns)** | `2026-11-29` – `2026-12-01` | 16 | `V9`–`V11` Pathao & Steadfast adapters + Mock courier, lock-free 3-Tx booking, polling/refresh/override tracking, auto-COD, partial delivery resolution, return-to-origin inspection, 80mm/A4 packing slips. |
+| **Phase 6 (Shipping & Returns)** | `2026-11-29` – `2026-12-01` | 16 | `V9`–`V11` Pathao & Steadfast adapters + Mock courier, lock-free 3-Tx booking, polling/refresh/override tracking, auto-COD, return-to-origin inspection, 80mm/A4 packing slips. |
 | **Phase 7 (Suppliers & Procurement)** | `2026-12-01` – `2026-12-04` | 15 | `V12` suppliers, category/product links, PO drafts/single approval, `wa.me`/`tel:` links, goods receiving & tolerance/variance checks, `supplier_ledger_entries`, FIFO aging, Who Supplies This search, restock suggestions, quick purchase. |
 | **Phase 7B (Fix Pass)** | `2026-12-04` | 11 | `V13`–`V16` Zod form alignment, override dedupe, branch-manager replacement, shared sidebar fixes, Categories/Brands pages, supplier-aware PO search, online branch fulfillment, Settings tabs, removal of unused AI scope. |
 | **Phase 7C (Mobile & Cleanup)** | `2026-12-05` | 1 | Responsive mobile navigation drawer, scroll lock, mobile table/button polish, branding consistency, repository cleanup. |
@@ -1419,7 +1417,7 @@ classDiagram
 4. **Free-Tier Hosting Limits:** Render free web instances sleep after ~15 minutes of inactivity (causing ~30–60s cold wakes handled by `ServerWakingUp`) and cap RAM at `512 MB`; Supabase free PostgreSQL caps storage at `500 MB` and requires the Session Pooler (`5432`) for Hikari (`maximum-pool-size=5`, `A11`, `A17`, `A71`).
 5. **No Automated Messaging (Email / SMS / WhatsApp Dispatch) or Scheduled Digests:** Supplier messages build pre-filled `tel:` and `wa.me` links (capped under `1,800` chars) only; Merqo sends zero automated SMS, WhatsApp messages, or emails (`A58`, `A67`).
 6. **Polling-Only Courier Sync (No Inbound Courier Webhooks):** Shipment statuses update only via `ShipmentStatusPoller` (`shipping.status_poll_minutes`), manual refresh (30s cooldown), or staff override (`A50`).
-7. **No Customer-Initiated Post-Delivery Online Returns:** Return-to-origin handling (`ShipmentReturnService`) covers courier `REFUSED` and unresolved `PARTIAL_DELIVERED` parcels; completed `DELIVERED` online orders have no post-delivery return flow (`A51`).
+7. **No Customer-Initiated Post-Delivery Online Returns:** Return-to-origin handling (`ShipmentReturnService`) covers courier `REFUSED` parcels; completed `DELIVERED` online orders have no post-delivery return flow (`A51`).
 8. **Latest-Cost Accounting & No API Back-Dating:** Inventory valuations, COGS snapshots, and `ReturnOnStock` use latest recorded purchase/manual cost rather than FIFO/LIFO tax lots (weighted-average appears only as a procurement comparison stat); live API operations use `BusinessTime` (`Asia/Dhaka`) and prohibit back-dating (`A23`, `A52`, `A53`, `A65`).
 9. **Rules-Based Action Center Only:** All 15 alerts derive dynamically on read from live thresholds with no persistent dismiss/snooze, forecasting, or external ML/AI modules (`V15`, `A67`).
 10. **Other Fixed Scope Decisions:** Whole-number stock quantities (`A22`), unbuilt optional screens excluded from Phase 9 (`A73`: setup screen, checklist, bulk owner export, hardware check — initial owner setup uses `INITIAL_OWNER_*` env vars), `1 MB` payload & multipart caps (`A70`), `'unsafe-inline'` retained only in `style-src` CSP (`A69`).

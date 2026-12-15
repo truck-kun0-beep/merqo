@@ -12,7 +12,6 @@ export type ShipmentStatus =
   | 'OUT_FOR_DELIVERY'
   | 'ON_HOLD'
   | 'DELIVERED'
-  | 'PARTIAL_DELIVERED'
   | 'DELIVERY_FAILED'
   | 'RETURNING'
   | 'RETURNED_TO_SENDER'
@@ -153,19 +152,6 @@ export interface ShipmentEventView {
   reason: string | null
   note: string | null
   needsReview: boolean
-}
-
-export interface PartialReturnLineInput {
-  orderLineId: string
-  quantity: number
-}
-
-export interface ResolvePartialView {
-  shipment: ShipmentView
-  orderStatus: OrderStatus
-  recordedCodAmount: string
-  collectedMismatch: boolean
-  expectedReturnQuantity: number
 }
 
 export interface CodSettlementSuggestionView {
@@ -486,20 +472,6 @@ export function overrideShipmentStatus(
   },
 ): Promise<ShipmentView> {
   return apiRequest<ShipmentView>(`/shipments/${shipmentId}/status`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export function resolvePartialDelivery(
-  shipmentId: string,
-  body: {
-    collectedAmount: string
-    returnedLines: PartialReturnLineInput[]
-    note?: string | null
-  },
-): Promise<ResolvePartialView> {
-  return apiRequest<ResolvePartialView>(`/shipments/${shipmentId}/resolve-partial`, {
     method: 'POST',
     body: JSON.stringify(body),
   })

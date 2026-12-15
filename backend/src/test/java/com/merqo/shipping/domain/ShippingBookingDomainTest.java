@@ -70,13 +70,13 @@ class ShippingBookingDomainTest {
         }
 
         @Test
-        @DisplayName("raises a review flag for a partial delivery and moves no order")
-        void partialDeliveryNeedsReview() {
+        @DisplayName("moves no order and raises no order-sync review flag for UNKNOWN")
+        void unknownMovesNoOrder() {
             OrderShipmentSync.SyncDecision decision =
-                    OrderShipmentSync.decide(OrderStatus.SHIPPED, ShipmentStatus.PARTIAL_DELIVERED);
+                    OrderShipmentSync.decide(OrderStatus.SHIPPED, ShipmentStatus.UNKNOWN);
             assertNull(decision.targetOrderStatus());
             assertFalse(decision.changesOrderStatus());
-            assertTrue(decision.needsReview());
+            assertFalse(decision.needsReview());
         }
 
         @Test

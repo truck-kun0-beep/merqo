@@ -67,7 +67,6 @@ import com.merqo.shipping.persistence.CourierBookingAttemptRepository;
 import com.merqo.shipping.persistence.MockCourierStateRepository;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
-import com.merqo.shipping.persistence.ShipmentPartialReturnRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
 import com.merqo.shipping.persistence.ShipmentReturnClosureRepository;
 import com.merqo.shipping.persistence.ShipmentReturnReceiptRepository;
@@ -105,7 +104,6 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
     @Autowired private ShipmentEventRepository eventRepository;
     @Autowired private ShipmentReturnReceiptRepository receiptRepository;
     @Autowired private ShipmentReturnClosureRepository closureRepository;
-    @Autowired private ShipmentPartialReturnRepository partialReturnRepository;
     @Autowired private CourierBookingAttemptRepository attemptRepository;
     @Autowired private MockCourierStateRepository mockStateRepository;
     @Autowired private OrderRepository orderRepository;
@@ -256,42 +254,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                     null,
                     null);
 
-            // 4. PARTIAL_DELIVERED (needs review)
-            BookedParcel partialParcel =
-                    bookOrder(
-                            staff,
-                            product.variant().getSku(),
-                            "01711223346",
-                            "Mirpur 10, Dhaka",
-                            2);
-            trackingService.applyStatus(
-                    partialParcel.shipmentId(),
-                    ShipmentStatus.PICKED_UP,
-                    "Picked",
-                    ShipmentEvent.Source.SIMULATOR,
-                    demoOwner().getId(),
-                    "owner",
-                    Instant.now(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            trackingService.applyStatus(
-                    partialParcel.shipmentId(),
-                    ShipmentStatus.PARTIAL_DELIVERED,
-                    "Partial",
-                    ShipmentEvent.Source.SIMULATOR,
-                    demoOwner().getId(),
-                    "owner",
-                    Instant.now(),
-                    new BigDecimal("550.00"),
-                    null,
-                    null,
-                    null,
-                    null);
-
-            // 5. REFUSED awaiting return receipt
+            // 4. REFUSED awaiting return receipt
             BookedParcel refusedParcel =
                     bookOrder(
                             staff,
@@ -421,7 +384,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
             assertNoCostOrSecret(summaryBody, "GET /shipping/summary");
             JsonNode sumNode = json.readTree(summaryBody);
             assertTrue(sumNode.get("staleCount").asLong() >= 1);
-            assertTrue(sumNode.get("exceptionsCount").asLong() >= 5);
+            assertTrue(sumNode.get("exceptionsCount").asLong() >= 4);
 
             // Check GET /shipping/exceptions
             String excBody =
@@ -446,10 +409,6 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                     excNode.get("collectedMismatchShipments")
                             .toString()
                             .contains(mismatchParcel.shipmentId().toString()));
-            assertTrue(
-                    excNode.get("needsReviewShipments")
-                            .toString()
-                            .contains(partialParcel.shipmentId().toString()));
             assertTrue(
                     excNode.get("awaitingReturnReceipts")
                             .toString()
@@ -764,8 +723,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
                         ShipmentRepository.class,
                         ShipmentEventRepository.class,
                         ShipmentReturnReceiptRepository.class,
-                        ShipmentReturnClosureRepository.class,
-                        ShipmentPartialReturnRepository.class)) {
+                        ShipmentReturnClosureRepository.class)) {
             for (Method m : repo.getDeclaredMethods()) {
                 String name = m.getName().toLowerCase();
                 assertFalse(
@@ -778,7 +736,7 @@ class ShippingHardeningIntegrationTest extends PosIntegrationSupport {
     @Test
     @DisplayName(
             "invariants: warehouse_reserved == sum(CONFIRMED+READY_TO_SHIP), reserved <= on_hand, sum(movement_deltas) == on_hand, in_inspection == received - resolved, codSettledGross <= codCollected <= codExpected")
-    void invariantsHoldAfterMixedShipDeliverRefuseReturnPartialAndCancel() throws Exception {
+    void invariantsHoldAfterMixedShipDeliverRefuseReturnAndCancel() throws Exception {
         UUID warehouseId = locationId("WH");
         ProductFixture product = createProductFixture("SHPINV", "500.00", "200.00");
         addOpeningStock(warehouseId, product.variant().getId(), 20);

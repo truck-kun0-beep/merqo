@@ -62,7 +62,7 @@ class CourierAdapterDomainTest {
             assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("Out for Delivery"));
             assertEquals(ShipmentStatus.ON_HOLD, mapper.map("On Hold"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("Delivered"));
-            assertEquals(ShipmentStatus.PARTIAL_DELIVERED, mapper.map("Partial Delivered"));
+            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("Partial Delivered"));
             assertEquals(ShipmentStatus.DELIVERY_FAILED, mapper.map("Delivery Failed"));
             assertEquals(ShipmentStatus.RETURNING, mapper.map("Returning"));
             assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("Returned"));

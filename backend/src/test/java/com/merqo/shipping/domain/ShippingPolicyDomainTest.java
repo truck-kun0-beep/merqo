@@ -156,19 +156,14 @@ class ShippingPolicyDomainTest {
         }
 
         @Test
-        @DisplayName("only a partial delivery asks for a review")
-        void onlyAPartialDeliveryNeedsAReview() {
+        @DisplayName("no shipment status asks for order-sync review on its own")
+        void orderSyncRaisesNoReviewFlag() {
             for (ShipmentStatus shipmentStatus : ShipmentStatus.values()) {
                 OrderShipmentSync.SyncDecision decision =
                         OrderShipmentSync.decide(OrderStatus.SHIPPED, shipmentStatus);
-                assertEquals(
-                        shipmentStatus == ShipmentStatus.PARTIAL_DELIVERED,
+                assertFalse(
                         decision.needsReview(),
-                        shipmentStatus
-                                + " must "
-                                + (shipmentStatus == ShipmentStatus.PARTIAL_DELIVERED
-                                        ? "ask for a review"
-                                        : "not ask for a review"));
+                        shipmentStatus + " must not raise needsReview in OrderShipmentSync");
             }
         }
 
@@ -352,7 +347,7 @@ class ShippingPolicyDomainTest {
             assertTrue(ShipmentStatus.DELIVERED.isTerminalForCourier());
             assertTrue(ShipmentStatus.RETURNED_TO_SENDER.isTerminalForCourier());
             assertTrue(ShipmentStatus.CANCELLED.isTerminalForCourier());
-            assertFalse(ShipmentStatus.PARTIAL_DELIVERED.isTerminalForCourier());
+            assertFalse(ShipmentStatus.UNKNOWN.isTerminalForCourier());
         }
     }
 

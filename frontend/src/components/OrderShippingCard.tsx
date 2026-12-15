@@ -18,7 +18,6 @@ import {
   receiveShipmentReturn,
   recordManualShipment,
   refreshShipment,
-  resolvePartialDelivery,
   unmarkOrderReady,
   type BookingCheckView,
   type BookingPrefillView,
@@ -114,12 +113,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
   const [overrideCharge, setOverrideCharge] = useState('')
   const [overrideNote, setOverrideNote] = useState('')
   const [overrideError, setOverrideError] = useState<string | null>(null)
-
-  const [partialOpen, setPartialOpen] = useState(false)
-  const [partialCollected, setPartialCollected] = useState('')
-  const [partialQtys, setPartialQtys] = useState<Record<string, string>>({})
-  const [partialNote, setPartialNote] = useState('')
-  const [partialError, setPartialError] = useState<string | null>(null)
 
   const [returnOpen, setReturnOpen] = useState(false)
   const [returnMode, setReturnMode] = useState<'RECEIVE' | 'CLOSE_SHORT'>('RECEIVE')
@@ -244,31 +237,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
     },
   })
 
-  const partialMutation = useMutation({
-    mutationFn: () => {
-      const returnedLines = order.lines
-        .map((line) => ({
-          orderLineId: line.id,
-          quantity: Number(partialQtys[line.id] ?? '0') || 0,
-        }))
-        .filter((l) => l.quantity > 0)
-      return resolvePartialDelivery(primaryShipment!.shipmentId, {
-        collectedAmount: partialCollected.trim() || '0.00',
-        returnedLines,
-        note: partialNote.trim() || null,
-      })
-    },
-    onSuccess: (res) => {
-      setPartialOpen(false)
-      setPartialError(null)
-      invalidateShipping()
-      toast({
-        title: `Partial delivery resolved · Expected return: ${res.expectedReturnQuantity} unit(s)`,
-        tone: 'success',
-      })
-    },
-  })
-
   const returnMutation = useMutation({
     mutationFn: () => {
       if (returnMode === 'CLOSE_SHORT') {
@@ -325,19 +293,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
     setBookingOpen(true)
   }
 
-  function openResolvePartialModal() {
-    const map: Record<string, string> = {}
-    for (const l of order.lines) {
-      map[l.id] = '0'
-    }
-    setPartialQtys(map)
-    setPartialCollected(primaryShipment?.codAmount ?? order.codAmount)
-    setPartialNote('')
-    setPartialError(null)
-    partialMutation.reset()
-    setPartialOpen(true)
-  }
-
   function openReturnModal(mode: 'RECEIVE' | 'CLOSE_SHORT') {
     const map: Record<string, string> = {}
     for (const l of returnProgress?.lines ?? []) {
@@ -383,20 +338,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
     }
     setOverrideError(null)
     overrideMutation.mutate()
-  }
-
-  function submitPartial(e: FormEvent) {
-    e.preventDefault()
-    const totalRet = order.lines.reduce(
-      (sum, l) => sum + (Number(partialQtys[l.id] ?? '0') || 0),
-      0,
-    )
-    if (totalRet <= 0) {
-      setPartialError('Specify at least one returned unit quantity.')
-      return
-    }
-    setPartialError(null)
-    partialMutation.mutate()
   }
 
   function submitReturn(e: FormEvent) {
@@ -635,20 +576,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
                 </div>
               ) : null}
             </div>
-
-            {latestStatus === 'PARTIAL_DELIVERED' ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
-                <span>
-                  Partial delivery reported. Record delivered COD and specify which units are
-                  returning to warehouse inspection.
-                </span>
-                {canUpdate ? (
-                  <Button size="sm" onClick={openResolvePartialModal}>
-                    Resolve partial delivery
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
 
             {returnProgress && returnProgress.totalExpected > 0 ? (
               <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
@@ -1003,73 +930,6 @@ export function OrderShippingCard({ order }: { order: OrderDetailView }) {
             </Button>
             <Button type="submit" isLoading={overrideMutation.isPending}>
               Apply override
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Resolve Partial Delivery Modal */}
-      <Modal
-        open={partialOpen}
-        onClose={() => setPartialOpen(false)}
-        title="Resolve partial delivery"
-        size="md"
-      >
-        <form onSubmit={submitPartial} className="space-y-3">
-          <FormField label="COD collected for delivered items (BDT)" required>
-            <Input
-              aria-label="Partial collected COD"
-              type="number"
-              step="0.01"
-              value={partialCollected}
-              onChange={(e) => setPartialCollected(e.target.value)}
-            />
-          </FormField>
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
-            <p className="font-semibold text-slate-800">Units returning to warehouse</p>
-            {order.lines.map((line) => (
-              <div key={line.id} className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium text-slate-900">{line.productName}</p>
-                  <p className="font-mono text-[11px] text-slate-500">
-                    {line.sku} · Ordered {line.quantity}
-                  </p>
-                </div>
-                <Input
-                  aria-label={`Return qty ${line.sku}`}
-                  type="number"
-                  min="0"
-                  max={line.quantity}
-                  className="w-24"
-                  value={partialQtys[line.id] ?? '0'}
-                  onChange={(e) =>
-                    setPartialQtys((prev) => ({ ...prev, [line.id]: e.target.value }))
-                  }
-                />
-              </div>
-            ))}
-          </div>
-          <FormField label="Note (optional)">
-            <Textarea
-              aria-label="Partial delivery note"
-              value={partialNote}
-              onChange={(e) => setPartialNote(e.target.value)}
-            />
-          </FormField>
-          {partialError ? (
-            <p role="alert" className="text-xs font-medium text-rose-700">
-              {partialError}
-            </p>
-          ) : null}
-          {partialMutation.isError ? (
-            <ErrorState title="Could not resolve partial delivery" error={partialMutation.error} />
-          ) : null}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setPartialOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={partialMutation.isPending}>
-              Confirm partial delivery
             </Button>
           </div>
         </form>

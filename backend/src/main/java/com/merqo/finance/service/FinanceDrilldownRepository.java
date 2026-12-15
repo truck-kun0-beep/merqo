@@ -259,43 +259,30 @@ public class FinanceDrilldownRepository {
                     WHERE osh.to_status = 'SHIPPED'
                     GROUP BY osh.order_id
                 ),
-                partial_by_line AS (
-                    SELECT sh.order_id, spr.order_line_id, SUM(spr.quantity) AS returned_qty
-                    FROM shipment_partial_returns spr
-                    JOIN shipments sh ON sh.id = spr.shipment_id
-                    GROUP BY sh.order_id, spr.order_line_id
-                ),
                 order_agg AS (
                     SELECT ol.variant_id,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))
+                                    ELSE ol.quantity
                                END)::bigint AS net_units,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN ol.quantity
-                                    ELSE LEAST(ol.quantity, COALESCE(pbl.returned_qty, 0))
+                                    ELSE 0
                                END)::bigint AS ret_units,
                            SUM(ol.quantity)::bigint AS gross_units,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE ol.unit_price * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))
+                                    ELSE ol.unit_price * ol.quantity
                                END) AS list_val,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') OR o.subtotal <= 0 THEN 0
-                                    ELSE ROUND(
-                                        o.discount_total * ROUND(
-                                            ol.line_total * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))::numeric / ol.quantity, 2
-                                        ) / o.subtotal, 2)
+                                    ELSE ROUND(o.discount_total * ol.line_total / o.subtotal, 2)
                                END) AS alloc_disc,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE ROUND(
-                                        ol.line_total * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))::numeric / ol.quantity, 2)
+                                    ELSE ol.line_total
                                         - CASE WHEN o.subtotal > 0
-                                               THEN ROUND(
-                                                   o.discount_total * ROUND(
-                                                       ol.line_total * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))::numeric / ol.quantity, 2
-                                                   ) / o.subtotal, 2)
+                                               THEN ROUND(o.discount_total * ol.line_total / o.subtotal, 2)
                                                ELSE 0
                                           END
                                END) AS net_sales,
                            SUM(CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))
+                                    ELSE ol.quantity
                                          * COALESCE(
                                              ol.unit_cost_snapshot,
                                              (SELECT vch.value FROM variant_cost_history vch
@@ -308,7 +295,6 @@ public class FinanceDrilldownRepository {
                     FROM orders o
                     JOIN first_ship fs ON fs.order_id = o.id
                     JOIN order_lines ol ON ol.order_id = o.id
-                    LEFT JOIN partial_by_line pbl ON pbl.order_id = o.id AND pbl.order_line_id = ol.id
                     WHERE COALESCE(o.fulfillment_location_id, o.location_id) IN (:locationIds)
                       AND fs.shipped_at >= :startTs
                       AND fs.shipped_at < :endTs

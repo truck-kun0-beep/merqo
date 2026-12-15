@@ -36,7 +36,6 @@ const STATUS_MAP: Record<string, { label: string; tone: BadgeTone }> = {
   IN_TRANSIT: { label: 'In transit', tone: 'info' },
   OUT_FOR_DELIVERY: { label: 'Out for delivery', tone: 'primary' },
   ON_HOLD: { label: 'On hold', tone: 'warning' },
-  PARTIAL_DELIVERED: { label: 'Partial delivery', tone: 'warning' },
   DELIVERY_FAILED: { label: 'Delivery failed', tone: 'danger' },
   RETURNING: { label: 'Returning', tone: 'warning' },
   RETURNED_TO_SENDER: { label: 'Returned to sender', tone: 'neutral' },

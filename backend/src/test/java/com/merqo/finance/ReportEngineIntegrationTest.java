@@ -184,7 +184,7 @@ class ReportEngineIntegrationTest {
 
     @Test
     @DisplayName(
-            "known-answer worked scenario (2032-03): POS promo/manual/return/inspection write-off, online full/partial/refused, fees, adjustments, 3-month costs & allocation")
+            "known-answer worked scenario (2032-03): POS promo/manual/return/inspection write-off, online delivered/refused, fees, adjustments, 3-month costs & allocation")
     void workedScenarioExactProfitAndOverview() throws Exception {
         Cookie ownerCookie = signIn("owner");
         Location dm = locationRepository.findByCodeIgnoreCase("DM").orElseThrow();
@@ -286,8 +286,8 @@ class ReportEngineIntegrationTest {
         insertPaymentDecision(
                 pay1, "VERIFIED", owner.getId(), Instant.parse("2024-03-11T10:00:00Z"));
 
-        // 5. Online Order #2 fulfilled at DM branch (DELIVERED with partial return of 1 of 2 units)
-        // -> net 200, delivery 50, COGS 100
+        // 5. Online Order #2 fulfilled at DM branch (DELIVERED, 2 units @ 200) -> net 400,
+        // delivery 50, COGS 200
         UUID ord2 =
                 insertOrder(
                         "ORD-C-2032-2",
@@ -300,11 +300,9 @@ class ReportEngineIntegrationTest {
                         bd("450.00"),
                         owner.getId(),
                         march12);
-        UUID ord2Line =
-                insertOrderLine(ord2, 0, variantId, 2, bd("200.00"), bd("400.00"), bd("100.00"));
+        insertOrderLine(ord2, 0, variantId, 2, bd("200.00"), bd("400.00"), bd("100.00"));
         insertOrderStatus(ord2, "READY_TO_SHIP", "SHIPPED", owner.getId(), march12);
-        UUID ship2 = insertShipment(ord2, "SHP-C-2032-2", "CON-C-2", owner.getId(), march12);
-        insertPartialReturn(ship2, ord2Line, 1, owner.getId(), march12.plusSeconds(7200));
+        insertShipment(ord2, "SHP-C-2032-2", "CON-C-2", owner.getId(), march12);
 
         // 6. Online Order #3 at WH (SHIPPED then REFUSED) -> contributes 0 sales/delivery/COGS,
         // only courier fee 30
@@ -390,16 +388,16 @@ class ReportEngineIntegrationTest {
                 .andExpect(status().isCreated());
 
         // Expected Company totals for 2024-03-01..2024-03-31:
-        // NetSales = (500 - 160) + 360 + 200 + 0 = 900.00
+        // NetSales = (500 - 160) + 360 + 400 + 0 = 1100.00
         // DeliveryIncome = 60 + 50 = 110.00
-        // COGS = (300 - 100) + 200 + 100 + 0 = 500.00
-        // GrossProfit = (900 + 110) - 500 = 510.00
+        // COGS = (300 - 100) + 200 + 200 + 0 = 600.00
+        // GrossProfit = 1100 - 600 = 500.00
         // Shrinkage = 100 + 100 = 200.00
         // CourierFees = 25 + 30 = 55.00
         // DirectCosts = 12000.00 (schedule unconfirmed!)
         // AllocatedCentral = 4000.00
         // OperatingExpenses = 200 + 55 + 12000 + 4000 = 16255.00
-        // OperatingProfit = 510 - 16255 = -15745.00
+        // OperatingProfit = 500 + 110 - 16255 = -15645.00
         // CashReceived = 500 (posPay) + 120 (verifiedOnline) + 275 (settlement) - 160 (posRefund) =
         // 735.00
         JsonNode pnl =
@@ -413,16 +411,16 @@ class ReportEngineIntegrationTest {
                                 .andReturn());
 
         JsonNode cur = pnl.get("current");
-        assertMoneyEq("900.00", cur.get("netSales"));
+        assertMoneyEq("1100.00", cur.get("netSales"));
         assertMoneyEq("110.00", cur.get("deliveryIncome"));
-        assertMoneyEq("500.00", cur.get("cogs"));
-        assertMoneyEq("400.00", cur.get("grossProfit"));
+        assertMoneyEq("600.00", cur.get("cogs"));
+        assertMoneyEq("500.00", cur.get("grossProfit"));
         assertMoneyEq("200.00", cur.get("shrinkage"));
         assertMoneyEq("55.00", cur.get("courierFees"));
         assertMoneyEq("12000.00", cur.get("directCostsTotal"));
         assertMoneyEq("4000.00", cur.get("allocatedCentralCosts"));
         assertMoneyEq("16255.00", cur.get("operatingExpenses"));
-        assertMoneyEq("-15745.00", cur.get("operatingProfit"));
+        assertMoneyEq("-15645.00", cur.get("operatingProfit"));
         assertMoneyEq("735.00", cur.get("cashMovements").get("netCashReceived"));
         assertTrue(pnl.get("unconfirmedCostsPresent").asBoolean());
 
@@ -436,8 +434,8 @@ class ReportEngineIntegrationTest {
                                                 .cookie(ownerCookie))
                                 .andExpect(status().isOk())
                                 .andReturn());
-        assertMoneyEq("900.00", overview.get("kpis").get("netSales").get("current"));
-        assertMoneyEq("-15745.00", overview.get("kpis").get("operatingProfit").get("current"));
+        assertMoneyEq("1100.00", overview.get("kpis").get("netSales").get("current"));
+        assertMoneyEq("-15645.00", overview.get("kpis").get("operatingProfit").get("current"));
 
         BigDecimal trendSalesSum = BigDecimal.ZERO;
         BigDecimal trendOpProfitSum = BigDecimal.ZERO;
@@ -445,8 +443,8 @@ class ReportEngineIntegrationTest {
             trendSalesSum = trendSalesSum.add(pt.get("netSales").decimalValue());
             trendOpProfitSum = trendOpProfitSum.add(pt.get("operatingProfit").decimalValue());
         }
-        assertEquals(0, new BigDecimal("900.00").compareTo(trendSalesSum));
-        assertEquals(0, new BigDecimal("-15745.00").compareTo(trendOpProfitSum));
+        assertEquals(0, new BigDecimal("1100.00").compareTo(trendSalesSum));
+        assertEquals(0, new BigDecimal("-15645.00").compareTo(trendOpProfitSum));
 
         // Partial-month proration check: 2024-01-01..2024-01-15 -> 15/31 of 10000.00 = 4838.71
         JsonNode janHalf =
@@ -1110,22 +1108,6 @@ class ReportEngineIntegrationTest {
                 userId,
                 Timestamp.from(bookedAt));
         return id;
-    }
-
-    private void insertPartialReturn(
-            UUID shipmentId, UUID orderLineId, int qty, UUID userId, Instant recordedAt) {
-        jdbc.update(
-                """
-                INSERT INTO shipment_partial_returns (id, shipment_id, order_line_id, quantity,
-                    recorded_by, recorded_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(),
-                shipmentId,
-                orderLineId,
-                qty,
-                userId,
-                Timestamp.from(recordedAt));
     }
 
     private UUID insertSettlement(

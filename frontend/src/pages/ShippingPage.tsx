@@ -669,18 +669,18 @@ function ExceptionsTab() {
     return (
       <EmptyState
         title="No shipping exceptions"
-        description="No uncertain bookings, stale parcels, partial deliveries, COD mismatches, or pending returns need attention."
+        description="No uncertain bookings, stale parcels, COD mismatches, or pending returns need attention."
       />
     )
   }
 
   const sections: Array<{ title: string; items: ShippingExceptionItemView[] }> = [
     { title: 'Failed or unknown courier bookings', items: data.failedOrUnknownBookings },
-    { title: 'Needs review / partial delivery', items: data.needsReviewShipments },
+    { title: 'Needs review', items: data.needsReviewShipments },
     { title: 'Collected COD mismatches', items: data.collectedMismatchShipments },
     { title: 'Unknown courier status', items: data.unknownStatusShipments },
     { title: 'Stale active parcels', items: data.staleShipments },
-    { title: 'Refused / partial returns awaiting warehouse receipt', items: data.awaitingReturnReceipts },
+    { title: 'Refused returns awaiting warehouse receipt', items: data.awaitingReturnReceipts },
   ].filter((s) => s.items.length > 0)
 
   return (

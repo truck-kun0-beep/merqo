@@ -10,7 +10,7 @@ All reporting periods are inclusive **Asia/Dhaka** (`UTC+06:00`) calendar days (
     - *Tax-inclusive*: `SaleCalculator` treats `lineSubtotal` as tax-inclusive (`lineTotal = lineSubtotal`) and extracts `taxAmount = lineSubtotal * rate / (100 + rate)`, so `lineTotal - taxAmount` strips the included VAT/tax cleanly.
   - **POS returns** (at the return's creation date): `sale_return_lines.quantity * sale_lines.net_unit_price`, reducing net sales.
   - **Online and manual orders** (recognized on the **`DELIVERED` transition date** from `order_status_history`, attributed to `orders.fulfillment_location_id` or the online order desk `orders.location_id` if null):
-    - Line revenue = `deliveredQuantity * order_lines.unit_price`, minus the order-level `discount_total` spread proportionally across original lines via the shared `LargestRemainder` allocator, scaled to `deliveredQuantity` (`ordered - partial_return_quantity`).
+    - Line revenue = `order_lines.quantity * order_lines.unit_price`, minus the order-level `discount_total` spread proportionally across lines via the shared `LargestRemainder` allocator. Delivered quantity equals ordered quantity.
     - Orders in `PENDING_CONFIRMATION`, `FOLLOW_UP`, `CONFIRMED`, `READY_TO_SHIP`, `SHIPPED`, `DECLINED`, `CANCELLED`, `REFUSED`, or `RETURNED` contribute **0** to net sales.
 - **Delivery income**: `orders.shipping_fee` of orders recognized as `DELIVERED` in the period, shown on its own line (excluded from net sales).
 

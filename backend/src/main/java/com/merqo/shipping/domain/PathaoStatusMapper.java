@@ -35,7 +35,6 @@ public final class PathaoStatusMapper implements CourierStatusMapper {
                     Map.entry("assigned for delivery", ShipmentStatus.OUT_FOR_DELIVERY),
                     Map.entry("delivered", ShipmentStatus.DELIVERED),
                     Map.entry("payment invoice", ShipmentStatus.DELIVERED),
-                    Map.entry("partial delivery", ShipmentStatus.PARTIAL_DELIVERED),
                     Map.entry("delivery failed", ShipmentStatus.DELIVERY_FAILED),
                     Map.entry("on hold", ShipmentStatus.ON_HOLD),
                     Map.entry("return", ShipmentStatus.RETURNING),

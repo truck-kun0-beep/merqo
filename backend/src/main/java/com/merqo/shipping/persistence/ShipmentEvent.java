@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -51,7 +52,7 @@ public class ShipmentEvent {
     @Column(name = "shipment_id", nullable = false)
     private UUID shipmentId;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = ShipmentStatusConverter.class)
     @Column(name = "status", nullable = false, length = 30)
     private ShipmentStatus status;
 

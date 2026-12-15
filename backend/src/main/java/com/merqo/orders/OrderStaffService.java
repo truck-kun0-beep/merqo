@@ -86,7 +86,6 @@ import com.merqo.shipping.persistence.CourierBookingAttemptRepository;
 import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
-import com.merqo.shipping.persistence.ShipmentPartialReturnRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
 import com.merqo.shipping.service.ShipmentReturnService;
 import com.merqo.user.AppUser;
@@ -117,7 +116,6 @@ public class OrderStaffService {
     private final OrderPaymentPositionService paymentPositionService;
     private final ShipmentRepository shipmentRepository;
     private final ShipmentEventRepository shipmentEventRepository;
-    private final ShipmentPartialReturnRepository partialReturnRepository;
     private final ShipmentReturnService shipmentReturnService;
     private final CourierBookingAttemptRepository bookingAttemptRepository;
     private final Clock clock;
@@ -141,7 +139,6 @@ public class OrderStaffService {
             OrderPaymentPositionService paymentPositionService,
             ShipmentRepository shipmentRepository,
             ShipmentEventRepository shipmentEventRepository,
-            ShipmentPartialReturnRepository partialReturnRepository,
             ShipmentReturnService shipmentReturnService,
             CourierBookingAttemptRepository bookingAttemptRepository,
             Clock clock) {
@@ -163,7 +160,6 @@ public class OrderStaffService {
         this.paymentPositionService = paymentPositionService;
         this.shipmentRepository = shipmentRepository;
         this.shipmentEventRepository = shipmentEventRepository;
-        this.partialReturnRepository = partialReturnRepository;
         this.shipmentReturnService = shipmentReturnService;
         this.bookingAttemptRepository = bookingAttemptRepository;
         this.clock = clock;
@@ -1402,14 +1398,6 @@ public class OrderStaffService {
                 bookingAttemptRepository.findByOrderIdOrderByStartedAtDesc(order.getId());
         CourierBookingAttempt latestAttempt = attempts.isEmpty() ? null : attempts.getFirst();
         boolean returnPending = order.getStatus() == OrderStatus.REFUSED;
-        if (!returnPending && order.getStatus() == OrderStatus.DELIVERED && !shipments.isEmpty()) {
-            Shipment latestEntity = shipments.getFirst();
-            if (!partialReturnRepository
-                    .findByShipmentIdOrderByOrderLineIdAsc(latestEntity.getId())
-                    .isEmpty()) {
-                returnPending = !shipmentReturnService.getProgress(latestEntity, order).complete();
-            }
-        }
         return new OrderShipmentPositionView(
                 active != null,
                 active,

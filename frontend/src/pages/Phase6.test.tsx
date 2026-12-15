@@ -423,13 +423,13 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
     await waitFor(() => expect(screen.queryByText('Adopted courier parcel')).toBeNull())
   })
 
-  it('renders Packing Slip (80mm / A4 + Code 128 barcode, zero cost), partial delivery resolution, and return/refund-due banner', async () => {
-    const partialShip = {
+  it('renders Packing Slip (80mm / A4 + Code 128 barcode, zero cost), unknown-status manual override, and return/refund-due banner', async () => {
+    const unknownShip = {
       ...bookedShipment,
-      status: 'PARTIAL_DELIVERED',
+      status: 'UNKNOWN',
       rawStatus: 'Partial Delivered',
     }
-    const partialOrder = {
+    const refusedOrder = {
       ...baseOrderDetail,
       status: 'REFUSED',
       paymentPosition: { ...baseOrderDetail.paymentPosition, refundDue: true },
@@ -437,14 +437,14 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
       shipmentPosition: {
         ...baseOrderDetail.shipmentPosition,
         hasActiveShipment: true,
-        activeShipment: partialShip,
-        latestShipment: partialShip,
+        activeShipment: unknownShip,
+        latestShipment: unknownShip,
         needsReview: true,
         returnPending: true,
       },
     }
 
-    let resolvedPartialPayload: Record<string, unknown> | null = null
+    let overridePayload: Record<string, unknown> | null = null
 
     stubFetch((url, init) => {
       if (url.includes('/auth/status')) {
@@ -468,29 +468,23 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
               claimedAmount: '0.00',
               remainingAllowed: '300.00',
             },
-            position: partialOrder.paymentPosition,
+            position: refusedOrder.paymentPosition,
             payments: [],
             refunds: [],
             codCollections: [],
           },
         }
       }
-      if (url.includes('/shipments/shp-1/resolve-partial') && init?.method === 'POST') {
-        resolvedPartialPayload = JSON.parse(String(init.body)) as Record<string, unknown>
+      if (url.includes('/shipments/shp-1/status') && init?.method === 'POST') {
+        overridePayload = JSON.parse(String(init.body)) as Record<string, unknown>
         return {
-          body: {
-            shipment: { ...partialShip, status: 'DELIVERED' },
-            orderStatus: 'DELIVERED',
-            recordedCodAmount: '300.00',
-            collectedMismatch: true,
-            expectedReturnQuantity: 1,
-          },
+          body: { ...unknownShip, status: 'DELIVERED' },
         }
       }
       if (url.includes('/shipments/shp-1')) {
         return {
           body: {
-            shipment: partialShip,
+            shipment: unknownShip,
             orderNumber: 'ORD-000101',
             orderStatus: 'REFUSED',
             customerName: 'Sadia Rahman',
@@ -506,7 +500,7 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
             events: [
               {
                 id: 'ev-1',
-                status: 'PARTIAL_DELIVERED',
+                status: 'UNKNOWN',
                 rawStatus: 'Partial Delivered',
                 source: 'COURIER_POLL',
                 actorId: null,
@@ -553,8 +547,8 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
           },
         }
       }
-      if (url.includes('/orders/ord-1/shipments')) return { body: [partialShip] }
-      if (url.includes('/orders/ord-1')) return { body: partialOrder }
+      if (url.includes('/orders/ord-1/shipments')) return { body: [unknownShip] }
+      if (url.includes('/orders/ord-1')) return { body: refusedOrder }
       return { body: {} }
     })
 
@@ -567,6 +561,7 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
 
     // Refund due banner
     expect(await screen.findByText('Customer refund due')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Update status' })).toBeInTheDocument()
 
     // Open Packing Slip, toggle A4, verify barcode SVG & zero cost keys
     await userEvent.click(await screen.findByRole('button', { name: 'Packing slip' }))
@@ -578,20 +573,16 @@ describe('Phase 6 Shipping, Tracking, COD Suggestions, Print & Demo Console UI',
     expect(screen.getByLabelText('Packing slip ORD-000101')).toHaveAttribute('data-slip-format', 'A4')
     await userEvent.keyboard('{Escape}')
 
-    // Resolve partial delivery
-    await userEvent.click(screen.getByRole('button', { name: 'Resolve partial delivery' }))
-    const codField = await screen.findByLabelText('Partial collected COD')
-    await userEvent.clear(codField)
-    await userEvent.type(codField, '300.00')
-    const retQty = screen.getByLabelText('Return qty TE-100-BLU')
-    await userEvent.clear(retQty)
-    await userEvent.type(retQty, '1')
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm partial delivery' }))
+    // Resolve unknown status via manual override
+    await userEvent.click(screen.getByRole('button', { name: 'Update status' }))
+    await userEvent.selectOptions(await screen.findByLabelText('Override status'), 'DELIVERED')
+    await userEvent.type(screen.getByLabelText('Override reason'), 'Confirmed with courier support')
+    await userEvent.click(screen.getByRole('button', { name: 'Apply override' }))
 
-    await waitFor(() => expect(resolvedPartialPayload).not.toBeNull())
-    expect(resolvedPartialPayload).toMatchObject({
-      collectedAmount: '300.00',
-      returnedLines: [{ orderLineId: 'line-1', quantity: 1 }],
+    await waitFor(() => expect(overridePayload).not.toBeNull())
+    expect(overridePayload).toMatchObject({
+      status: 'DELIVERED',
+      reason: 'Confirmed with courier support',
     })
   })
 

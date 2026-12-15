@@ -69,7 +69,6 @@ class ShipmentStatusDomainTest {
             assertTrue(ShipmentStatus.UNKNOWN.isActive());
 
             assertFalse(ShipmentStatus.DELIVERED.isActive());
-            assertFalse(ShipmentStatus.PARTIAL_DELIVERED.isActive());
             assertFalse(ShipmentStatus.RETURNED_TO_SENDER.isActive());
             assertFalse(ShipmentStatus.CANCELLED.isActive());
         }
@@ -80,7 +79,6 @@ class ShipmentStatusDomainTest {
             assertTrue(ShipmentStatus.DELIVERED.isTerminalForCourier());
             assertTrue(ShipmentStatus.RETURNED_TO_SENDER.isTerminalForCourier());
             assertTrue(ShipmentStatus.CANCELLED.isTerminalForCourier());
-            assertFalse(ShipmentStatus.PARTIAL_DELIVERED.isTerminalForCourier());
             assertFalse(ShipmentStatus.BOOKED.isTerminalForCourier());
         }
 
@@ -90,7 +88,6 @@ class ShipmentStatusDomainTest {
             assertTrue(ShipmentStatus.DELIVERY_FAILED.allowsReturn());
             assertTrue(ShipmentStatus.RETURNING.allowsReturn());
             assertTrue(ShipmentStatus.DELIVERED.allowsReturn());
-            assertTrue(ShipmentStatus.PARTIAL_DELIVERED.allowsReturn());
             assertFalse(ShipmentStatus.RETURNED_TO_SENDER.allowsReturn());
             assertFalse(ShipmentStatus.CANCELLED.allowsReturn());
         }
@@ -282,7 +279,7 @@ class ShipmentStatusDomainTest {
             assertEquals(ShipmentStatus.OUT_FOR_DELIVERY, mapper.map("Assigned_for_Delivery"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("Delivered"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("Payment_Invoice"));
-            assertEquals(ShipmentStatus.PARTIAL_DELIVERED, mapper.map("Partial_Delivery"));
+            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("Partial_Split"));
             assertEquals(ShipmentStatus.DELIVERY_FAILED, mapper.map("Delivery_Failed"));
             assertEquals(ShipmentStatus.ON_HOLD, mapper.map("On_Hold"));
             assertEquals(ShipmentStatus.RETURNING, mapper.map("Return"));
@@ -306,7 +303,7 @@ class ShipmentStatusDomainTest {
             assertEquals(ShipmentStatus.IN_TRANSIT, mapper.map("shipped"));
             assertEquals(ShipmentStatus.ON_HOLD, mapper.map("hold"));
             assertEquals(ShipmentStatus.DELIVERED, mapper.map("delivered"));
-            assertEquals(ShipmentStatus.PARTIAL_DELIVERED, mapper.map("partial_delivered"));
+            assertEquals(ShipmentStatus.UNKNOWN, mapper.map("partial delivered"));
             assertEquals(ShipmentStatus.CANCELLED, mapper.map("cancelled"));
             assertEquals(ShipmentStatus.RETURNED_TO_SENDER, mapper.map("returned"));
             assertEquals(ShipmentStatus.UNKNOWN, mapper.map("approval_pending"));

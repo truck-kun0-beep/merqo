@@ -27,7 +27,6 @@ public final class SteadfastStatusMapper implements CourierStatusMapper {
                     Map.entry("shipped", ShipmentStatus.IN_TRANSIT),
                     Map.entry("hold", ShipmentStatus.ON_HOLD),
                     Map.entry("delivered", ShipmentStatus.DELIVERED),
-                    Map.entry("partial delivered", ShipmentStatus.PARTIAL_DELIVERED),
                     Map.entry("cancelled", ShipmentStatus.CANCELLED),
                     Map.entry("returned", ShipmentStatus.RETURNED_TO_SENDER),
                     Map.entry("approval pending", ShipmentStatus.UNKNOWN),

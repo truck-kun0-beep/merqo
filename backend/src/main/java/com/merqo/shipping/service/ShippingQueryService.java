@@ -546,20 +546,6 @@ public class ShippingQueryService {
                 }
                 if (latest != null
                         && latest.isNeedsReview()
-                        && status == ShipmentStatus.PARTIAL_DELIVERED) {
-                    ShippingExceptionItemView item =
-                            exceptionItem(
-                                    "PARTIAL_DELIVERY_REVIEW",
-                                    order,
-                                    s,
-                                    status,
-                                    rawStatus,
-                                    latestAt,
-                                    0);
-                    needsReviewShipments.add(item);
-                    allItems.add(item);
-                } else if (latest != null
-                        && latest.isNeedsReview()
                         && status != ShipmentStatus.UNKNOWN
                         && !hasCollectedMismatch(s, order, events)) {
                     ShippingExceptionItemView item =
@@ -660,11 +646,7 @@ public class ShippingQueryService {
                             || status == ShipmentStatus.RETURNING
                             || status == ShipmentStatus.RETURNED_TO_SENDER;
             case "exceptions" ->
-                    stale
-                            || needsReview
-                            || returnPending
-                            || status == ShipmentStatus.UNKNOWN
-                            || status == ShipmentStatus.PARTIAL_DELIVERED;
+                    stale || needsReview || returnPending || status == ShipmentStatus.UNKNOWN;
             default -> true;
         };
     }

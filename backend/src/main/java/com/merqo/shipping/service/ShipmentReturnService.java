@@ -50,8 +50,6 @@ import com.merqo.shipping.domain.ShippingRuleException;
 import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
-import com.merqo.shipping.persistence.ShipmentPartialReturn;
-import com.merqo.shipping.persistence.ShipmentPartialReturnRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
 import com.merqo.shipping.persistence.ShipmentReturnClosure;
 import com.merqo.shipping.persistence.ShipmentReturnClosureRepository;
@@ -69,7 +67,6 @@ public class ShipmentReturnService {
     private final ShipmentEventRepository eventRepository;
     private final ShipmentReturnReceiptRepository receiptRepository;
     private final ShipmentReturnClosureRepository closureRepository;
-    private final ShipmentPartialReturnRepository partialReturnRepository;
     private final OrderRepository orderRepository;
     private final OrderLineRepository orderLineRepository;
     private final OrderStatusHistoryRepository statusHistoryRepository;
@@ -82,7 +79,6 @@ public class ShipmentReturnService {
             ShipmentEventRepository eventRepository,
             ShipmentReturnReceiptRepository receiptRepository,
             ShipmentReturnClosureRepository closureRepository,
-            ShipmentPartialReturnRepository partialReturnRepository,
             OrderRepository orderRepository,
             OrderLineRepository orderLineRepository,
             OrderStatusHistoryRepository statusHistoryRepository,
@@ -93,7 +89,6 @@ public class ShipmentReturnService {
         this.eventRepository = eventRepository;
         this.receiptRepository = receiptRepository;
         this.closureRepository = closureRepository;
-        this.partialReturnRepository = partialReturnRepository;
         this.orderRepository = orderRepository;
         this.orderLineRepository = orderLineRepository;
         this.statusHistoryRepository = statusHistoryRepository;
@@ -124,13 +119,11 @@ public class ShipmentReturnService {
                         .orElseThrow(() -> new NotFoundException("Order not found."));
         requireLocation(context, order.getLocationId(), Permission.SHIPMENT_UPDATE);
 
-        List<ShipmentPartialReturn> partialReturns =
-                partialReturnRepository.findByShipmentIdOrderByOrderLineIdAsc(shipment.getId());
-        if (!isReturnEligible(order, partialReturns)) {
+        if (!isReturnEligible(order)) {
             throw new ShippingRuleException(
                     ErrorCodes.INVALID_TRANSITION,
                     409,
-                    "Returns can only be received for refused orders or resolved partial deliveries.");
+                    "Returns can only be received for refused orders.");
         }
 
         if (closureRepository.existsByShipmentId(shipment.getId())) {
@@ -147,8 +140,7 @@ public class ShipmentReturnService {
             lineById.put(ol.getId(), ol);
         }
 
-        Map<Long, Integer> expectedByIndex =
-                buildExpectedQuantities(order, orderLines, partialReturns);
+        Map<Long, Integer> expectedByIndex = buildExpectedQuantities(order, orderLines);
         Map<Long, Integer> receivedByIndex = buildReceivedQuantities(shipment.getId(), lineById);
         ReturnPosition before =
                 ShipmentReturnRules.position(expectedByIndex, receivedByIndex, false);
@@ -250,13 +242,9 @@ public class ShipmentReturnService {
                         .orElseThrow(() -> new NotFoundException("Order not found."));
         requireLocation(context, order.getLocationId(), Permission.SHIPMENT_UPDATE);
 
-        List<ShipmentPartialReturn> partialReturns =
-                partialReturnRepository.findByShipmentIdOrderByOrderLineIdAsc(shipment.getId());
-        if (!isReturnEligible(order, partialReturns)) {
+        if (!isReturnEligible(order)) {
             throw new ShippingRuleException(
-                    ErrorCodes.INVALID_TRANSITION,
-                    409,
-                    "Only refused orders or resolved partial deliveries can be closed short.");
+                    ErrorCodes.INVALID_TRANSITION, 409, "Only refused orders can be closed short.");
         }
         if (closureRepository.existsByShipmentId(shipment.getId())) {
             throw new ShippingRuleException(
@@ -271,8 +259,7 @@ public class ShipmentReturnService {
         for (OrderLine ol : orderLines) {
             lineById.put(ol.getId(), ol);
         }
-        Map<Long, Integer> expectedByIndex =
-                buildExpectedQuantities(order, orderLines, partialReturns);
+        Map<Long, Integer> expectedByIndex = buildExpectedQuantities(order, orderLines);
         Map<Long, Integer> receivedByIndex = buildReceivedQuantities(shipment.getId(), lineById);
         ReturnPosition before =
                 ShipmentReturnRules.position(expectedByIndex, receivedByIndex, false);
@@ -324,14 +311,11 @@ public class ShipmentReturnService {
     public ShipmentReturnProgressView getProgress(Shipment shipment, Order order) {
         List<OrderLine> orderLines =
                 orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId());
-        List<ShipmentPartialReturn> partialReturns =
-                partialReturnRepository.findByShipmentIdOrderByOrderLineIdAsc(shipment.getId());
         Map<UUID, OrderLine> lineById = new HashMap<>();
         for (OrderLine ol : orderLines) {
             lineById.put(ol.getId(), ol);
         }
-        Map<Long, Integer> expectedByIndex =
-                buildExpectedQuantities(order, orderLines, partialReturns);
+        Map<Long, Integer> expectedByIndex = buildExpectedQuantities(order, orderLines);
         Map<Long, Integer> receivedByIndex = buildReceivedQuantities(shipment.getId(), lineById);
         Optional<ShipmentReturnClosure> closure =
                 closureRepository.findByShipmentId(shipment.getId());
@@ -402,27 +386,12 @@ public class ShipmentReturnService {
         }
     }
 
-    private boolean isReturnEligible(Order order, List<ShipmentPartialReturn> partialReturns) {
-        if (order.getStatus() == OrderStatus.REFUSED) {
-            return true;
-        }
-        return order.getStatus() == OrderStatus.DELIVERED && !partialReturns.isEmpty();
+    private boolean isReturnEligible(Order order) {
+        return order.getStatus() == OrderStatus.REFUSED;
     }
 
-    private Map<Long, Integer> buildExpectedQuantities(
-            Order order, List<OrderLine> orderLines, List<ShipmentPartialReturn> partialReturns) {
+    private Map<Long, Integer> buildExpectedQuantities(Order order, List<OrderLine> orderLines) {
         Map<Long, Integer> expected = new LinkedHashMap<>();
-        if (!partialReturns.isEmpty()) {
-            Map<UUID, Integer> partialByLineId = new HashMap<>();
-            for (ShipmentPartialReturn pr : partialReturns) {
-                partialByLineId.put(pr.getOrderLineId(), pr.getQuantity());
-            }
-            for (OrderLine line : orderLines) {
-                expected.put(
-                        (long) line.getLineIndex(), partialByLineId.getOrDefault(line.getId(), 0));
-            }
-            return expected;
-        }
         if (order.getStatus() == OrderStatus.REFUSED || order.getStatus() == OrderStatus.RETURNED) {
             for (OrderLine line : orderLines) {
                 expected.put((long) line.getLineIndex(), line.getQuantity());

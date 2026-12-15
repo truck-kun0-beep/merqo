@@ -15,9 +15,6 @@ public final class ShipmentFlags {
     /** The courier reported a different amount than the order expected. */
     public static final String COLLECTED_MISMATCH = "COLLECTED_MISMATCH";
 
-    /** The delivery was partial and staff still have to resolve it. */
-    public static final String PARTIAL_DELIVERY = "PARTIAL_DELIVERY";
-
     /** The courier reported a status Merqo does not know. */
     public static final String UNKNOWN_STATUS = "UNKNOWN_STATUS";
 

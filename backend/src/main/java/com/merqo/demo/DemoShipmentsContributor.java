@@ -57,8 +57,8 @@ import com.merqo.user.AppUser;
 import com.merqo.user.AppUserRepository;
 
 /**
- * Seeds Phase 6 shipping, tracking, COD automation, partial-delivery, and return-to-origin demo
- * data across Pathao and Steadfast when {@code DEMO_MODE=true}.
+ * Seeds Phase 6 shipping, tracking, COD automation, and return-to-origin demo data across Pathao
+ * and Steadfast when {@code DEMO_MODE=true}.
  */
 @Component
 @ConditionalOnProperty(name = "merqo.demo-mode", havingValue = "true")
@@ -376,30 +376,6 @@ public class DemoShipmentsContributor implements DemoDataContributor {
                         null);
         advanceStatus(s11, "Picked", null);
         advanceStatus(s11, "Delivered", BigDecimal.ZERO);
-
-        // 12: PARTIAL_DELIVERED needing staff review (Steadfast, qty 2)
-        ShipmentView s12 =
-                seedBooked(
-                        ordersCtx,
-                        ownerCtx,
-                        "demo-shp-ord-12",
-                        Courier.STEADFAST,
-                        "Adnan Siddiqui",
-                        "01722100012",
-                        "Sonadanga Residential Area, Khulna",
-                        "Khulna",
-                        teeWhite,
-                        2,
-                        PaymentMode.COD,
-                        BigDecimal.ZERO,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "Customer wanted option of 1 or 2 sizes");
-        advanceStatus(s12, "Picked", null);
-        advanceStatus(s12, "Partial Delivered", new BigDecimal("610.00"));
 
         // 13: REFUSED awaiting return receipt + DELIVERY_REFUSED refund due (Pathao ADVANCE_COD)
         ShipmentView s13 =

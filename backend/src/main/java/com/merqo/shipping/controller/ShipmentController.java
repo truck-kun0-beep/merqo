@@ -24,8 +24,6 @@ import com.merqo.common.web.PageRequest;
 import com.merqo.common.web.PageResponse;
 import com.merqo.shipping.ShippingDtos.CloseReturnShortRequest;
 import com.merqo.shipping.ShippingDtos.ReceiveReturnRequest;
-import com.merqo.shipping.ShippingDtos.ResolvePartialRequest;
-import com.merqo.shipping.ShippingDtos.ResolvePartialView;
 import com.merqo.shipping.ShippingDtos.ShipmentCancelView;
 import com.merqo.shipping.ShippingDtos.ShipmentDetailView;
 import com.merqo.shipping.ShippingDtos.ShipmentListItemView;
@@ -151,18 +149,6 @@ public class ShipmentController {
                 body.deliveryCharge(),
                 body.note(),
                 request);
-    }
-
-    /** Resolves a partial delivery into DELIVERED plus expected return quantities. */
-    @PostMapping("/{id}/resolve-partial")
-    @Operation(
-            summary = "Resolve a partial delivery with collected COD and returned line quantities")
-    public ResolvePartialView resolvePartial(
-            @PathVariable UUID id,
-            @Valid @RequestBody ResolvePartialRequest body,
-            HttpServletRequest request) {
-        return shipmentTrackingService.resolvePartialDelivery(
-                currentUserService.requireAccessContext(), id, body, request);
     }
 
     /** Receives returned units back into Phase 3 inspection. */

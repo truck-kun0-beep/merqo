@@ -81,7 +81,7 @@ export const ERROR_CODE_ENTRIES: readonly ErrorCodeEntry[] = [
   { code: 'SHIPMENT_EXISTS', message: 'Order already has an active shipment.', meaning: 'Blocked duplicate booking for the same order.', fix: 'Inspect existing shipment under Shipping.', topicId: 'shipping-booking-guide' },
   { code: 'SHIPMENT_ACTIVE', message: 'Active shipment blocks order change.', meaning: 'Cannot cancel order or move location while parcel active.', fix: 'Cancel the shipment first if pickup has not started.', topicId: 'branch-fulfilment' },
   { code: 'SHIPMENT_NOT_ACTIVE', message: 'Shipment is already closed or terminal.', meaning: 'Cannot modify finished/cancelled parcel.', fix: 'Book a new shipment if needed.', topicId: 'shipping-booking-guide' },
-  { code: 'SHIPMENT_NOT_CANCELLABLE', message: 'Parcel already in transit with courier.', meaning: 'Cannot cancel once courier picked up parcel.', fix: 'Handle outcome as Delivered, Partial, or Returned.', topicId: 'returns-to-origin' },
+  { code: 'SHIPMENT_NOT_CANCELLABLE', message: 'Parcel already in transit with courier.', meaning: 'Cannot cancel once courier picked up parcel.', fix: 'Handle outcome as Delivered or Returned.', topicId: 'returns-to-origin' },
   { code: 'BOOKING_IN_PROGRESS', message: 'Booking attempt currently in progress.', meaning: 'Another booking request for this order is running.', fix: 'Wait a moment and refresh shipment tab.', topicId: 'shipping-booking-guide' },
   { code: 'BOOKING_OUTCOME_UNKNOWN', message: 'Previous courier booking timed out uncertainly.', meaning: 'Unclear whether courier created consignment.', fix: 'Click Check with courier before booking again.', topicId: 'shipping-booking-guide' },
   { code: 'STATUS_NOT_ALLOWED', message: 'Requested status transition is invalid.', meaning: 'Manual override cannot jump to that shipment status.', fix: 'Pick a legal next status for that shipment.', topicId: 'shipping-booking-guide' },
@@ -217,7 +217,7 @@ export const PEOPLE_SETTINGS_TOPICS: readonly HelpTopic[] = [
     steps: [
       'Open Dashboard → Demo console (visible only when DEMO_MODE=true and signed in as Owner).',
       'Send a sample signed website order and open Orders → Online orders to call, confirm, and ship it.',
-      'Simulate courier delivery, partial delivery, or refusal webhooks to inspect live status and Action center effects.',
+      'Simulate courier delivery or refusal webhooks to inspect live status and Action center effects.',
     ],
     goodToKnow: [
       'When DEMO_MODE=false on a real deployment, Demo console disappears and its backend endpoints return 404.',

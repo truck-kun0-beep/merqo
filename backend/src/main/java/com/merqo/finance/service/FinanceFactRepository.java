@@ -203,8 +203,8 @@ public class FinanceFactRepository {
                     }
                 });
 
-        // 4. Online & Manual Orders recognized at first SHIPPED timestamp (handles partial delivery
-        // & refused/returned)
+        // 4. Online & Manual Orders recognized at first SHIPPED timestamp (handles
+        // refused/returned)
         jdbc.query(
                 """
                 WITH first_ship AS (
@@ -212,12 +212,6 @@ public class FinanceFactRepository {
                     FROM order_status_history osh
                     WHERE osh.to_status = 'SHIPPED'
                     GROUP BY osh.order_id
-                ),
-                partial_by_line AS (
-                    SELECT sh.order_id, spr.order_line_id, SUM(spr.quantity) AS returned_qty
-                    FROM shipment_partial_returns spr
-                    JOIN shipments sh ON sh.id = spr.shipment_id
-                    GROUP BY sh.order_id, spr.order_line_id
                 ),
                 per_order AS (
                     SELECT o.id,
@@ -228,14 +222,12 @@ public class FinanceFactRepository {
                            o.shipping_fee,
                            COALESCE(SUM(
                                CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE ROUND(
-                                        ol.line_total * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))::numeric
-                                        / ol.quantity, 2)
+                                    ELSE ol.line_total
                                END
                            ), 0) AS delivered_subtotal,
                            COALESCE(SUM(
                                CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))
+                                    ELSE ol.quantity
                                          * COALESCE(
                                              ol.unit_cost_snapshot,
                                              (SELECT vch.value FROM variant_cost_history vch
@@ -249,7 +241,6 @@ public class FinanceFactRepository {
                     FROM orders o
                     JOIN first_ship fs ON fs.order_id = o.id
                     JOIN order_lines ol ON ol.order_id = o.id
-                    LEFT JOIN partial_by_line pbl ON pbl.order_id = o.id AND pbl.order_line_id = ol.id
                     WHERE COALESCE(o.fulfillment_location_id, o.location_id) IN (:locationIds)
                       AND fs.shipped_at >= :startTs
                       AND fs.shipped_at < :endTs
@@ -458,12 +449,6 @@ public class FinanceFactRepository {
                     WHERE osh.to_status = 'SHIPPED'
                     GROUP BY osh.order_id
                 ),
-                partial_by_line AS (
-                    SELECT sh.order_id, spr.order_line_id, SUM(spr.quantity) AS returned_qty
-                    FROM shipment_partial_returns spr
-                    JOIN shipments sh ON sh.id = spr.shipment_id
-                    GROUP BY sh.order_id, spr.order_line_id
-                ),
                 per_order AS (
                     SELECT o.id,
                            (fs.shipped_at AT TIME ZONE 'Asia/Dhaka')::date AS biz_date,
@@ -473,14 +458,12 @@ public class FinanceFactRepository {
                            o.shipping_fee,
                            COALESCE(SUM(
                                CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE ROUND(
-                                        ol.line_total * GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))::numeric
-                                        / ol.quantity, 2)
+                                    ELSE ol.line_total
                                END
                            ), 0) AS delivered_subtotal,
                            COALESCE(SUM(
                                CASE WHEN o.status IN ('REFUSED', 'RETURNED') THEN 0
-                                    ELSE GREATEST(0, ol.quantity - COALESCE(pbl.returned_qty, 0))
+                                    ELSE ol.quantity
                                          * COALESCE(
                                              ol.unit_cost_snapshot,
                                              (SELECT vch.value FROM variant_cost_history vch
@@ -494,7 +477,6 @@ public class FinanceFactRepository {
                     FROM orders o
                     JOIN first_ship fs ON fs.order_id = o.id
                     JOIN order_lines ol ON ol.order_id = o.id
-                    LEFT JOIN partial_by_line pbl ON pbl.order_id = o.id AND pbl.order_line_id = ol.id
                     WHERE COALESCE(o.fulfillment_location_id, o.location_id) IN (:locationIds)
                       AND fs.shipped_at >= :startTs
                       AND fs.shipped_at < :endTs

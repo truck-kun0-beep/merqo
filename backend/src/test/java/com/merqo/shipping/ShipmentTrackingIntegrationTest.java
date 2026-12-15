@@ -41,7 +41,6 @@ import com.merqo.inventory.StockBalance;
 import com.merqo.inventory.StockMovement;
 import com.merqo.inventory.StockMovementRepository;
 import com.merqo.inventory.domain.MovementType;
-import com.merqo.orders.OrderLine;
 import com.merqo.orders.OrderLineRepository;
 import com.merqo.payments.CodCollection;
 import com.merqo.payments.CodCollectionRepository;
@@ -52,14 +51,13 @@ import com.merqo.shipping.persistence.MockCourierState;
 import com.merqo.shipping.persistence.MockCourierStateRepository;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
-import com.merqo.shipping.persistence.ShipmentPartialReturnRepository;
 import com.merqo.shipping.service.ShipmentStatusPoller;
 import com.merqo.shipping.service.ShipmentTrackingService;
 
 /**
  * Real-PostgreSQL integration tests for Slice D: tracking, poller, refresh rate limit, manual
- * override, stock fulfilment at SHIPPED, automatic COD collection on DELIVERED, partial delivery
- * resolution, settlement suggestions, and tracking concurrency.
+ * override, stock fulfilment at SHIPPED, automatic COD collection on DELIVERED, settlement
+ * suggestions, and tracking concurrency.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -71,7 +69,6 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
     @Autowired private ShipmentTrackingService trackingService;
     @Autowired private MockCourierStateRepository mockStateRepository;
     @Autowired private ShipmentEventRepository eventRepository;
-    @Autowired private ShipmentPartialReturnRepository partialReturnRepository;
     @Autowired private CodCollectionRepository codCollectionRepository;
     @Autowired private StockMovementRepository stockMovementRepository;
     @Autowired private OrderLineRepository orderLineRepository;
@@ -264,8 +261,8 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
 
     @Test
     @DisplayName(
-            "manual override requires reason and collected amount for COD; regression rejected; partial delivery resolves cleanly")
-    void manualOverrideAndPartialDeliveryResolution() throws Exception {
+            "manual override requires reason and collected amount for COD; regression rejected; courier partial string becomes UNKNOWN in exceptions and resolves via manual override")
+    void manualOverrideAndUnknownCourierExceptionResolution() throws Exception {
         UUID warehouseId = locationId("WH");
         ProductFixture product = createProductFixture("SHPOVR", "500.00", "200.00");
         addOpeningStock(warehouseId, product.variant().getId(), 10);
@@ -347,10 +344,12 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
                                                 .name()
                                                 .equals(a.getAction())));
 
-        // Partial delivery resolution
-        BookedParcel partial = bookReadyOrder(staff, product.variant().getSku(), "COD", "0.00", 3);
+        // Courier string for partial handover maps to UNKNOWN, appears in exceptions, and can be
+        // overridden manually to DELIVERED
+        BookedParcel unkParcel =
+                bookReadyOrder(staff, product.variant().getSku(), "COD", "0.00", 2);
         trackingService.applyStatus(
-                partial.shipmentId(),
+                unkParcel.shipmentId(),
                 ShipmentStatus.PICKED_UP,
                 "Picked",
                 ShipmentEvent.Source.SIMULATOR,
@@ -362,56 +361,60 @@ class ShipmentTrackingIntegrationTest extends PosIntegrationSupport {
                 null,
                 null,
                 null);
+        ShipmentStatus mapped =
+                new com.merqo.shipping.adapter.MockStatusMapper(Courier.STEADFAST)
+                        .map("Partial Delivered");
+        assertEquals(ShipmentStatus.UNKNOWN, mapped);
         trackingService.applyStatus(
-                partial.shipmentId(),
-                ShipmentStatus.PARTIAL_DELIVERED,
-                "Partial Delivery",
-                ShipmentEvent.Source.SIMULATOR,
-                demoOwner().getId(),
-                "owner",
+                unkParcel.shipmentId(),
+                mapped,
+                "Partial Delivered",
+                ShipmentEvent.Source.COURIER_POLL,
+                null,
+                "poller",
                 Instant.now(),
-                new BigDecimal("500.00"),
+                null,
                 null,
                 null,
                 null,
                 null);
-        assertTrue(
-                eventRepository
-                        .findFirstByShipmentIdOrderByRecordedAtDesc(partial.shipmentId())
-                        .isNeedsReview());
+        ShipmentEvent unkEv =
+                eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(unkParcel.shipmentId());
+        assertEquals(ShipmentStatus.UNKNOWN, unkEv.getStatus());
+        assertTrue(unkEv.isNeedsReview());
 
-        List<OrderLine> lines =
-                orderLineRepository.findByOrderIdOrderByLineIndexAsc(partial.orderId());
-        UUID lineId = lines.getFirst().getId();
+        String excJson =
+                mockMvc.perform(get("/api/v1/shipping/exceptions").cookie(staff))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode excTree = json.readTree(excJson);
+        assertTrue(
+                excTree.get("unknownStatusShipments")
+                        .toString()
+                        .contains(unkParcel.shipmentId().toString()));
 
         mockMvc.perform(
-                        post("/api/v1/shipments/" + partial.shipmentId() + "/resolve-partial")
+                        post("/api/v1/shipments/" + unkParcel.shipmentId() + "/status")
                                 .cookie(staff)
                                 .with(CsrfTestSupport.csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
                                         {
-                                          "collectedAmount":500.00,
-                                          "returnedLines":[{"orderLineId":"%s","quantity":2}],
-                                          "note":"Customer kept 1, returning 2"
+                                          "status":"DELIVERED",
+                                          "reason":"Confirmed delivered with courier support",
+                                          "collectedAmount":1000.00
                                         }
-                                        """
-                                                .formatted(lineId)))
+                                        """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.orderStatus").value("DELIVERED"))
-                .andExpect(jsonPath("$.recordedCodAmount").value(500.00))
-                .andExpect(jsonPath("$.expectedReturnQuantity").value(2));
+                .andExpect(jsonPath("$.status").value("DELIVERED"));
 
         assertEquals(
                 1,
-                partialReturnRepository
-                        .findByShipmentIdOrderByOrderLineIdAsc(partial.shipmentId())
-                        .size());
-        assertEquals(
-                1,
                 codCollectionRepository
-                        .findByOrderIdOrderByCollectedOnAscRecordedAtAsc(partial.orderId())
+                        .findByOrderIdOrderByCollectedOnAscRecordedAtAsc(unkParcel.orderId())
                         .size());
     }
 

@@ -18,8 +18,6 @@ import com.merqo.orders.domain.OrderTransitions;
  *   <li>{@code DELIVERED} moves a {@code SHIPPED} order to {@code DELIVERED}.
  *   <li>{@code DELIVERY_FAILED} and {@code RETURNING} move a {@code SHIPPED} order to {@code
  *       REFUSED}.
- *   <li>{@code PARTIAL_DELIVERED} changes no order status and raises a review flag, because staff
- *       still have to say what was collected and what came back.
  *   <li>{@code CANCELLED} changes no order status: the parcel never left and the order stays ready
  *       to ship.
  * </ul>
@@ -65,7 +63,7 @@ public final class OrderShipmentSync {
             return new SyncDecision(null, false);
         }
         OrderStatus target = targetFor(shipmentStatus);
-        boolean needsReview = shipmentStatus == ShipmentStatus.PARTIAL_DELIVERED;
+        boolean needsReview = false;
         if (target == null) {
             return new SyncDecision(null, needsReview);
         }

@@ -205,13 +205,13 @@ export const ONLINE_ORDERS_TOPICS: readonly HelpTopic[] = [
   {
     id: 'returns-to-origin',
     area: 'online-orders',
-    title: 'Partial deliveries, refused parcels, and returns to origin',
-    summary: 'Resolve partially delivered parcels, receive refused returns back into inspection, or close missing goods short.',
-    why: 'Only delivered units count as real sales; refused parcels must return into stock cleanly so inventory and profit stay truthful.',
+    title: 'Refused parcels, exceptions, and returns to origin',
+    summary: 'Resolve unknown courier statuses via manual override, receive refused returns back into inspection, or close missing goods short.',
+    why: 'Only delivered orders count as real sales; refused parcels must return into stock cleanly so inventory and profit stay truthful.',
     who: ['Online-order staff', 'Warehouse staff', 'Manager', 'Owner'],
     steps: [
-      'Open Shipping → Exceptions or Returns to inspect refused, partial, or overdue parcels.',
-      'For partial deliveries, click Resolve partial and enter exact delivered vs returned quantities.',
+      'Open Shipping → Exceptions or Returns to inspect refused, unknown-status, or overdue parcels.',
+      'For any unknown courier status (including unrecognized courier codes), verify with the courier and use Update status to mark DELIVERED or DELIVERY_FAILED.',
       'When a courier brings back a refused parcel, click Receive return to move those items into Inspection (or Close short with a note).',
       'Inspect returned items under Inventory → Inspections to Restock or Write off.',
     ],
@@ -230,7 +230,7 @@ export const ONLINE_ORDERS_TOPICS: readonly HelpTopic[] = [
     route: '/shipping?tab=returns',
     sidebarRoutes: ['/shipping?tab=returns', '/shipping?tab=exceptions'],
     related: ['shipping-booking-guide', 'stock-counts-and-inspections', 'reports-numbers'],
-    keywords: ['partial delivery', 'refused', 'return to origin', 'rto', 'exceptions', 'close short'],
+    keywords: ['refused', 'return to origin', 'rto', 'exceptions', 'close short', 'unknown status'],
     synonyms: ['returned parcel', 'cancelled delivery', 'damaged courier parcel'],
   },
 ]

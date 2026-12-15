@@ -361,7 +361,6 @@ export default function DemoConsolePage() {
               <option value="Out for Delivery">Out for Delivery</option>
               <option value="On Hold">On Hold</option>
               <option value="Delivered">Delivered</option>
-              <option value="Partial Delivered">Partial Delivered</option>
               <option value="Delivery Failed">Delivery Failed</option>
               <option value="Returning">Returning</option>
               <option value="Returned">Returned</option>

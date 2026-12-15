@@ -491,8 +491,8 @@ backend/src/main/resources/db/migration/
 ├── V3__seed_permission_templates.sql
 ├── V4__catalog_inventory_and_transfers.sql
 ├── V9__shipping_and_returns.sql
-├── V10__pos_idempotency_and_hardening.sql
-├── V11__partial_delivery_returns.sql
+├── V10__mock_courier_booking_state.sql
+├── V18__drop_shipment_partial_returns.sql
 └── V12__procurement.sql
 ```
 
@@ -672,7 +672,7 @@ the prompts that need them arrive.
 - **Pluggable courier adapters (`CourierProvider` / `CourierProviderRegistry`):** `CourierConfiguration` selects `MockCourierAdapter` (for both Pathao and Steadfast in `COURIER_MODE=mock`) or live `PathaoAdapter` / `SteadfastAdapter` (via JDK `HttpClient` with 5s connect / 15s read timeouts). Missing live credentials never fail startup.
 - **No DB locks across courier HTTP calls:** `ShipmentBookingService.book` executes three explicit `TransactionTemplate` boundaries: validate & insert `courier_booking_attempts` (`REQUESTED`), release DB connection for the courier HTTP call, then save `shipments` + `shipment_events` (`SUCCEEDED`) or `FAILED` / `UNKNOWN`.
 - **Single tracking path (`ShipmentTrackingService.applyStatus`):** Shared by `ShipmentStatusPoller` (PostgreSQL `pg_try_advisory_lock(600001)` honoring `shipping.status_poll_minutes`), rate-limited manual `/refresh` (30s cooldown), and audited manual status overrides: enforces `ShipmentStatusProgression`, transitions orders (`READY_TO_SHIP -> SHIPPED -> DELIVERED / REFUSED`), fulfills reserved stock (`MovementType.ONLINE_SHIPMENT`) on `SHIPPED`, and writes `AUTO_DELIVERY` `cod_collections` on `DELIVERED`.
-- **Append-only shipping & return ledgers (`V9`, `V11`):** `shipments`, `shipment_events`, `shipment_return_receipts`, `shipment_return_closures`, and `shipment_partial_returns` all enforce immutability via `merqo_reject_append_only_mutation()`. Operational state (`courier_booking_attempts`, `courier_locations`, `mock_courier_state`) is documented mutable state.
+- **Append-only shipping & return ledgers (`V9`, `V18`):** `shipments`, `shipment_events`, `shipment_return_receipts`, and `shipment_return_closures` all enforce immutability via `merqo_reject_append_only_mutation()` (`V18` drops the unused `shipment_partial_returns` table). Operational state (`courier_booking_attempts`, `courier_locations`, `mock_courier_state`) is documented mutable state.
 
 ---
 

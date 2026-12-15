@@ -56,7 +56,7 @@ class LiveCourierAdaptersTest {
         void booksTracksLooksUpAndChecksCredentials() throws Exception {
             AtomicReference<String> seenHeaders = new AtomicReference<>();
             AtomicReference<String> seenCreateBody = new AtomicReference<>();
-            AtomicReference<String> nextStatus = new AtomicReference<>("partial_delivered");
+            AtomicReference<String> nextStatus = new AtomicReference<>("in_transit");
 
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext(
@@ -159,12 +159,12 @@ class LiveCourierAdaptersTest {
                 assertEquals("750", sent.get("cod_amount").asString());
 
                 TrackingResult track = adapter.track("131822154");
-                assertEquals(ShipmentStatus.PARTIAL_DELIVERED, track.status());
+                assertEquals(ShipmentStatus.IN_TRANSIT, track.status());
 
                 Optional<BookingResult> found = adapter.findByMerchantRef("ORD-000501");
                 assertTrue(found.isPresent());
                 assertEquals("131822154", found.get().consignmentId());
-                assertEquals(ShipmentStatus.PARTIAL_DELIVERED, found.get().status());
+                assertEquals(ShipmentStatus.IN_TRANSIT, found.get().status());
 
                 assertTrue(adapter.findByMerchantRef("ORD-NONE").isEmpty());
             } finally {

@@ -35,7 +35,6 @@ public final class MockStatusMapper implements CourierStatusMapper {
                     Map.entry("on hold", ShipmentStatus.ON_HOLD),
                     Map.entry("hold", ShipmentStatus.ON_HOLD),
                     Map.entry("delivered", ShipmentStatus.DELIVERED),
-                    Map.entry("partial delivered", ShipmentStatus.PARTIAL_DELIVERED),
                     Map.entry("delivery failed", ShipmentStatus.DELIVERY_FAILED),
                     Map.entry("returning", ShipmentStatus.RETURNING),
                     Map.entry("return", ShipmentStatus.RETURNING),

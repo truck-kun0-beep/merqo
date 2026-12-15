@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,9 +52,6 @@ import com.merqo.payments.OrderPaymentPositionService;
 import com.merqo.payments.domain.CodRules;
 import com.merqo.payments.domain.OrderPaymentPosition;
 import com.merqo.shipping.ShippingDtos.CodSettlementSuggestionView;
-import com.merqo.shipping.ShippingDtos.PartialReturnLineInput;
-import com.merqo.shipping.ShippingDtos.ResolvePartialRequest;
-import com.merqo.shipping.ShippingDtos.ResolvePartialView;
 import com.merqo.shipping.ShippingDtos.ShipmentView;
 import com.merqo.shipping.domain.Courier;
 import com.merqo.shipping.domain.CourierException;
@@ -72,13 +68,11 @@ import com.merqo.shipping.domain.TrackingResult;
 import com.merqo.shipping.persistence.Shipment;
 import com.merqo.shipping.persistence.ShipmentEvent;
 import com.merqo.shipping.persistence.ShipmentEventRepository;
-import com.merqo.shipping.persistence.ShipmentPartialReturn;
-import com.merqo.shipping.persistence.ShipmentPartialReturnRepository;
 import com.merqo.shipping.persistence.ShipmentRepository;
 
 /**
- * Single tracking, stock-fulfilment, automatic COD collection, and partial-delivery resolution path
- * shared by the poller, manual refresh, manual override, and Demo Console simulator.
+ * Single tracking, stock-fulfilment, and automatic COD collection path shared by the poller, manual
+ * refresh, manual override, and Demo Console simulator.
  */
 @Service
 public class ShipmentTrackingService {
@@ -95,14 +89,12 @@ public class ShipmentTrackingService {
                     ShipmentStatus.OUT_FOR_DELIVERY,
                     ShipmentStatus.ON_HOLD,
                     ShipmentStatus.DELIVERED,
-                    ShipmentStatus.PARTIAL_DELIVERED,
                     ShipmentStatus.DELIVERY_FAILED,
                     ShipmentStatus.RETURNING,
                     ShipmentStatus.RETURNED_TO_SENDER);
 
     private final ShipmentRepository shipmentRepository;
     private final ShipmentEventRepository eventRepository;
-    private final ShipmentPartialReturnRepository partialReturnRepository;
     private final OrderRepository orderRepository;
     private final OrderLineRepository orderLineRepository;
     private final OrderStatusHistoryRepository statusHistoryRepository;
@@ -119,7 +111,6 @@ public class ShipmentTrackingService {
     public ShipmentTrackingService(
             ShipmentRepository shipmentRepository,
             ShipmentEventRepository eventRepository,
-            ShipmentPartialReturnRepository partialReturnRepository,
             OrderRepository orderRepository,
             OrderLineRepository orderLineRepository,
             OrderStatusHistoryRepository statusHistoryRepository,
@@ -133,7 +124,6 @@ public class ShipmentTrackingService {
             PlatformTransactionManager transactionManager) {
         this.shipmentRepository = shipmentRepository;
         this.eventRepository = eventRepository;
-        this.partialReturnRepository = partialReturnRepository;
         this.orderRepository = orderRepository;
         this.orderLineRepository = orderLineRepository;
         this.statusHistoryRepository = statusHistoryRepository;
@@ -217,7 +207,6 @@ public class ShipmentTrackingService {
         // always fulfilled cleanly once.
         if (order.getStatus() == OrderStatus.READY_TO_SHIP
                 && (incomingStatus == ShipmentStatus.DELIVERED
-                        || incomingStatus == ShipmentStatus.PARTIAL_DELIVERED
                         || incomingStatus == ShipmentStatus.DELIVERY_FAILED
                         || incomingStatus == ShipmentStatus.RETURNING)) {
             transitionOrderToShipped(
@@ -440,168 +429,6 @@ public class ShipmentTrackingService {
                 httpRequest);
 
         return updated;
-    }
-
-    /**
-     * Resolves a {@code PARTIAL_DELIVERED} shipment by recording the collected COD amount and the
-     * per-line quantities expected back through the return-receipt workflow.
-     */
-    @Transactional
-    public ResolvePartialView resolvePartialDelivery(
-            AccessContext context,
-            UUID shipmentId,
-            ResolvePartialRequest body,
-            HttpServletRequest httpRequest) {
-        if (body == null || body.collectedAmount() == null || body.collectedAmount().signum() < 0) {
-            throw new ValidationException(
-                    ErrorCodes.VALIDATION_FAILED, "Collected amount must be zero or greater.");
-        }
-        if (body.returnedLines() == null || body.returnedLines().isEmpty()) {
-            throw new ValidationException(
-                    ErrorCodes.VALIDATION_FAILED,
-                    "At least one returned line quantity is required to resolve a partial delivery.");
-        }
-
-        Shipment shipment =
-                shipmentRepository
-                        .findByIdForUpdate(shipmentId)
-                        .orElseThrow(() -> new NotFoundException("Shipment not found."));
-        Order order =
-                orderRepository
-                        .findByIdForUpdate(shipment.getOrderId())
-                        .orElseThrow(() -> new NotFoundException("Order not found."));
-        requireLocation(context, order.getLocationId(), Permission.SHIPMENT_UPDATE);
-
-        ShipmentEvent latest =
-                eventRepository.findFirstByShipmentIdOrderByRecordedAtDesc(shipment.getId());
-        if (latest == null || latest.getStatus() != ShipmentStatus.PARTIAL_DELIVERED) {
-            throw new ShippingRuleException(
-                    ErrorCodes.INVALID_TRANSITION,
-                    409,
-                    "Only a PARTIAL_DELIVERED shipment can be resolved.");
-        }
-
-        List<OrderLine> orderLines =
-                orderLineRepository.findByOrderIdOrderByLineIndexAsc(order.getId());
-        Map<UUID, OrderLine> byId = new HashMap<>();
-        for (OrderLine line : orderLines) {
-            byId.put(line.getId(), line);
-        }
-
-        Set<UUID> seenLines = new HashSet<>();
-        int totalReturned = 0;
-        List<PartialReturnLineInput> normalizedLines = new ArrayList<>();
-        for (PartialReturnLineInput input : body.returnedLines()) {
-            if (input.orderLineId() == null || !seenLines.add(input.orderLineId())) {
-                throw new ValidationException(
-                        ErrorCodes.VALIDATION_FAILED,
-                        "Each returned line must appear at most once.");
-            }
-            OrderLine line = byId.get(input.orderLineId());
-            if (line == null) {
-                throw new ValidationException(
-                        ErrorCodes.VALIDATION_FAILED,
-                        "Returned line does not belong to this order.");
-            }
-            if (input.quantity() < 0) {
-                throw new ValidationException(
-                        ErrorCodes.VALIDATION_FAILED, "Returned quantity cannot be negative.");
-            }
-            if (input.quantity() > line.getQuantity()) {
-                throw new ShippingRuleException(
-                        ErrorCodes.RETURN_QUANTITY_EXCEEDED,
-                        422,
-                        "Returned quantity cannot exceed shipped quantity.");
-            }
-            if (input.quantity() > 0) {
-                totalReturned += input.quantity();
-                normalizedLines.add(input);
-            }
-        }
-        if (totalReturned <= 0) {
-            throw new ValidationException(
-                    ErrorCodes.VALIDATION_FAILED,
-                    "At least one unit must be marked for return on a partial delivery.");
-        }
-
-        Instant now = Instant.now(clock);
-        if (order.getStatus() == OrderStatus.READY_TO_SHIP) {
-            transitionOrderToShipped(
-                    order,
-                    context.getUserId(),
-                    context.getUsername(),
-                    "PARTIAL_DELIVERY_RESOLVED",
-                    now,
-                    httpRequest);
-        }
-
-        OrderPaymentPosition position = paymentPositionService.computePosition(order);
-        CollectionDecision codDecision =
-                DeliveryCollectionPolicy.decide(
-                        position.codExpected(),
-                        position.codCollected(),
-                        Money.of(shipment.getCodAmount()),
-                        Money.of(body.collectedAmount()));
-        boolean mismatch = codDecision.hasFlag(Flag.COLLECTED_MISMATCH);
-
-        eventRepository.save(
-                new ShipmentEvent(
-                        UUID.randomUUID(),
-                        shipment.getId(),
-                        ShipmentStatus.DELIVERED,
-                        "Partial Delivery Resolved",
-                        ShipmentEvent.Source.MANUAL,
-                        context.getUserId(),
-                        now,
-                        now,
-                        body.collectedAmount(),
-                        null,
-                        "PARTIAL_DELIVERY_RESOLVED",
-                        trimToNull(body.note()),
-                        mismatch,
-                        null));
-
-        for (PartialReturnLineInput item : normalizedLines) {
-            partialReturnRepository.save(
-                    new ShipmentPartialReturn(
-                            UUID.randomUUID(),
-                            shipment.getId(),
-                            item.orderLineId(),
-                            item.quantity(),
-                            context.getUserId(),
-                            now));
-        }
-
-        transitionOrderToDelivered(
-                order,
-                shipment,
-                codDecision,
-                context.getUserId(),
-                context.getUsername(),
-                now,
-                httpRequest);
-
-        auditService.record(
-                new AuditEvent.Builder(AuditAction.SHIPMENT_STATUS_OVERRIDDEN, "shipment")
-                        .entityId(shipment.getId())
-                        .locationId(order.getLocationId())
-                        .actor(context.getUserId(), context.getUsername())
-                        .added("orderNumber", order.getOrderNumber())
-                        .added("reason", "PARTIAL_DELIVERY_RESOLVED")
-                        .added("expectedReturnQuantity", totalReturned)
-                        .changed(
-                                "status",
-                                ShipmentStatus.PARTIAL_DELIVERED.name(),
-                                ShipmentStatus.DELIVERED.name())
-                        .build(),
-                httpRequest);
-
-        return new ResolvePartialView(
-                toShipmentView(shipment, ShipmentStatus.DELIVERED, "Partial Delivery Resolved"),
-                order.getStatus(),
-                codDecision.amountToCollect().amount(),
-                mismatch,
-                totalReturned);
     }
 
     /**

@@ -166,7 +166,6 @@ column on the right is the internal status of Merqo.
 | `Received_at_Last_Mile_HUB` | `IN_TRANSIT` |
 | `Assigned_for_Delivery` | `OUT_FOR_DELIVERY` |
 | `Delivered` | `DELIVERED` |
-| `Partial_Delivery` | `PARTIAL_DELIVERED` |
 | `Delivery_Failed` | `DELIVERY_FAILED` |
 | `On_Hold` | `ON_HOLD` |
 | `Return` | `RETURNING` |
@@ -180,8 +179,8 @@ column on the right is the internal status of Merqo.
 
 The webhook payload carries `consignment_id`, `merchant_order_id`,
 `order_status` (the readable text), `order_status_slug` (the slug above),
-`updated_at` (GMT/UTC+6), `reason`, `delivery_fee` and `total_fee`. A partial
-payment additionally carries `collected_amount`.
+`updated_at` (GMT/UTC+6), `reason`, `delivery_fee` and `total_fee`. Some payloads
+additionally carry `collected_amount`.
 
 ---
 
@@ -280,7 +279,7 @@ be found again instead of creating a second parcel.
 **Reading a parcel:** `GET /api/v1/status_by_cid/{consignment_id}` answers with
 
 ```json
-{ "status": 200, "delivery_status": "partial_delivered" }
+{ "status": 200, "delivery_status": "in_transit" }
 ```
 
 **Cancelling a parcel:** the official collection has no cancel endpoint
@@ -298,7 +297,6 @@ in `delivery_status` of the status call:
 | `in_review` | `BOOKED` |
 | `pending` | `IN_TRANSIT` |
 | `delivered` | `DELIVERED` |
-| `partial_delivered` | `PARTIAL_DELIVERED` |
 | `cancelled` | `CANCELLED` |
 | `returned` | `RETURNED_TO_SENDER` |
 | `hold` | `ON_HOLD` |

@@ -30,14 +30,20 @@ Use this guide when launching a **real store deployment** from this repository a
      ```text
      jdbc:postgresql://aws-0-<REGION>.pooler.supabase.com:5432/postgres
      ```
-6. Open **Supabase → SQL Editor** and create the non-privileged runtime role `merqo_app` (replace `<STRONG_RANDOM_PASSWORD>` with a new local secret — **never** use Supabase's `postgres` role as `DB_USER` because `postgres` owns tables and bypasses PostgreSQL Row Level Security):
+6. Open **Supabase → SQL Editor** (signed in as `postgres`) and run the SQL below to create the restricted runtime role `merqo_app` and grant permissions on **both existing objects and future objects** (choose a strong password yourself — **never** use Supabase's `postgres` role as `DB_USER` because `postgres` owns tables and can bypass PostgreSQL Row Level Security):
    ```sql
-   CREATE ROLE merqo_app WITH LOGIN PASSWORD '<STRONG_RANDOM_PASSWORD>'
+   CREATE ROLE merqo_app WITH LOGIN PASSWORD '<CHOOSE_A_STRONG_PASSWORD>'
      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 
    GRANT CONNECT ON DATABASE postgres TO merqo_app;
    GRANT USAGE ON SCHEMA public TO merqo_app;
 
+   -- Existing tables, sequences, and functions (V1..V18+)
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO merqo_app;
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO merqo_app;
+   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO merqo_app;
+
+   -- Future tables, sequences, and functions created by postgres migrations
    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
      GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO merqo_app;
    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
@@ -105,7 +111,7 @@ Also choose a unique owner password of **at least 10 characters** (numbers, lett
 6. Copy the new Render backend origin, e.g. `https://monoform-api.onrender.com` (no trailing slash).
 7. Verify backend health in logs or shell (`GET https://<your-real-backend>.onrender.com/api/v1/health/ping` returns `"status":"UP","pong":true,"database":{"status":"UP"}`).
 
-> **Note:** On a brand-new database with `DEMO_MODE=false`, `FLYWAY_USER` applies migrations `V1`–`V20` (and grants privileges to `merqo_app`), `DatabaseRoleGuard` verifies `DB_USER` (`merqo_app`) cannot bypass RLS, `OwnerBootstrapService` creates the first `Business` (`INITIAL_BUSINESS_NAME`) and **one** `OWNER` account (`mustChangePassword=true`), and zero demo locations or demo users are inserted. See [TENANCY.md](TENANCY.md) for the multi-tenant isolation model.
+> **Note:** On a brand-new database with `DEMO_MODE=false`, `FLYWAY_USER` applies migrations `V1`–`V21` (and grants privileges to `merqo_app`), `DatabaseRoleGuard` verifies `DB_USER` (`merqo_app`) cannot bypass RLS, `OwnerBootstrapService` creates the first `Business` (`INITIAL_BUSINESS_NAME`) and **one** `OWNER` account (`mustChangePassword=true`), and zero demo locations or demo users are inserted. See [TENANCY.md](TENANCY.md) for the multi-tenant isolation model.
 
 ---
 
@@ -176,9 +182,12 @@ Supabase's free plan does not provide automatic point-in-time backups. Run a **w
 1. Store your **real** database connection values only in your local `.env` (never committed):
    ```dotenv
    DATABASE_URL=jdbc:postgresql://aws-0-<REGION>.pooler.supabase.com:5432/postgres
-   DB_USER=postgres.<NEW_PROJECT_REF>
-   DB_PASSWORD=<real-supabase-password>
+   FLYWAY_USER=postgres.<NEW_PROJECT_REF>
+   FLYWAY_PASSWORD=<supabase-postgres-password>
+   DB_USER=merqo_app.<NEW_PROJECT_REF>
+   DB_PASSWORD=<merqo_app-password>
    ```
+   *(Note: `scripts\backup-db.bat` and `scripts\restore-db.bat` connect as `FLYWAY_USER` so RLS does not hide tenant rows during pg_dump exports.)*
 2. Run:
    ```bat
    scripts\backup-db.bat

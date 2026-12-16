@@ -90,6 +90,10 @@ password: <https://github.com/settings/tokens> → *Fine-grained tokens* →
    GRANT CONNECT ON DATABASE postgres TO merqo_app;
    GRANT USAGE ON SCHEMA public TO merqo_app;
 
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO merqo_app;
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO merqo_app;
+   GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO merqo_app;
+
    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
      GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO merqo_app;
    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
